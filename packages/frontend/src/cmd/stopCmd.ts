@@ -8,6 +8,7 @@ import {
   loopChunk,
   streamState,
 } from "../state";
+import { setFeedbackActive } from "../audioWorklet/noiseCancelWorklet";
 
 export const stopCmd = (fade: number, except?: string) => {
   const currentTime = contextState.audioContext.currentTime;
@@ -15,6 +16,7 @@ export const stopCmd = (fade: number, except?: string) => {
     gainState.bassGain.gain.setValueAtTime(0, 0);
   }
   if (except !== "FEEDBACK") {
+    setFeedbackActive(false);
     gainState.feedbackGain.gain.setTargetAtTime(0, currentTime, fade);
   }
   if (except !== "WHITENOISE") {

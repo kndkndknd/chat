@@ -118,6 +118,7 @@ export type clientStateType = {
       index: number;
       facedetection: boolean;
       hanged: boolean;
+      noiseCancel: boolean;
     };
   };
   arduinoClient?: {

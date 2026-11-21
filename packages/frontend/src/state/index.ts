@@ -19,6 +19,7 @@ import { convolverState } from "./webAudio/convolverState";
 import { otherNodeState } from "./webAudio/otherNodeState";
 import { filterState } from "./webAudio/filterState";
 import { stereoPannerState } from "./webAudio/stereoPannerState";
+import { noiseCancelState } from "./webAudio/noiseCancelState";
 
 // webRTC
 import { webRtcState } from "./webRtcState";
@@ -45,6 +46,7 @@ export {
   flagState,
   gainState,
   metronomeState,
+  noiseCancelState,
   oscState,
   otherNodeState,
   quantizeState,

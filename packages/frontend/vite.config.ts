@@ -14,6 +14,10 @@ export default defineConfig({
         "whitenoise-processor": path.resolve(
           __dirname,
           "./src/audioWorklet/whitenoise-processor.ts",
+        ),
+        "noise-cancel-processor": path.resolve(
+          __dirname,
+          "./src/audioWorklet/noise-cancel-processor.ts",
         )
       },
       output: {

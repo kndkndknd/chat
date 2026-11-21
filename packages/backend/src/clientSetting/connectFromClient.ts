@@ -89,6 +89,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       index: desiredIndex,
       facedetection: facedetection,
       hanged: hanged,
+      noiseCancel: false,
     };
 
     if (!streamState.timelapse) streamState.timelapse = true;
@@ -168,6 +169,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
           index,
           facedetection: data.urlPathName.includes("face") ? true : false,
           hanged: data.urlPathName.includes("hanged") ? true : false,
+          noiseCancel: false,
         };
       } else {
         // const floatingPosition = {
@@ -190,6 +192,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
           index,
           facedetection: data.urlPathName.includes("face") ? true : false,
           hanged: data.urlPathName.includes("hanged") ? true : false,
+          noiseCancel: false,
         };
       }
     }
@@ -270,6 +273,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       index: existing?.index ?? smallestUnusedIndex(sockId),
       facedetection: false,
       hanged: false,
+      noiseCancel: existing?.noiseCancel ?? false,
     };
     return true;
   } else if (data.clientMode === "arduinoClient") {

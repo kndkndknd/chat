@@ -87,7 +87,7 @@ vi.mock("../../src/voice", () => ({ voice: mocks.voice }));
 vi.mock("../../src/webaudio", () => ({ mute: mocks.mute }));
 
 import { socket } from "../../src/socket";
-import { canvasState, quantizeState, socketState } from "../../src/state";
+import { canvasState, noiseCancelState, quantizeState, socketState } from "../../src/state";
 
 type Handler = (data?: any) => void;
 
@@ -117,6 +117,7 @@ describe("socket handler wiring", () => {
     };
     socketState.socket = fakeSocket as any;
     canvasState.stringsClient = "";
+    noiseCancelState.modeEnabled = false;
     socket();
   });
 
@@ -168,6 +169,20 @@ describe("socket handler wiring", () => {
     fire("muteReqFromServer", { flag: true });
 
     expect(mocks.mute).toHaveBeenCalledWith(true);
+  });
+
+  it("noiseCancelFromServer は ON/OFF を2秒表示する", () => {
+    fire("noiseCancelFromServer", { bool: true });
+    expect(mocks.textPrint).toHaveBeenCalledWith("NOISECANCEL ON", {
+      timeout: true,
+      timeoutDuration: 2000,
+    });
+
+    fire("noiseCancelFromServer", { bool: false });
+    expect(mocks.textPrint).toHaveBeenCalledWith("NOISECANCEL OFF", {
+      timeout: true,
+      timeoutDuration: 2000,
+    });
   });
 
   it("clientSettingsFromServer は顔認識の開始・停止を切り替える", () => {

@@ -3,7 +3,7 @@ import * as Https from "https";
 import * as Http from "http";
 
 import { buffStateType, gainStateType } from "../../../../types";
-import { currentState, flagState } from "../state";
+import { clientState, currentState, flagState } from "../state";
 import {
   isChatData,
   isConnectData,
@@ -45,7 +45,13 @@ import {
   handleRelayDisconnect,
 } from "../relay";
 import { IoFacade } from "./IoFacade";
-import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
+import {
+  stringEmit,
+  videoBufferEmit,
+  muteReqEmit,
+  noiseCancelEmit,
+  erasePrintEmit,
+} from "./ioEmit";
 
 let strings = "";
 
@@ -115,6 +121,8 @@ export const wsServer = (
             emitClientSettings(id);
             // 接続直後の同期を取りこぼしても、初期化完了後の登録時に再送する。
             muteReqEmit(flagState.mute, id);
+            // クライアント個別の NOISECANCEL 状態を接続時に同期する。
+            noiseCancelEmit(clientState.client[id]?.noiseCancel ?? false, id);
           } else {
             console.log("connectFromClient failed");
           }

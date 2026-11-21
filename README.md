@@ -140,6 +140,7 @@ pnpm install
 | --- | --- |
 | `SELF` | その端末のみで発音する self フラグをトグル。 |
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
+| `NOISECANCEL` | FEEDBACK 発音中のフィードバック除去（NLMS）をトグル。引数なしで全端末、`<index> NOISECANCEL` で指定端末のみ。 |
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
 | `TORCH` / `BLINK` | 端末の照明を点灯（STEADY）／点滅（BLINK）。 |
 | `SWITCH` / `ROTATE` | M5 の vibration / rotation リレーをトグル。 |
@@ -152,6 +153,8 @@ pnpm install
 | `START` / `SCENARIO` | シナリオを読み込んで実行。 |
 
 `MUTE` / `UNMUTE` は全端末共通の操作です。`MUTE` はトグルではなく常にミュートし、解除は `UNMUTE` または `MUTE OFF` で行います。`ALL MUTE` や `<index> MUTE` も受け付けますが、対象指定に関係なく全端末に適用されます。
+
+`NOISECANCEL` は端末ごとの状態を持ちます。引数なしは「全端末が ON なら全 OFF、1 台でも OFF なら全 ON」の一括トグル、`<index> NOISECANCEL` は指定端末だけのトグルです。NLMS は AudioWorklet 利用時のみ有効で、`/snowleopard` では no-op になります。
 
 ### スペース区切りのサブコマンド
 

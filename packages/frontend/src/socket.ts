@@ -11,6 +11,7 @@ import {
   timelapseState,
   webRtcState,
   audioWorkletState,
+  noiseCancelState,
 } from "./state";
 
 import {
@@ -36,6 +37,7 @@ import {
 import { streamReq } from "./stream/streamReq";
 import { voice } from "./voice";
 import { mute } from "./webaudio";
+import { noiseCancelSwitch } from "./audioWorklet/noiseCancelWorklet";
 
 export const socket = (): void => {
   // 再接続時も最新のグローバルゲインを取得する。
@@ -231,6 +233,18 @@ export const socket = (): void => {
   socketState.socket.on("muteReqFromServer", (data: { flag: boolean }) => {
     if (data.flag !== undefined) {
       mute(data.flag);
+    }
+  });
+
+  socketState.socket.on("noiseCancelFromServer", (data: { bool: boolean }) => {
+    const next = Boolean(data.bool);
+    const changed = noiseCancelState.modeEnabled !== next;
+    noiseCancelSwitch(next);
+    if (changed) {
+      textPrint(next ? "NOISECANCEL ON" : "NOISECANCEL OFF", {
+        timeout: true,
+        timeoutDuration: 2000,
+      });
     }
   });
 
