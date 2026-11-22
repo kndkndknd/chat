@@ -19,7 +19,7 @@ export const helpList = {
   MUTE: "全端末の音声出力をミュートする。MUTE OFF または UNMUTE で解除",
   UNMUTE: "全端末の音声出力のミュートを解除する",
   NOISECANCEL:
-    "FEEDBACK 発音中のフィードバック除去（NLMS）をトグルする。番号指定で個別、引数なしで全端末",
+    "FEEDBACK 発音中と CHAT 送信中のフィードバック除去（NLMS）をトグルする。PLAYBACK/TIMELAPSE は対象外。番号指定で個別、引数なしで全端末",
   RANDOM: "PLAYBACKやUPLOADコマンドで取得した音声・映像の順序をランダムにする",
   HELP: "このコマンド",
   PREVIOUS: "STOPする直前に再生されていた内容をまとめて再生する。PREVでも可",

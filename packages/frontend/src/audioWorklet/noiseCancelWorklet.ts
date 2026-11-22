@@ -34,13 +34,25 @@ export const setFeedbackActive = (active: boolean): void => {
   applyNoiseCancelState(false);
 };
 
+/**
+ * CHAT セッション中かどうかを通知する。
+ * PLAYBACK / TIMELAPSE などの他ストリームでは呼ばない。
+ */
+export const setChatActive = (active: boolean): void => {
+  const next = Boolean(active);
+  if (noiseCancelState.chatActive === next) return;
+  noiseCancelState.chatActive = next;
+  applyNoiseCancelState(false);
+};
+
 const applyNoiseCancelState = (modeChanged: boolean): void => {
   const node = noiseCancelState.node;
   const context = contextState.audioContext;
   if (!node || !context) return;
 
   const enabled =
-    noiseCancelState.modeEnabled && noiseCancelState.feedbackActive;
+    noiseCancelState.modeEnabled &&
+    (noiseCancelState.feedbackActive || noiseCancelState.chatActive);
   const param = node.parameters.get("enabled");
   if (param) {
     param.setTargetAtTime(
@@ -50,7 +62,7 @@ const applyNoiseCancelState = (modeChanged: boolean): void => {
     );
   }
 
-  // モードOFF→ON時だけ係数をリセットする。FEEDBACKのON/OFFでは
+  // モードOFF→ON時だけ係数をリセットする。FEEDBACK/CHATのON/OFFでは
   // 係数を保持し、短時間のトグルで毎回再収束しないようにする。
   if (modeChanged && noiseCancelState.modeEnabled) {
     node.port.postMessage({ type: "reset" });

@@ -1,4 +1,5 @@
 import {
+  audioWorkletState,
   contextState,
   gainState,
   otherNodeState,
@@ -23,6 +24,12 @@ export const initAudioStream = async (stream) => {
     // mediastreamsource.connect(scriptProcessorState.javascriptnode);
     mediastreamsource.connect(gainState.feedbackGain);
   }
+
+  // chat-processor は生マイクと NLMS 後マイクの2入力を扱う。
+  // CHAT 送信だけ後者を選び、PLAYBACK/TIMELAPSE は前者を使う。
+  audioWorkletState.chat.rawInput = mediastreamsource;
+  audioWorkletState.chat.cleanInput = noiseCancelNode ?? mediastreamsource;
+
   mediastreamsource.connect(gainState.feedbackReverveGain);
   // feedbackGain -> feedbackMixGain -> masterGain は initAudio で接続済み。
   // scriptProcessorState.javascriptnode.onaudioprocess = onAudioProcess;

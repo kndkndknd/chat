@@ -8,10 +8,12 @@ import {
   loopChunk,
   streamState,
 } from "../state";
-import { setFeedbackActive } from "../audioWorklet/noiseCancelWorklet";
+import { setFeedbackActive, setChatActive } from "../audioWorklet/noiseCancelWorklet";
 
 export const stopCmd = (fade: number, except?: string) => {
   const currentTime = contextState.audioContext.currentTime;
+  // CHAT は STOP 対象。FEEDBACK の except 指定とは独立して解除する。
+  setChatActive(false);
   if (except !== "BASS") {
     gainState.bassGain.gain.setValueAtTime(0, 0);
   }
