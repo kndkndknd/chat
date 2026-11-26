@@ -6,6 +6,7 @@ vi.mock("../../src/state", () => ({
     cmdClient: [] as string[],
     streamClient: [] as string[],
     arduinoClient: {} as Record<string, boolean>,
+    faceDetectCommand: {} as Record<string, boolean>,
   },
   streamState: { timelapse: false } as any,
   arduinoState: { host: "" } as any,
@@ -34,6 +35,7 @@ import {
   connectFromClient,
   updateClientSize,
 } from "../../src/clientSetting/connectFromClient";
+import { faceDetectKey } from "../../src/clientSetting/faceDetectPersistence";
 import {
   clientState,
   streamState,
@@ -49,6 +51,8 @@ const resetState = () => {
   for (const k of Object.keys(bpmState)) delete (bpmState as any)[k];
   for (const k of Object.keys(clientState.arduinoClient as any))
     delete (clientState.arduinoClient as any)[k];
+  for (const k of Object.keys(clientState.faceDetectCommand))
+    delete clientState.faceDetectCommand[k];
   (streamState as any).timelapse = false;
   (arduinoState as any).host = "";
 };
@@ -101,6 +105,52 @@ describe("connectFromClient", () => {
     );
     expect((clientState.client as any).idC.facedetection).toBe(false);
     expect((clientState.client as any).idC.hanged).toBe(true);
+  });
+
+  test("保存された FACEDETECT=true を /1 の再接続時に復元する", () => {
+    clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")] = true;
+
+    connectFromClient(
+      { urlPathName: "/1", isMobile: false, width: 100, height: 200 },
+      "idA2",
+      "10.0.0.1",
+    );
+
+    expect((clientState.client as any).idA2.facedetection).toBe(true);
+  });
+
+  test("保存がなければ /face は facedetection=true", () => {
+    connectFromClient(
+      {
+        clientMode: "client",
+        urlPathName: "/face",
+        isMobile: false,
+        width: 100,
+        height: 100,
+      },
+      "idF1",
+      "10.0.0.9",
+    );
+
+    expect((clientState.client as any).idF1.facedetection).toBe(true);
+  });
+
+  test("保存された FACEDETECT=false を /face の再接続時に復元する", () => {
+    clientState.faceDetectCommand[faceDetectKey("10.0.0.9", "/face")] = false;
+
+    connectFromClient(
+      {
+        clientMode: "client",
+        urlPathName: "/face",
+        isMobile: false,
+        width: 100,
+        height: 100,
+      },
+      "idF2",
+      "10.0.0.9",
+    );
+
+    expect((clientState.client as any).idF2.facedetection).toBe(false);
   });
 
   test("clientMode='client' で project を含めば projection=true", () => {

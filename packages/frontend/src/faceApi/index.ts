@@ -7,13 +7,13 @@ const MODEL_URL = "/models";
 const FRONTAL_RATIO = 0.4;
 
 // 正面判定がこの時間（ms）以上継続したら「正面に入った」と確定する。
-// 検出ループが DETECT_INTERVAL_MS 間隔のため、実際の確定は次の検出サイクルで行われる。
+// 実際の確定は次の検出サイクル（推論・描画時間 + DETECT_INTERVAL_MS 後）で行われる。
 const FRONTAL_CONFIRM_MS = 200;
 
 // 検出ループの間隔。短いほど顔認識の反応は速いが、TF.js/WebGL 推論が頻繁に走り
 // メインスレッド/GPU を専有するため、同居する WebRTC リレー映像の消去ペイント等が
-// 遅れる。/1,/2 端末の表示終了の即時性を上げるため間引いている（旧 100ms）。
-const DETECT_INTERVAL_MS = 250;
+// 遅れる。/1,/2 端末の表示終了の即時性を上げるため間引いている（以前は 100ms → 250ms）。
+const DETECT_INTERVAL_MS = 300;
 
 let overlayCanvas: HTMLCanvasElement | null = null;
 let active = false;
@@ -21,15 +21,6 @@ let modelsLoaded = false;
 let wasFrontal = false;
 // 正面と判定され始めた時刻。正面が継続確認されるまで保持する。
 let frontalSince: number | null = null;
-
-// 正面から外れているときにウィンドウ全体を白黒点滅させるためのオーバーレイ。
-let flashOverlay: HTMLDivElement | null = null;
-let flashTimer: ReturnType<typeof setInterval> | null = null;
-let flashWhite = false;
-// faceDetectScenario 起動後、この時刻までは点滅を無効化する（90秒間）。
-let flashDisabledUntil = 0;
-
-const FLASH_DISABLE_MS = 90 * 1000;
 
 // 顔認識が成立した瞬間に、カメラ映像を1フレームだけ静止画としてキャプチャし、
 // 全画面に1秒間だけ表示するためのオーバーレイ。
@@ -98,37 +89,6 @@ export function blockFaceDetection(durationMs: number): void {
   faceDetectBlockedUntil = Date.now() + durationMs;
 }
 
-function startFlashing(): void {
-  if (Date.now() < flashDisabledUntil) return;
-  if (flashTimer !== null) return;
-  if (!flashOverlay) {
-    flashOverlay = document.createElement("div");
-    flashOverlay.id = "faceFlash";
-    flashOverlay.style.cssText =
-      "position:fixed;inset:0;z-index:9999;pointer-events:none;";
-    document.body.appendChild(flashOverlay);
-  }
-  flashOverlay.style.display = "block";
-  // 1fps（1秒ごとに白⇔黒を切り替え）で点滅させる。
-  const tick = (): void => {
-    flashWhite = !flashWhite;
-    flashOverlay!.style.backgroundColor = flashWhite ? "#fff" : "#000";
-  };
-  tick();
-  flashTimer = setInterval(tick, 500);
-}
-
-function stopFlashing(): void {
-  if (flashTimer !== null) {
-    clearInterval(flashTimer);
-    flashTimer = null;
-  }
-  flashWhite = false;
-  if (flashOverlay) {
-    flashOverlay.style.display = "none";
-  }
-}
-
 export async function initFaceDetection(): Promise<void> {
   if (active) return;
   if (!modelsLoaded) {
@@ -156,7 +116,6 @@ export function stopFaceDetection(): void {
   active = false;
   wasFrontal = false;
   frontalSince = null;
-  stopFlashing();
   hideCapturedFrame();
   if (overlayCanvas) {
     const ctx = overlayCanvas.getContext("2d");
@@ -172,7 +131,6 @@ async function detectLoop(): Promise<void> {
   if (Date.now() < faceDetectBlockedUntil) {
     const ctx = overlayCanvas.getContext("2d");
     ctx?.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
-    stopFlashing();
     wasFrontal = false;
     frontalSince = null;
     setTimeout(() => detectLoop(), DETECT_INTERVAL_MS);
@@ -222,25 +180,17 @@ async function detectLoop(): Promise<void> {
             socketState.socket?.emit("faceDetectFromClient", { x, width, height });
             // 顔認識成立の瞬間に、カメラ映像を1フレームだけ1秒間表示する。
             showCapturedFrame();
-            // faceDetectScenario が始まるので、90秒間は点滅を無効化する。
-            flashDisabledUntil = Date.now() + FLASH_DISABLE_MS;
             wasFrontal = true;
           }
         }
-        stopFlashing();
       } else {
         wasFrontal = false;
         frontalSince = null;
-        // 正面から外れている（オフセットが±0.4超）ので白黒点滅させる。
-        startFlashing();
       }
     } else {
       wasFrontal = false;
       frontalSince = null;
-      stopFlashing();
     }
-  } else {
-    stopFlashing();
   }
 
   setTimeout(() => detectLoop(), DETECT_INTERVAL_MS);

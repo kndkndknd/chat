@@ -128,6 +128,8 @@ export type clientStateType = {
   sinewaveClient: string[];
   paCmdClient: string[];
   paStreamClient: string[];
+  // FACEDETECT コマンドで切り替えた状態。キーは IP + URL パス。
+  faceDetectCommand: Record<string, boolean>;
 };
 
 export type currentStateType = {

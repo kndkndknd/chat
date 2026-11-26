@@ -9,6 +9,7 @@ import {
 } from "../state";
 import { streamList } from "../data";
 import { floatingPosition } from "./floatingPosition";
+import { getPersistedFacedetection } from "./faceDetectPersistence";
 
 const currentIndices = (excludeId?: string): number[] =>
   Object.keys(clientState.client)
@@ -66,10 +67,13 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       }
     });
 
-    // /1, /2 のルーティングで顔認証(facedetection)を有効化していたが、その動作をコメントアウト。
-    // 顔認証機能自体(faceDetectScenario など)は残しつつ、このルーティングからは有効化しない。
-    // const facedetection = data.urlPathName === "/1" || data.urlPathName === "/2";
-    const facedetection = false;
+    // /1, /2 のルーティングでは URL から顔検出を有効化しない。
+    // FACEDETECT コマンドで保存された値があれば、それだけを反映する。
+    const facedetection = getPersistedFacedetection(
+      ipAddress,
+      data.urlPathName,
+      false,
+    );
     const hanged = data.urlPathName === "/3";
 
     clientState.client[id] = {
@@ -150,6 +154,11 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
 
     if (clientState.client[sockId] === undefined) {
       const index = smallestUnusedIndex(sockId);
+      const facedetection = getPersistedFacedetection(
+        ipAddress,
+        data.urlPathName,
+        data.urlPathName.includes("face"),
+      );
       if (data.urlPathName.includes("project")) {
         clientState.client[sockId] = {
           ipAddress,
@@ -166,7 +175,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
           self: false,
           snowLeopard,
           index,
-          facedetection: data.urlPathName.includes("face") ? true : false,
+          facedetection,
           hanged: data.urlPathName.includes("hanged") ? true : false,
         };
       } else {
@@ -188,7 +197,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
           self: false,
           snowLeopard,
           index,
-          facedetection: data.urlPathName.includes("face") ? true : false,
+          facedetection,
           hanged: data.urlPathName.includes("hanged") ? true : false,
         };
       }
@@ -268,7 +277,11 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       self: existing?.self ?? false,
       snowLeopard,
       index: existing?.index ?? smallestUnusedIndex(sockId),
-      facedetection: false,
+      facedetection: getPersistedFacedetection(
+        ipAddress,
+        data.urlPathName,
+        false,
+      ),
       hanged: false,
     };
     return true;

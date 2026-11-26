@@ -123,8 +123,9 @@ redis.on("error", (err) => {
 | `state:previousState` | `previousState.ts` | 直前の text / cmd / sinewave / stream 状態 |
 | `state:sampleRateState` | `sampleRateState.ts` | sampleRate, randomrate*, randomraterange |
 | `state:webState` | `webState.ts` | flag / type / url (websocket URL) |
+| `state:faceDetectCommand` | `clientState.ts` | `clientState.faceDetectCommand`（IP + URL パス → FACEDETECT ON/OFF） |
 
-`bpmState`, `clientState`, `ioState`, `personDetectState`, `webRtcServerState` は (`state/index.ts` から見ても) `createPersistedState` を経由しておらず in-memory のみで保持される。
+`bpmState`, `clientState`（ただし `clientState.faceDetectCommand` は除く）, `ioState`, `personDetectState`, `webRtcServerState` は (`state/index.ts` から見ても) `createPersistedState` を経由しておらず in-memory のみで保持される。
 
 ### 注意点
 - Proxy 経由でないと書き込み検知できないので、`createPersistedState` 戻り値の参照を経由して値を更新する必要がある。
@@ -366,7 +367,7 @@ packages/backend/src/
 │       ├── sampleRateState.ts        ── 永続化対象
 │       ├── webState.ts               ── 永続化対象
 │       ├── bpmState.ts               ── in-memory のみ
-│       ├── clientState.ts            ── in-memory のみ
+│       ├── clientState.ts            ── 基本 in-memory（faceDetectCommand のみ永続化対象）
 │       ├── ioState.ts                ── in-memory のみ (IoFacade)
 │       ├── personDetectState.ts      ── in-memory のみ
 │       └── webRtcServerState.ts      ── in-memory のみ

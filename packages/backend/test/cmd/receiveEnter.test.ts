@@ -40,6 +40,12 @@ describe("receiveEnter", () => {
     expect(execEnter).toHaveBeenCalledWith("SOLFEGGIO", "all");
   });
 
+  it("FACEDETECT を execEnter へ渡す", async () => {
+    await receiveEnter("FACEDETECT", "c1");
+
+    expect(execEnter).toHaveBeenCalledWith("FACEDETECT", "c1");
+  });
+
   it("CHAT を execStreamPreparation へ渡す", async () => {
     await receiveEnter("CHAT", "c1");
 

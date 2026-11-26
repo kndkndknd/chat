@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   loopToggle: vi.fn(),
   sinewaveChange: vi.fn(),
   m5Switch: vi.fn(),
+  clientSettingEmit: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -24,7 +25,7 @@ vi.mock("../../src/socket/ioEmit", () => ({
   bpmEmit: vi.fn(),
   chatEmit: vi.fn(),
   chatReqEmit: vi.fn(),
-  clientSettingEmit: vi.fn(),
+  clientSettingEmit: mocks.clientSettingEmit,
   cmdEmit: vi.fn(),
   emitChangeBPM: vi.fn(),
   emojiEmit: mocks.emojiEmit,
@@ -81,6 +82,7 @@ vi.mock("../../src/cmd/sinewaveChange", () => ({
 vi.mock("../../src/rotate/m5Access", () => ({ m5Switch: mocks.m5Switch }));
 
 import { execEnter } from "../../src/cmd/execEnter";
+import { faceDetectKey } from "../../src/clientSetting/faceDetectPersistence";
 import { clientState } from "../../src/state/states/clientState";
 import { flagState } from "../../src/state/states/flagState";
 import { streamState } from "../../src/state/states/streamState";
@@ -93,6 +95,9 @@ describe("execEnter", () => {
     flagState.emoji = false;
     clientState.client = {};
     clientState.sinewaveClient = [];
+    for (const key of Object.keys(clientState.faceDetectCommand)) {
+      delete clientState.faceDetectCommand[key];
+    }
     Object.values(streamState.filter).forEach((filter) => {
       filter.flag = false;
     });
@@ -175,6 +180,55 @@ describe("execEnter", () => {
 
     expect(clientState.client.c1.self).toBe(true);
     expect(mocks.stringEmit).toHaveBeenCalledWith("SELF true", true, "c1");
+  });
+
+  it("FACEDETECT は対象クライアントの facedetection を反転して設定を送る", async () => {
+    clientState.client.c1 = {
+      index: 1,
+      self: false,
+      facedetection: false,
+      hanged: false,
+      ipAddress: "10.0.0.1",
+      urlPathName: "/1",
+    } as any;
+
+    await execEnter("FACEDETECT", "c1");
+
+    expect(clientState.client.c1.facedetection).toBe(true);
+    expect(
+      clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")],
+    ).toBe(true);
+    expect(mocks.clientSettingEmit).toHaveBeenCalledWith(
+      { facedetection: true, hanged: false },
+      "c1",
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT true",
+      true,
+      "c1",
+    );
+
+    await execEnter("FACEDETECT", "c1");
+
+    expect(clientState.client.c1.facedetection).toBe(false);
+    expect(
+      clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")],
+    ).toBe(false);
+    expect(mocks.clientSettingEmit).toHaveBeenLastCalledWith(
+      { facedetection: false, hanged: false },
+      "c1",
+    );
+  });
+
+  it("FACEDETECT は未登録クライアントでは設定を変更しない", async () => {
+    await execEnter("FACEDETECT", "missing");
+
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT: client is not registered",
+      true,
+      "missing",
+    );
+    expect(mocks.clientSettingEmit).not.toHaveBeenCalled();
   });
 
   it("NUMBER は各クライアントの index を表示する", async () => {
