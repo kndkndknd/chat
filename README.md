@@ -37,6 +37,17 @@ pnpm workspace（`packages/*`）です。
 | `DB_HOST` | 未設定 | Postgres 系外部 API（`http://<DB_HOST>:3030/...`）のホスト。 |
 | `MONGO_URL` | `mongodb://localhost:27017` | MongoDB 接続先。 |
 | `MONGO_DB` | `itsuki` | MongoDB データベース名。 |
+| `REMOVE_FACE_ENABLED` | `false` | `true` で `POST /api/face-mask` を有効化。 |
+| `REMOVE_FACE_BIN` | 未設定 | `remove-faces` バイナリの絶対パス。有効化時は必須。 |
+| `REMOVE_FACE_TIMEOUT_MS` | `60000` | 1画像あたりのSwift処理タイムアウト。 |
+| `REMOVE_FACE_CONCURRENCY` | `1` | 同時に起動するSwiftプロセス数。 |
+
+画像モードはmacOS専用です。SwiftとNode.jsを同一Macで動かし、`REMOVE_FACE_BIN` にビルド済みバイナリを指定します。詳細は [document/removeFaceImageMode.md](./document/removeFaceImageMode.md) を参照してください。
+
+```dotenv
+REMOVE_FACE_ENABLED=true
+REMOVE_FACE_BIN=/Users/knd/removeFace/.build/remove-faces
+```
 
 frontend は `packages/frontend/.env.example` を参照。`VITE_CHAT_SYNC_URL`（既定 `wss://chat.knd.cloud/ws`）は `/webrtc` 用のシグナリング接続先で、変更には再ビルドが必要です。
 
@@ -216,8 +227,11 @@ pnpm install
 | POST | `/api/scenario` | `scenarioItsuki` を起動（実行中なら停止して再起動）。 |
 | POST | `/api/clear-buffer` | Redis の streamBuffer をクリア（`body.stream` 省略時は `CHAT/EMPTY/KICK/SNARE/HAT` 以外）。 |
 | POST | `/api/parameter/reset` | パラメータを初期化（`body.targets` 省略時は全パラメータ。対象は `PORTAMENT/SAMPLERATE/GLITCH/GRID/QUANTIZE/RANDOM/VOICE/FILTER/GAIN/FADE/BPM/CLICKFREQ`。`VOICE` は `voiceLang` も `en-US` に戻す）。 |
+| POST | `/api/face-mask` | Redis `chats` の最新エントリの `video`（JPEG Data URL）をSwiftで白抜きし、JSONのBase64 JPEGで返す。リクエスト本文に画像は含めない。`REMOVE_FACE_ENABLED=true` と `REMOVE_FACE_BIN` が必要。 |
 
 `/vosk` と `/rotate` は `static/html/vosk.html` / `rotate.html` が配置されている場合のみ有効です（このリポジトリには含まれていません）。静的ファイルは `packages/backend/static` から配信します。CORS は全許可です。
+
+`POST /api/face-mask` は画像をリクエスト本文に含めないため、`Express.json()` の100KB上限は変更していません。レスポンスはBase64 JPEGを含むため、リバースプロキシのバッファリングとクライアント側のメモリ上限を確認してください。
 
 補足: `src/route.ts` は HTTP ルーティングではなく、socket のルーム / ターゲット選択ヘルパーです。
 

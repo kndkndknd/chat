@@ -242,6 +242,13 @@ export const chatsRedis = {
     if (!raw) return null;
     return deserializeChat(raw);
   },
+
+  // 最新のチャットフレームをキューから取り出さずに取得する。
+  async peekLatest(): Promise<buffStateType | null> {
+    const raw = await redis.lindex("chats", -1);
+    if (!raw) return null;
+    return deserializeChat(raw);
+  },
 };
 
 export const countersRedis = {

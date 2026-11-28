@@ -31,6 +31,7 @@ import {
   stopScenarioItsuki,
 } from "./scenario/scenarioItsuki";
 import { synthesizeVoice } from "./voice/synthesizeVoice";
+import { faceMaskHandler } from "./removeFaceImage/faceMaskRoute";
 
 // import { cors } from "cors";
 // const corsOptions = {
@@ -308,6 +309,10 @@ app.post("/api/parameter/reset", function (req, res) {
     res.status(500).json({ success: false, message: "Something went wrong" });
   }
 });
+
+// Redis の chats 最新フレームをSwiftで白抜きする。
+// 画像はリクエスト本文に含めないため、Express.json() の100KB上限は変更しない。
+app.post("/api/face-mask", faceMaskHandler);
 
 // Redis 上の streamBuffer を Mongo へ取り込む（scripts/redisToMongo.ts 相当）。
 // body.stream を省略すると PLAYBACK / TIMELAPSE の両方を取り込む。
