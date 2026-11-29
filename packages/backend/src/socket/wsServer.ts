@@ -269,7 +269,31 @@ export const wsServer = (
           countersRedis.increment("faceDetect").then((count) => {
             console.log("faceDetect count:", count);
           });
-          await faceDetectScenario(id);
+
+          // 表情ごとに分岐する。現時点では neutral（無表情）のときだけ
+          // シナリオを実行し、他の感情は分岐経路のみ用意して何もしない。
+          switch (data.expression) {
+            case "neutral":
+              await faceDetectScenario(id);
+              break;
+
+            case "happy":
+              break;
+            case "sad":
+              break;
+            case "angry":
+              break;
+            case "fearful":
+              break;
+            case "disgusted":
+              break;
+            case "surprised":
+              break;
+
+            // expression が無い（旧クライアント）／未知の値の場合は何もしない。
+            default:
+              break;
+          }
           break;
         }
 

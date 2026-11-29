@@ -15,6 +15,16 @@ const FRONTAL_CONFIRM_MS = 200;
 // 遅れる。/1,/2 端末の表示終了の即時性を上げるため間引いている（以前は 100ms → 250ms）。
 const DETECT_INTERVAL_MS = 300;
 
+// face-api.js が返す表情ラベル（FaceExpressions の 7 クラス）。
+type FaceExpression =
+  | "neutral"
+  | "happy"
+  | "sad"
+  | "angry"
+  | "fearful"
+  | "disgusted"
+  | "surprised";
+
 let overlayCanvas: HTMLCanvasElement | null = null;
 let active = false;
 let modelsLoaded = false;
@@ -176,11 +186,49 @@ async function detectLoop(): Promise<void> {
             // 正面に入った。FRONTAL_CONFIRM_MS 後も正面なら認識成立とする。
             frontalSince = Date.now();
           } else if (Date.now() - frontalSince >= FRONTAL_CONFIRM_MS) {
-            // 正面が FRONTAL_CONFIRM_MS 以上継続したので、認識成立の処理を実行する。
-            socketState.socket?.emit("faceDetectFromClient", { x, width, height });
-            // 顔認識成立の瞬間に、カメラ映像を1フレームだけ1秒間表示する。
-            showCapturedFrame();
-            wasFrontal = true;
+            // 正面が FRONTAL_CONFIRM_MS 以上継続したので、認識成立のタイミングで
+            // 先頭の顔の表情（最大確率）により分岐する。7 クラスの確率の合計は 1。
+            const expression = resized[0].expressions.asSortedArray()[0]
+              .expression as FaceExpression;
+
+            // switch (expression) {
+            //   // 特に感情のない表情（無表情）のときだけ、既存の処理を実行する。
+            //   case "neutral": {
+                socketState.socket?.emit("faceDetectFromClient", {
+                  x,
+                  width,
+                  height,
+                  expression,
+                });
+                // 顔認識成立の瞬間に、カメラ映像を1フレームだけ1秒間表示する。
+                // showCapturedFrame();
+                // 正面継続中の再送を抑止する。
+                wasFrontal = true;
+                // break;
+            //   }
+
+            //   // 感情のある表情は分岐経路のみ用意し、現時点では何もしない。
+            //   // ここに処理を追加する場合は、正面継続中に再評価するか
+            //   // （wasFrontal を true にしない）を併せて決めること。
+            //   case "happy":
+            //     console.log("happy expression detected");
+            //     break;
+            //   case "sad":
+            //     console.log("sad expression detected");
+            //     break;
+            //   case "angry":
+            //     console.log("angry expression detected");
+            //     break;
+            //   case "fearful":
+            //     console.log("fearful expression detected");
+            //     break;
+            //   case "disgusted":
+            //     console.log("disgusted expression detected");
+            //     break;
+            //   case "surprised":
+            //     console.log("surprised expression detected");
+            //     break;
+            // }
           }
         }
       } else {

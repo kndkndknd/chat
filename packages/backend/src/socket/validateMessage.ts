@@ -133,11 +133,19 @@ export const isWholeData = (value: unknown): value is WholeData =>
   value.bufferSize > 0 &&
   value.bufferSize <= MAX_BUFFER_SIZE;
 
-export const isFaceDetectData = (value: unknown): boolean =>
+export type FaceDetectData = {
+  x: number;
+  width: number;
+  height: number;
+  expression?: string;
+};
+
+export const isFaceDetectData = (value: unknown): value is FaceDetectData =>
   isRecord(value) &&
   isFiniteNumber(value.x) &&
   isFiniteNumber(value.width) &&
-  isFiniteNumber(value.height);
+  isFiniteNumber(value.height) &&
+  (value.expression === undefined || typeof value.expression === "string");
 
 export type RelayRegisterData = { role: "sender" | "receiver" };
 
