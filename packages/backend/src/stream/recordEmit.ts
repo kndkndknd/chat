@@ -9,7 +9,7 @@ export const getRecordIndex = (): number => recordIndex;
 
 // サーバ起動時に呼ぶ。recordIndex はプロセスメモリ常駐のため、再起動すると 0 に戻る。
 // 一方 Redis には過去セッションの recordIndex が残っているので、そのまま 0 から
-// 採番し直すと既存バッファと index が衝突する（recent 判定や再生グルーピングが壊れる）。
+// 採番し直すと既存バッファと index が衝突する（再生グルーピングが壊れる）。
 // 起動時に保存済みの最大 recordIndex + 1 から再開して衝突を防ぐ。
 export const initRecordIndex = async (): Promise<void> => {
   try {

@@ -84,7 +84,6 @@ pnpm install
 | `nosound` | `\` キーの BASS 発音を抑制。 |
 | `noStream` / `nostream` | `clientMode: "noStream"` で接続（ストリームを送らない）。 |
 | `left` / `right` | マスターと VOICE 読み上げをステレオ左右に振る。 |
-| `counter` | 入力文字を回転要求（`rotateReqFromClient`）に使い、一定文字数を超えると読み上げ・サイン波を出すカウンターモード。 |
 | `counterbalance` | 端末の加速度センサー値を feedbackGain に反映。 |
 | `webrtc` | 初期化を自動実行し、`chat_sync` へ直接 WebRTC 接続する送信端末。 |
 | `relay` | `/webrtc` 端末から `/ws` 経由で中継された映像・音声を受信する端末。 |
@@ -204,7 +203,7 @@ pnpm install
 - backend: `src/socket/IoFacade.ts` の `IoFacade`（`emit` / `to(id).emit` 風 API）が `src/socket/wsServer.ts` の `new WebSocket.Server({ path: "/ws" })` をラップします。
 - frontend: `src/socket/SocketFacade.ts`。指数バックオフ（1〜30 秒）で自動再接続します。
 - 双方向のメッセージ形式は JSON `{ "type": <event>, "data": <payload> }`。`ArrayBuffer` は `{ "__type": "ArrayBuffer", "data": "<base64>" }` に変換して送ります。
-- backend → client の主なイベント: `connected`, `cmdFromServer`, `chatFromServer`, `streamFromServer`, `stringsFromServer`, `voiceFromServer`, `clientSettingsFromServer`, `faceDetectBlockFromServer`, `stopFromServer` など。
+- backend → client の主なイベント: `connected`, `cmdFromServer`, `chatFromServer`, `streamFromServer`, `stringsFromServer`, `voiceFromServer`, `clientSettingsFromServer`, `stopFromServer` など（`faceDetectBlockFromServer` は現在送信されません）。
 - client → backend の主なイベント: `connectFromClient`, `charFromClient`, `chatFromClient`, `streamReqFromClient`, `workletBufferFromClient`, `gainFromClient` など。
 
 ## 状態の永続化
@@ -221,7 +220,6 @@ pnpm install
 | --- | --- | --- |
 | GET | `/` | `static/html/index.html` を返す。 |
 | GET | `/vosk` | `static/html/vosk.html` を返す。 |
-| GET | `/rotate` | `static/html/rotate.html` を返す。 |
 | GET | `/api/voice` | VOICE 読み上げ用の WAV を macOS の `say` で生成（`text` / `lang`）。 |
 | GET | `/:name` | 任意パスを `index.html` にフォールバック。 |
 | POST | `/api/scenario` | `scenarioItsuki` を起動（実行中なら停止して再起動）。 |
@@ -229,7 +227,7 @@ pnpm install
 | POST | `/api/parameter/reset` | パラメータを初期化（`body.targets` 省略時は全パラメータ。対象は `PORTAMENT/SAMPLERATE/GLITCH/GRID/QUANTIZE/RANDOM/VOICE/FILTER/GAIN/FADE/BPM/CLICKFREQ`。`VOICE` は `voiceLang` も `en-US` に戻す）。 |
 | POST | `/api/face-mask` | Redis `chats` の最新エントリの `video`（JPEG Data URL）をSwiftで白抜きし、JSONのBase64 JPEGで返す。リクエスト本文に画像は含めない。`REMOVE_FACE_ENABLED=true` と `REMOVE_FACE_BIN` が必要。 |
 
-`/vosk` と `/rotate` は `static/html/vosk.html` / `rotate.html` が配置されている場合のみ有効です（このリポジトリには含まれていません）。静的ファイルは `packages/backend/static` から配信します。CORS は全許可です。
+`/vosk` は `static/html/vosk.html` が配置されている場合のみ有効です（このリポジトリには含まれていません）。静的ファイルは `packages/backend/static` から配信します。CORS は全許可です。
 
 `POST /api/face-mask` は画像をリクエスト本文に含めないため、`Express.json()` の100KB上限は変更していません。レスポンスはBase64 JPEGを含むため、リバースプロキシのバッファリングとクライアント側のメモリ上限を確認してください。
 
@@ -237,7 +235,7 @@ pnpm install
 
 ## 自動化・シナリオ
 
-- `src/scenario/`: JSON シナリオ（相対／絶対時刻）をタイマーで `receiveEnter` に流して実行。`scenarioItsuki` は定期実行、`replay` はコマンドログの再生、`faceDetectScenario` は顔検知時の演出。
+- `src/scenario/`: JSON シナリオ（相対／絶対時刻）をタイマーで `receiveEnter` に流して実行。`scenarioItsuki` は25分周期で定期実行、`replay` はコマンドログの再生、`faceDetectScenario` は顔検知時の停止・CHAT開始・録画要求。
 - `src/schedule/`: `HH:MM(:SS)` 指定やログ JSON からの予約実行。
 - `src/rotate/`: M5Stack の relay HTTP API（rotation / vibration）制御。
 - `src/arduinoAccess/`: Arduino の HTTP API（test / relay / cramp / oneshot）制御。
@@ -249,7 +247,7 @@ pnpm install
 
 ## 外部サービスと運用スクリプト
 
-- `src/mongo/`: MongoDB 接続と Redis⇔Mongo の取り込み、yesterday 再生ロード、flush。
+- `src/mongo/`: MongoDB 接続と Redis⇔Mongo の取り込み、yesterday 復元ローダー（現在呼び出しはコメントアウト）、flush（呼び出し元なし）。
 - `src/mongoAccess/` / `src/stream/toPostgres/`: `DB_HOST` の外部 API（Postgres 系）への保存・取得。
 - `packages/backend/scripts/`（package script 未登録。`pnpm -F backend exec tsx scripts/xxx.ts` で手動実行）
   - `redisToMongo.ts`: Redis streamBuffer（PLAYBACK / TIMELAPSE）→ Mongo。

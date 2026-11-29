@@ -16,10 +16,11 @@
 
 ### 1.1 シナリオ周期実行（scenarioItsuki）
 - **ファイル**: `backend/src/scenario/scenarioItsuki.ts`
-- **インターバル**: 3,000,000ms（**50分**、`INTERVAL = 50` 分）
+- **インターバル**: 1,500,000ms（**25分**、`INTERVAL = 25` 分）
 - **動作**:
-  - 起動時に即 `runOnce()`、以降 50 分ごとに繰り返し。
-  - `runOnce()`: `loadYesterdayPlayback()`（前日プレイバック読込・`itsukiState.faceDetect.yesterdayLoaded` 更新）→ `loadScenario("scenario")` → `execScenario()`。
+  - 起動時に即 `runOnce()`、以降 25 分ごとに繰り返し。
+  - `runOnce()`: `loadScenario("scenario")` → `execScenario()`。
+  - `loadYesterdayPlayback()` の import・呼び出しと `itsukiState.faceDetect.yesterdayLoaded` の更新は現在コメントアウトされている（yesterday 復元は自動実行されない）。
   - エラーが出てもタイマーは止めず継続。
 - **多重起動防止**: `itsukiTimer !== null` ならスキップ。
 - **状態取得/停止**: `isScenarioItsukiActive()` / `stopScenarioItsuki()`。
@@ -33,20 +34,11 @@
 - **値**: シナリオ各ステップの時刻（相対 `HH:MM:SS` / `MM:SS` をパースした ms、または絶対時刻との差分）
 - **動作**: 各ステップに対し `setTimeout()` を張り、到来時に `receiveEnter(cmd, "scenario")` を実行。複数ステップ分の `setTimeout` がキューされる。
 
-### 2.2 顔検出シナリオのステップ遅延
-- **ファイル**: `backend/src/scenario/faceDetectScenario.ts`
-- **値**: 各ステップの `step.delayMs`（`faceDetectScenario.json` 定義）
-- **動作**: 顔が正面・範囲内で認識されたとき、`delayMs > 0` のステップは `setTimeout(runStep, step.delayMs)`、`delayMs <= 0` は即実行。
-
-### 2.3 スナップショット表示の協調遅延
-- **ファイル**: `backend/src/scenario/faceDetectScenario.ts`
-- **値**: 1,000ms（`SNAPSHOT_DISPLAY_MS`、フロントの `SNAPSHOT_DURATION_MS` と一致）
-- **動作**: フロントのスナップショット・オーバーレイが消えるまで待ってから `textPrint` 用バッファ名をクライアントへ emit。
-
-### 2.4 顔検出ブロック時間の算出・通知
-- **ファイル**: `backend/src/scenario/faceDetectScenario.ts`
-- **値**: シナリオ総時間 + 90,000ms（`FACE_DETECT_BLOCK_AFTER_MS = 90000`）
-- **動作**: 全ステップ中の最大 `delayMs` を求め、90秒を加算して `faceDetectBlockFromServer { durationMs }` を emit。クライアント側で同時間だけ顔検出を抑止（フロント 3.x 参照）。
+### 2.2 顔検出シナリオ
+- `faceDetectScenario` のステップ遅延・スナップショット協調遅延・顔検出ブロック時間の算出は削除済み。
+- 現在は全ストリーム停止・CHAT 開始・10秒録画要求のみを行う。
+- 実行後20秒間は多重実行をガードし、20秒時点で `execStop("all")` を実行して全停止・ガード解除する。
+- 5秒後に CHAT の宛先を全クライアントへ広げる `setTimeout` がある。
 
 ---
 
@@ -123,7 +115,7 @@
 ### 5.1 録音タイムアウト（サーバ側）
 - **ファイル**: `backend/src/stream/recordEmit.ts`
 - **値**: 10,000ms（`RECORD_TIMEOUT_MS`）
-- **動作**: `recordEmit()` / `recordAsOtherEmit()` で `currentState.RECORD = true`、`recordReqFromServer { timeout: 10000 }` を emit。10秒後に `RECORD = false`。クライアントのタイムアウトが faceDetectScenario を恒久ブロックしないための保険。
+- **動作**: `recordEmit()` / `recordAsOtherEmit()` で `currentState.RECORD = true`、`recordReqFromServer { timeout: 10000 }` を emit。10秒後に `RECORD = false`。クライアント側の不達時に録画状態が残り続けるのを防ぐ保険。
 
 ### 5.2 BPM タップ検出ウィンドウ
 - **ファイル**: `backend/src/cmd/metronomeBpmSet.ts`
@@ -219,24 +211,18 @@
 
 ### 10.1 顔検出ループ
 - **ファイル**: `frontend/src/faceApi/index.ts`
-- **値**: 100ms（再帰 `setTimeout`）
-- **動作**: `detectAllFaces()` を100msごとに実行。正面顔検出で `faceDetectFromClient` emit。`blockFaceDetection(durationMs)` のブロック期間中は抑止。
+- **値**: 300ms（`DETECT_INTERVAL_MS`。実際の周期は推論・描画時間 + 300ms）
+- **動作**: `detectAllFaces()` を実行し、正面 200ms 継続で認識成立。最大確率の表情ラベルを付けて `faceDetectFromClient` を emit する。現在フロント側の表情 `switch` はコメントアウトされており全表情で送信し、バックエンドが `neutral` のときだけシナリオを実行する。`faceDetectBlockedUntil` の期間中は推論・emit を抑止するが、`faceDetectBlockFromServer` は現在送信されないため通常は発動しない。
 
-### 10.2 非正面フラッシュ（1Hz 点滅）
-- **ファイル**: `frontend/src/faceApi/index.ts`
-- **値**: 500ms インターバル（1Hz）
-- **契機**: `Math.abs(frontalOffset) > FRONTAL_RATIO`（顔の傾き > 40%）
-- **動作**: 500msごとに `flashWhite` トグルで背景白/黒。`stopFlashing()` で `clearInterval`。
-
-### 10.3 スナップショット表示
+### 10.2 スナップショット表示
 - **ファイル**: `frontend/src/faceApi/index.ts`
 - **値**: 1,000ms（`SNAPSHOT_DURATION_MS`）
-- **動作**: 正面顔初検出時に現フレームをキャンバスに表示、1秒後に非表示。前タイマーは解除してから再スケジュール。（バックエンド 2.3 と協調）
+- **動作**: 認識成立時に現フレームをキャンバスに表示し、1秒後に非表示。前タイマーは解除してから再スケジュール。`showCapturedFrame()` の呼び出しは現在コメントアウトされている。
 
-### 10.4 顔検出ブロックウィンドウ
+### 10.3 顔検出ブロックウィンドウ
 - **ファイル**: `frontend/src/faceApi/index.ts`
-- **値**: 90,000ms（サーバ通知による、シナリオ長 + 90秒）
-- **動作**: `flashDisabledUntil = Date.now() + durationMs` を設定し、その間フラッシュ・検出を抑止。`setTimeout` ではなく `Date.now()` タイムスタンプ比較。（バックエンド 2.4 から `faceDetectBlockFromServer` で受信）
+- **値**: `faceDetectBlockFromServer` の `durationMs`
+- **動作**: `faceDetectBlockedUntil = Date.now() + durationMs` を設定し、その期間は検出・emit を抑止する。`setTimeout` ではなく `Date.now()` 比較。サーバー側の送信実装は削除済みのため、通常は発動しない。
 
 ---
 
@@ -295,31 +281,14 @@
 - **値**: `option.duration`
 - **動作**: sinewave/stream/other を `duration` ms 実行後に停止し、stream は `wholeReqFromClient` を emit。
 
-### 12.5 sinewave 自動停止（カウンター）
-- **ファイル**: `frontend/src/textInput.ts`
-- **値**: 30,000ms（`SINEWAVE_DURATION_MS`）
-- **契機**: カウンター入力が20文字超かつ 100〜20000 の数字を含む
-- **動作**: 一致周波数で sinewave 開始、30秒後に停止。
-
-### 12.6 カウンター・クールダウン（1段階）
-- **ファイル**: `frontend/src/textInput.ts`
-- **値**: 30,000ms（`COUNTER_COOLDOWN_MS`）
-- **動作**: `/counter` の `rotateReqFromClient` を30秒に1回へ制限。送信後 `counterCooldown = true`、30秒後に false 信号送出＋再有効化。5回到達で2段階目へ。
-
-### 12.7 カウンター・クールダウン（2段階）
-- **ファイル**: `frontend/src/textInput.ts`
-- **値**: 180,000ms（3分、`COUNTER_LONG_COOLDOWN_MS`）
-- **動作**: 5回（`COUNTER_MAX_SENDS`）送信後、3分間全送信をブロック。満了で `counterSendCount` リセット。
-
 ---
 
 ## 13. 定数一覧（抜粋）
 
 | 定数 / 値 | 値 | ファイル | 用途 |
 |---|---|---|---|
-| `INTERVAL_MS` | 3,000,000ms(50分) | scenarioItsuki.ts | シナリオ周期 |
-| `FACE_DETECT_BLOCK_AFTER_MS` | 90,000ms | faceDetectScenario.ts | 顔検出後ブロック加算 |
-| `SNAPSHOT_DISPLAY_MS` | 1,000ms | faceDetectScenario.ts | スナップショット協調 |
+| `INTERVAL_MS` | 1,500,000ms(25分) | scenarioItsuki.ts | シナリオ周期 |
+| `GUARD_MS` | 20,000ms | faceDetectScenario.ts | 多重実行ガード / 20秒後全停止 |
 | 絶対時刻上限 | 10,800,000ms(3時間) | splitTimerCmd.ts | スケジュール絶対/相対分岐 |
 | 再接続基準/上限 | 1,000 / 30,000ms | weriftClient.ts, SocketFacade.ts | 指数バックオフ |
 | 旧WS再接続 | 3,000ms | connectWebSocket.ts | 単純リトライ |
@@ -337,14 +306,11 @@
 | タイムラプス周期 | 60,000ms | initialize.ts | チャンク録音 |
 | タイムラプスGET | 5,000ms | socket.ts | 手動取得 |
 | バッファ録画リトライ | 250ms ×40 | socket.ts | ストリーム初期化待ち |
-| 顔検出ループ | 100ms | faceApi/index.ts | フレーム間隔 |
+| 顔検出ループ | 300ms | faceApi/index.ts | フレーム間隔 |
 | フラッシュ点滅 | 500ms | faceApi/index.ts | 非正面1Hz |
 | `SNAPSHOT_DURATION_MS` | 1,000ms | faceApi/index.ts | スナップ表示 |
 | テキスト消去 | 500ms | textEvent.ts | 自動消去 |
 | フリッカー | 500ms×6(計3秒) | flickering.ts | 黒白点滅 |
-| `SINEWAVE_DURATION_MS` | 30,000ms | textInput.ts | sinewave 自動停止 |
-| `COUNTER_COOLDOWN_MS` | 30,000ms | textInput.ts | 巡回1段クールダウン |
-| `COUNTER_LONG_COOLDOWN_MS` | 180,000ms(3分) | textInput.ts | 巡回2段クールダウン |
 
 ---
 
@@ -352,9 +318,9 @@
 
 1. **指数バックオフ**: WebSocket（フロント）と WebRTC（バックエンド）はいずれも基準1秒×2^attempt・上限30秒。
 2. **時刻予約**: `src/schedule/` が `HH:MM(:SS)` 指定やログ JSON からの予約実行を担当する。
-3. **周期実行**: シナリオ50分、センサ500ms、顔検出100ms など階層的な周期。
+3. **周期実行**: シナリオ25分、センサ500ms、顔検出300ms など階層的な周期。
 4. **グリッド/量子化**: 音楽系遅延はすべて BPM 由来またはグリッド整列（ヒューマナイズのためのランダムジッター含む）。
-5. **フロント/バック協調**: スナップショット表示(1秒)・顔検出ブロック(シナリオ長+90秒)などを socket イベントで同期。
-6. **レート制限**: カウンター・クールダウン、録画要求リトライ、Mongo挿入間隔。
+5. **フロント/バック協調**: スナップショット表示(1秒)などを socket イベントで同期。顔検出ブロックの通知は削除済み。
+6. **レート制限**: 録画要求リトライ、Mongo挿入間隔。
 7. **リトライと上限**: 録画要求(1.5秒×20)・バッファ録画(250ms×40)・/pi探索(2秒)+10分フォールバックなど、上限・諦め条件を必ず持つ。
-8. **タイムアウト保険**: サーバ側録音タイムアウト(10秒)はクライアント側の不達が faceDetectScenario を恒久ブロックしないための保険。
+8. **タイムアウト保険**: サーバ側録音タイムアウト(10秒)で、クライアント側の不達時に録画状態が残り続けるのを防ぐ。

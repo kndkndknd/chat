@@ -3,9 +3,10 @@
 バックエンド (`packages/backend`) における Redis (ioredis) を用いた永続化・キューイング実装の説明。
 ストリーム/チャットのバッファ、各種ステート、簡易カウンタを Redis 上に保持している。
 
-夜間の quiet モード遷移時には PLAYBACK / TIMELAPSE バッファを MongoDB に退避し、翌日の `scenarioItsuki`
-で「昨日の同時刻に近い録音」を Redis 上の `YESTERDAY` ストリームに復元する流れも実装されている
-(後述「MongoDB との連携」)。
+PLAYBACK / TIMELAPSE を MongoDB へ退避する処理と、MongoDB から「昨日の同時刻に近い録音」を
+Redis 上の `YESTERDAY` ストリームへ復元する処理 (`loadYesterdayPlayback`) が実装されている。
+ただし現在、退避処理は呼び出し元がなく、`loadYesterdayPlayback` も `scenarioItsuki` からの呼び出しが
+コメントアウトされているため、いずれも自動では動作しない (後述「MongoDB との連携」)。
 
 ---
 
@@ -37,10 +38,10 @@
 │   ┌──────────────────────────────────────────────────────┐    │
 │   │ mongo/                                                │    │
 │   │   client.ts          ── lazy MongoClient (singleton)  │    │
-│   │   flushStreams.ts    ── enterQuiet 時に PLAYBACK /    │    │
-│   │                          TIMELAPSE を Mongo へ退避    │    │
-│   │   loadYesterdayPlayback.ts ── runOnce 毎に Mongo から │    │
-│   │                          YESTERDAY を Redis に復元    │    │
+│   │   flushStreams.ts    ── PLAYBACK / TIMELAPSE を      │    │
+│   │                          Mongo へ退避 (呼び出しなし)  │    │
+│   │   loadYesterdayPlayback.ts ── Mongo から YESTERDAY を │    │
+│   │                          Redis に復元 (呼び出しなし)  │    │
 │   └──────────────────────────────────────────────────────┘    │
 │                                                                │
 └──────────────┬───────────────────────────────────┬─────────────┘
@@ -91,8 +92,9 @@ redis.on("error", (err) => {
 | カウンタ | `counters:<name>` | string (int) | `visitor` / `leave` / `faceDetect` などのインクリメンタル数値 |
 
 既定で `streams:keys` に登録されるストリーム: `PLAYBACK`, `TIMELAPSE`, `INTERNET`, `EMPTY` (`streamsRedis.initDefaultKeys`)。
-`YESTERDAY` は scenarioItsuki の `runOnce` 内で `loadYesterdayPlayback` が `initKey` するため、Mongo に
-昨日分のデータが存在し条件を満たす録音セッションが見つかった時点で動的に追加される。
+`YESTERDAY` は既定には含まれない。`loadYesterdayPlayback` が `initKey` と `pushStateStream` を行った場合に
+動的に追加されるが、現在この関数は呼び出されていない。過去に `YESTERDAY` が Redis に保存されていれば、
+起動時の `restoreStreamListFromKeys` によって `streamList` に復元される。
 
 ---
 
@@ -187,7 +189,7 @@ PLAYBACK バッファだけが持つ、`recordEmit` の呼び出し単位を識�
 | `findClosestByTimestamp(name, timestamp)` | `LRANGE 0 -1` | 全件展開して `timestamp` が最も近いエントリと最初の出現位置を返す |
 
 `findClosestByTimestamp` は全リストをメモリ展開するため、エントリ数が大きい場合は注意。
-顔検知時の PLAYBACK 巻き戻し (`wsServer.ts` の `faceDetectFromClient`) で利用する。
+`execStream` の timestamp 指定経路から呼ばれるが、現在の呼び出し元は `timestamp` を渡していないため実質未使用。
 
 ### 主な書き込み箇所
 - `src/stream/chatReceive.ts`: 受信した `buffStateType` を source に応じて `chatsRedis.push` / `streamsRedis.push("PLAYBACK")` / `streamsRedis.push("TIMELAPSE")` / `streamsRedis.push(source)` に振り分ける。
@@ -240,7 +242,7 @@ CHAT ソースの `buffStateType` を `chats` キーの list に FIFO で保持�
 
 ## MongoDB との連携 (`src/mongo/`)
 
-夜間 quiet 突入時の Redis → Mongo 退避と、`scenarioItsuki` 起動時の Mongo → Redis 復元を担う。
+Redis → Mongo の退避と、Mongo → Redis の `YESTERDAY` 復元処理を提供する。現在はいずれも自動実行されていない。
 
 ### 接続 (`src/mongo/client.ts`)
 
@@ -270,11 +272,13 @@ export const getMongoDb = async (): Promise<Db> => { /* lazy connect */ };
 4. 成功後に `streamsRedis.clear(name)` で Redis 側のバッファを空にする。
 
 `flushPlaybackAndTimelapse()` は `PLAYBACK` → `TIMELAPSE` の順で実行。片方が失敗してももう片方は実行する
-(個別 try/catch)。`enterQuiet` 自体はこの完了を待たず、エラーはログのみ。
+(個別 try/catch)。現在これを呼ぶ起動経路・スケジューラは存在しない。
 
 ### `YESTERDAY` 復元 (`src/mongo/loadYesterdayPlayback.ts`)
 
-`src/scenario/scenarioItsuki.ts` の `runOnce()` が毎回 (50 分間隔のシナリオ実行のたび) 先頭で呼ぶ。
+`src/scenario/scenarioItsuki.ts` の `runOnce()` では、この関数の import と呼び出しが現在コメントアウトされている
+（[scenarioItsuki.ts:3,14-20](../packages/backend/src/scenario/scenarioItsuki.ts)）。手動で呼び出すか、
+コメントアウトを戻した場合に以下の処理を行う。
 
 1. `target = Date.now() - 24h`、`yStart = 昨日 00:00`、`tStart = 今日 00:00` を計算 (ローカルタイム)。
 2. `db.collection("PLAYBACK").find({ timestamp: { $gte: yStart, $lt: tStart } })` で昨日分を取得。
@@ -286,12 +290,12 @@ export const getMongoDb = async (): Promise<Db> => { /* lazy connect */ };
 6. `audio` を mongo Binary / Buffer / ArrayBuffer の何形でも ArrayBuffer に正規化したうえで
    `streamsRedis.pushBatch("YESTERDAY", buffs)` で投入。
 
-結果として `runOnce` の冒頭時点で「昨日の同時刻に最も近い 1 セッションぶんの PLAYBACK」が
+呼び出されると「昨日の同時刻に最も近い 1 セッションぶんの PLAYBACK」が
 `streams:YESTERDAY:buff` に展開され、`YESTERDAY` ストリームとして再生対象に使える状態になる。
 
 ### 注意点
-- Mongo 接続失敗は `getMongoDb()` の Promise reject で各呼び出し元の try/catch に伝搬する。`scenarioItsuki`
-  側はログのみで処理継続する。
+- Mongo 接続失敗は `getMongoDb()` の Promise reject として呼び出し元へ伝搬する。`scenarioItsuki` 側の
+  try/catch も現在コメントアウトされているため、呼び出しを再開する場合は例外処理も併せて戻す必要がある。
 - `recordIndex` を持たない旧 PLAYBACK エントリ (本機能導入前のデータ) は `loadYesterdayPlayback` の
   「closest doc に recordIndex 無し」分岐で skip される。
 - `flushStreamToMongo` は `insertMany` を 1 回で行うため、バッファが極端に大きい場合はメモリ・BSON 上限
@@ -352,8 +356,8 @@ packages/backend/src/
 │   └── initRedis.ts                  ── REDIS CLEAR ハンドラ
 ├── mongo/
 │   ├── client.ts                     ── MongoClient シングルトン (lazy connect)
-│   ├── flushStreams.ts               ── enterQuiet 時 PLAYBACK / TIMELAPSE を Mongo へ退避
-│   └── loadYesterdayPlayback.ts      ── runOnce 毎に Mongo から YESTERDAY を Redis に復元
+│   ├── flushStreams.ts               ── PLAYBACK / TIMELAPSE を Mongo へ退避 (呼び出しなし)
+│   └── loadYesterdayPlayback.ts      ── Mongo から YESTERDAY を Redis へ復元 (呼び出しなし)
 ├── state/
 │   ├── index.ts                      ── 各 state を再エクスポート
 │   └── states/
@@ -389,11 +393,11 @@ packages/backend/src/
 │   │   └── uploadVideo.ts            ── PCM + 画像化した動画チャンクを pushBatch
 │   └── toPostgres/postStream.ts      ── streamsRedis から読み出し外部 PostgreSQL に POST
 ├── scenario/
-│   └── scenarioItsuki.ts             ── runOnce 毎に loadYesterdayPlayback → loadScenario → execScenario
+│   └── scenarioItsuki.ts             ── 25分周期で loadScenario → execScenario (yesterday 読込はコメントアウト)
 ├── cmd/splitSpace/
 │   ├── index.ts                      ── CLEAR / REDIS CLEAR などの分岐
 │   └── splitToPostgres.ts            ── INSERT (stream) (place) (date) を postStream に橋渡し
-├── socket/wsServer.ts                ── ensure connection / faceDetectFromClient で Redis 読み書き
+├── socket/wsServer.ts                ── ensure connection / faceDetectFromClient でカウンタ加算
 └── mongoAccess/                      ── 旧 MongoDB アクセス層 (現状未使用、参考のみ)
     ├── findStream.ts
     └── insertStream.ts

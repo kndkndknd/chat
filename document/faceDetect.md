@@ -1,9 +1,9 @@
 # 顔認識（face-api.js）実装ドキュメント
 
-`face-api.js` を用いたフロント側のリアルタイム顔検出・正面判定と、それを通知として受け取るバックエンドのシナリオ再生（`faceDetectScenario`）の実装説明。
+`face-api.js` を用いたフロント側のリアルタイム顔検出・正面判定と、それを通知として受け取るバックエンドの共通処理（`faceDetectScenario`）の実装説明。
 
-- 顔検出はクライアント（ブラウザ）側で実行する。**個人識別は行わず**、顔の有無と向き（正面度）だけを扱う。
-- 正面判定が `FRONTAL_CONFIRM_MS = 200ms` 継続した時点でサーバーへ通知し、サーバーは録画済みの過去映像（PLAYBACK）を再生するシナリオを走らせる。
+- 顔検出はクライアント（ブラウザ）側で実行する。**個人識別は行わず**、顔の有無・向き（正面度）・表情ラベルを扱う。
+- 正面判定が `FRONTAL_CONFIRM_MS = 200ms` 継続した時点でサーバーへ通知し、サーバーは `expression` が `neutral` のときだけ、全ストリーム停止・CHAT 開始・10秒録画の要求を行う。実行後20秒間は多重実行をガードし、20秒時点で全停止する。
 
 ---
 
@@ -23,21 +23,18 @@ connectFromClient 成功 / FACEDETECT コマンド
                                                         │
                                           正面判定が 200ms 継続（frontalSince）
                                                         │
-                                                        ▼ emit + 1フレーム表示
+                                                        ▼ 最大確率の表情を付けて emit（neutral 以外も送信）
 faceDetectFromClient <──────────────────────────────────┘
-  { x, width, height }
+  { x, width, height, expression }
   │
   ├─ countersRedis.increment("faceDetect")（非同期）
   │
-  ▼
+  ▼ expression === "neutral" のときのみ
 faceDetectScenario(id)
   ├─ 全ストリーム停止（execStop）
-  ├─ CHAT 開始（検出端末へ chatReqEmit）
-  ├─ recordEmit(id, false)          … 検出端末に録画リクエスト
-  ├─ playFirstBuffer（recent）      … 検出端末で過去映像を再生
-  ├─ 15秒後 playRestBuffers（today のみ。yesterday は現在無効）
-  ├─ 40秒後 stopStream（全ストリーム停止）
-  └─ 60秒後 M5 rotation 停止
+  ├─ CHAT 開始（検出端末へ chatReqEmit / 5秒後に target を全端末へ）
+  ├─ recordEmit(id, false)          … 検出端末に10秒間の録画リクエスト
+  └─ 20秒間の多重実行ガード → 20秒後に execStop("all") で全停止し、ガード解除
 ```
 
 ---
@@ -48,7 +45,7 @@ faceDetectScenario(id)
 
 - `tiny_face_detector_model-*` — 顔検出
 - `face_landmark_68_tiny_model-*` — 68点ランドマーク
-- `face_expression_model-*` — 表情認識（**現状ロード・推論のみで結果は未使用**）
+- `face_expression_model-*` — 表情認識（最大確率のラベルで分岐。`neutral` のときのみ既存処理、他の感情は未処理）
 
 URI は `MODEL_URL = "/models"`。Vite dev では `public/models`、ビルド後は Express の static 配信（`static/models`）から取得する。
 
@@ -109,7 +106,7 @@ let faceDetectBlockedUntil = 0;
 3. 結果を `window.innerWidth / innerHeight` にリサイズし、キャンバスをクリア。
 4. 顔が 1 つ以上あれば `drawFaceLandmarks` で描画し、**先頭の顔 `resized[0]` のみ**を判定に使う。
 
-検出対象は `#video`（`index.html` では `display:none`）。`initVideo()` が `play()` し、`initVideoStream()` が `srcObject` を設定する。認識成立時のみ `showCapturedFrame()` が1フレームを表示する。
+検出対象は `#video`（`index.html` では `display:none`）。`initVideo()` が `play()` し、`initVideoStream()` が `srcObject` を設定する。認識成立時に `showCapturedFrame()` を呼ぶ実装だが、現在は呼び出しがコメントアウトされている。
 
 #### 正面判定
 
@@ -128,10 +125,12 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
 
 - **正面**:
   - `wasFrontal === false` のとき、`frontalSince` が未設定なら現在時刻を記録するだけ（確定はまだしない）。
-  - すでに `frontalSince` があり、`Date.now() - frontalSince >= FRONTAL_CONFIRM_MS` なら**認識成立**:
-    1. `faceDetectFromClient` を `{x, width, height}` で送信（`detection.box` の値。`y` は送らない）
-    2. `showCapturedFrame()` でカメラ映像を1フレームだけ全画面に1秒間表示
+  - すでに `frontalSince` があり、`Date.now() - frontalSince >= FRONTAL_CONFIRM_MS` なら**認識成立**。先頭顔（`resized[0]`）の最大確率の表情を `expression` として付けて送信する:
+    1. `faceDetectFromClient` を `{x, width, height, expression}` で送信（`detection.box` の値。`y` は送らない）
+    2. `showCapturedFrame()` でカメラ映像を1フレームだけ全画面に1秒間表示（現在の作業ツリーでは呼び出しをコメントアウト）
     3. `wasFrontal = true`
+  - 現在、フロント側の表情 `switch` はコメントアウトされており、`neutral` 以外の表情でも同じペイロードを送信する。`neutral` 以外をどう扱うかはバックエンドの `switch` で判定する。
+- **neutral 以外の表情**: 送信自体は行われるが、バックエンド側で `faceDetectScenario` は実行されない。`wasFrontal` は true になるため、正面を向いたまま再送されない（顔をそらして戻ると再送）。
 - **正面から外れている**: `wasFrontal = false`、`frontalSince = null`。
 - **顔がない**: `wasFrontal = false`、`frontalSince = null`。
 - **映像が未準備**: 何もせず次のループへ。
@@ -141,13 +140,14 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
 #### スナップショット (`#faceSnapshot`)
 
 - 認識成立の瞬間に `video` の1フレームを `drawImage` で canvas に取り込み、全画面表示する。
+- ただし現在の作業ツリーでは `showCapturedFrame()` の呼び出しがコメントアウトされており、実際には表示されない。
 - アスペクト比を保って contain 配置、背景は黒。`SNAPSHOT_DURATION_MS = 1000ms` 後に非表示。
 - `hideCapturedFrame()` はタイマーと表示をクリアする。
 
 #### `blockFaceDetection(durationMs)`
 
 - `faceDetectBlockedUntil = Date.now() + durationMs` を設定し、その間は検出・emit を停止する。
-- 呼び出し元は `socket.ts` の `faceDetectBlockFromServer` ハンドラだが、**サーバー側の emit は現在コメントアウトされている**ため実際には発火しない（後述）。
+- 呼び出し元は `socket.ts` の `faceDetectBlockFromServer` ハンドラだが、**サーバー側の送信実装は削除済み**のため実際には発火しない（後述）。
 
 #### `stopFaceDetection()`
 
@@ -213,7 +213,8 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
 - `connectFromClient` 成功時に `emitClientSettings(id)` を呼ぶ。
 - `faceDetectFromClient` 受信時:
   1. `countersRedis.increment("faceDetect")` でカウンタ加算（ログ出力のみ。完了は待たない）
-  2. `await faceDetectScenario(id)` を実行
+  2. `data.expression` で分岐し、`neutral` のときだけ `await faceDetectScenario(id)` を実行
+  3. `happy` / `sad` / `angry` / `fearful` / `disgusted` / `surprised` は分岐経路のみで何もしない
 
 ### `scenario/faceDetectScenario.ts`
 
@@ -222,35 +223,11 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
 1. `execStop(pickClientId() ?? "all")` で再生中ストリーム・コマンドを全停止。
 2. CHAT を開始。`detectedClientId` があればその端末に `chatReqEmit(id)`、なければ全体へ。`streamState.target.CHAT` は 5秒後に全クライアントへ戻す。
 3. `recordEmit(detectedClientId, false)` で検出端末に録画リクエスト（PLAYBACK / `recordIndex` 採番 / timeout 10秒）。`currentState.RECORD` ガードはコメントアウトされており、毎回実行される。
-4. M5 の `rotation` を `m5Test` → `blinkM5Switch("rotation", state, 50, 16)` で点滅させ、60秒後に状態を再取得し、ON なら `m5Switch("rotation", false)` で停止。
-5. `faceDetectScenario.json` のステップを実行:
-   - `delayMs: 0` — `playFirstBuffer`: その時点で Redis に保存済みの最新 (recent) PLAYBACK バッファを**検出端末で**再生。同時に開始した録画の完了は待たない。
-   - `delayMs: 15000` — `playRestBuffers`: today / yesterday の候補（yesterday は現在常に false なので実質 today のみ）をランダムな端末で再生。候補の判定は非同期で、15秒後までに完了した場合のみ再生される。
-6. 40秒後に `stopStream()` で全ストリームを停止。
+4. 実行開始から20秒間は `guardActive` により再実行しない。20秒時点で `execStop("all")` を実行して全停止し、ガードを解除する。
 
-バッファ候補の決定（`PLAYBACK` の `recordIndex` エントリを参照）:
+以前の実装にあった M5 rotation の点滅、recent/today/yesterday バッファの再生、40秒後の `stopStream()`、顔認識ブロックの通知は削除済み。`faceDetectScenario.json` も削除したため、シナリオステップの実行は行わない。
 
-- **recent**: 最大 `recordIndex` のエントリ。`playFirstBuffer` の対象。
-- **today**: 本日0時以降かつ recent 以外のエントリのうち、1時間前に最も近いもの。
-- **yesterday**: `itsukiState.faceDetect.yesterdayLoaded` が `true` のときのみ。`scenarioItsuki` の更新処理がコメントアウトされているため**現状は常に `false`**。また `YESTERDAY` は通常の `streamList` に含まれず、`loadYesterdayPlayback` が `streamList` へ追加する実装（呼び出しは現在コメントアウト）。フラグだけを true にしても、`streamList` に `YESTERDAY` が無ければ再生されない。
-
-その他の状態:
-
-- `availableBuffersState` は候補の有無を書き込むが、**読み取り元がなく未使用**。
-- シナリオ実行時間（最大 `delayMs` = 15秒）+ `FACE_DETECT_BLOCK_AFTER_MS` (20秒) = 35秒を
-  `faceDetectBlockFromServer` で通知する行は**コメントアウト中**（復活させるとフロント側の `blockFaceDetection` が機能する。`ioState` の import 追加も必要）。
-- ただし 35秒は `faceDetectScenario.json` のステップだけを基準にしており、40秒の `stopStream()` と60秒の M5 停止は含まない。復活させてもシナリオ後半は顔検出が再開され得る。
-
-### `scenario/faceDetectScenario.json`
-
-```json
-{
-  "steps": [
-    { "delayMs": 0,     "actions": [{ "type": "playFirstBuffer" }] },
-    { "delayMs": 15000, "actions": [{ "type": "playRestBuffers" }] }
-  ]
-}
-```
+なお CHAT の停止処理は残していないため、`currentState.stream.CHAT` は次の停止コマンドや別の `execStop` まで true のままになる。
 
 ---
 
@@ -288,23 +265,16 @@ socketState.socket.on("clientSettingsFromServer", (data) => {
 ```json
 {
   "type": "faceDetectFromClient",
-  "data": { "x": 120, "width": 80, "height": 80 }
+  "data": { "x": 120, "width": 80, "height": 80, "expression": "neutral" }
 }
 ```
 
-- 正面が 200ms 継続して認識成立した瞬間に送信（`detection.box` の `{x, width, height}`。`y` は未送信）。顔をそらして再度正面になると再送される。
-- サーバーはカウンタ加算を開始した後、`faceDetectScenario(id)` を実行する（加算の完了は待たない）。
+- 正面が 200ms 継続して認識成立した瞬間に送信（`detection.box` の `{x, width, height, expression}`。`y` は未送信）。`expression` は先頭顔の最大確率の表情ラベル。現在のフロントは全表情で送信する（表情 `switch` はコメントアウト中）。顔をそらして再度正面になると再送される。
+- サーバーはカウンタ加算を開始した後、`expression === "neutral"` のときだけ `faceDetectScenario(id)` を実行する（加算の完了は待たない）。他の感情、および `expression` が無い場合は何もしない。
 
 ### サーバー → クライアント: `faceDetectBlockFromServer`（現状未使用）
 
-```json
-{
-  "type": "faceDetectBlockFromServer",
-  "data": { "durationMs": 35000 }
-}
-```
-
-- フロントに `blockFaceDetection(durationMs)` を呼ぶハンドラは存在するが、サーバー側の emit がコメントアウトされているため現状は送信されない。
+フロントの `blockFaceDetection(durationMs)` を呼ぶハンドラは残っているが、サーバー側の時間計算・送信実装は削除済みのため、このメッセージは送信されない。
 
 ---
 
@@ -314,16 +284,14 @@ socketState.socket.on("clientSettingsFromServer", (data) => {
 
 ```
 T=0.00s   正面に入る（frontalSince 記録。emit はまだしない）
-T≈0.30s   次の検出でも正面 → 認識成立
-          - faceDetectFromClient 送信
-          - カメラ1フレームを1秒間表示
+T≈0.30s   次の検出でも正面 → 認識成立（最大確率の表情を付けて emit）
+          - フロントは全表情で faceDetectFromClient を送信（表情 switch はコメントアウト中）
+          - バックエンドは neutral のときだけ faceDetectScenario を実行
 T≈0.30s   サーバー: faceDetect カウンタ加算 → faceDetectScenario
-          - 全停止 → CHAT 開始 → 録画リクエスト
-          - recent バッファを検出端末で再生
-          - M5 rotation 点滅開始
-T≈15.30s  playRestBuffers（today のみ。yesterday は現在無効）
-T≈40.30s  stopStream（全ストリーム停止）
-T≈60.30s  M5 rotation 停止
+          - 全停止 → CHAT 開始 → 10秒録画リクエスト
+          - 20秒間の多重実行ガード開始
+T≈5.30s   CHAT の送出先を全クライアントへ拡大
+T≈20.30s  execStop("all") で全停止し、ガード解除
 ```
 
 ---
@@ -331,18 +299,18 @@ T≈60.30s  M5 rotation 停止
 ## 既知の挙動・留意点
 
 - **確定タイミング**: 検出周期は「推論・描画時間 + 300ms」で、確認は「正面判定開始から 200ms 以上経過した最初の検出サイクル」で行われる。正面を向いてから成立までは、推論・描画時間を含めて **0.6秒以上**かかることがある（検出周期が推論・描画時間に依存するため）。
-- **表情データは未使用**: `withFaceExpressions()` を呼ぶが結果は使っていない。ランドマークは描画に加えて正面判定（顎・鼻先）に使用する。
+- **表情ラベルは常に送信し、バックエンドで neutral のみ実行**: `withFaceExpressions()` の結果から最大確率のラベルを取得して `faceDetectFromClient` に付与する。現在フロント側の `switch` はコメントアウトされており、全表情で送信する。バックエンドは `neutral` のときだけ `faceDetectScenario` を実行し、他の感情は空分岐で何もしない。`wasFrontal = true` になるため正面継続中は再送されず、顔をそらして戻ると再送される。スナップショット呼び出しは現在コメントアウト。ランドマークは描画に加えて正面判定（顎・鼻先）に使用する。
 - **`detection.box.y` は未送信**: 縦位置が必要になったら追加する。
-- **ブロック通知は無効**: サーバー側 emit がコメントアウトのため `blockFaceDetection` は現状到達しないコード。
-- **点滅オーバーレイは削除済み**: 以前の `#faceFlash`（全画面白黒点滅）と `FLASH_DISABLE_MS` は実装から削除した。M5 rotation の点滅や旧 `personDetectFromServer` の `flickering()` は別機能として残っている。
-- **`yesterdayLoaded` は常に false**: `scenarioItsuki` の更新処理がコメントアウトされており、yesterday 再生は現状到達しない。
-- **`availableBuffersState` は未使用**: 書き込みのみで読み取り元がない。`faceDetectScenario.ts` の `SNAPSHOT_DISPLAY_MS`、`itsukiState` の `oneHourLoaded` / `prviousLoaded` も未使用。
+- **顔認識ブロック通知は未使用**: サーバー側の時間計算・送信は削除済み。フロントの `blockFaceDetection` / `faceDetectBlockFromServer` ハンドラは残っているが到達しない。
+- **点滅オーバーレイは削除済み**: 以前の `#faceFlash`（全画面白黒点滅）と `FLASH_DISABLE_MS` は実装から削除した。M5 の点滅・回転シーケンスも削除済み（リレー制御 `m5Switch` / `m5Test` はコマンド用途で `m5Access` に残っている）。
+- **yesterday 再生は削除済み**: `faceDetectScenario` から today / yesterday の判定・再生処理を削除した。`itsukiState.faceDetect.yesterdayLoaded` は本シナリオでは使わない。
+- **`availableBuffersState` は削除済み**: 候補バッファの状態管理は `faceDetectScenario` から削除した。
 - **`/1`・`/2` は URL だけでは無効**: `FACEDETECT` コマンドで有効化できる。URL で常時有効にするには `connectFromClient.ts` のコメントアウトされた `facedetection` 行を復活させ、直後の `const facedetection = false;` を削除する。
 - **保存キーの制約**: `faceDetectCommand` は IP アドレス + URL パスで識別する。IP が変わると保存値は引き継がれず、同じ IP・同じパスの複数端末は同じ状態を共有する。
 - **複数顔は先頭のみ**: `resized[0]` だけを使う。
-- **録画ガードなし**: `recordEmit` の `currentState.RECORD` ガードはコメントアウトされており、認識のたびに録画リクエストが飛ぶ。
-- **連続発火・多重実行ガードなし**: 正面のままなら再送されないが、顔をそらして戻ると再送される。サーバー側にシナリオの実行中フラグやクールダウンはなく、複数クライアントの認識や再発火が重なると `faceDetectScenario` が並行実行され得る。2回目の `execStop()` が1回目の再生を止めることがある。
-- **送信元の検証なし**: サーバーは `faceDetectFromClient` の送信元が `facedetection: true` かを確認せず、座標の範囲も検証しない。`x` / `width` / `height` は検証とログ以外に使われない。
+- **録画ガードなし**: `recordEmit` の `currentState.RECORD` ガードはコメントアウトされている。ただし `faceDetectScenario` の20秒ガードにより、本シナリオからの録画要求は20秒に1回に制限される。
+- **20秒の多重実行ガード**: 実行開始から20秒間は `guardActive` が true のため、再認識・再送があっても `faceDetectScenario` は早期 return する（カウンタ加算とログは wsServer 側で行われる）。20秒時点で `execStop("all")` を実行して全停止し、ガードを解除する。20秒を過ぎると次の認識で再実行できる。
+- **送信元の検証なし**: サーバーは `faceDetectFromClient` の送信元が `facedetection: true` かを確認せず、座標の範囲も検証しない。`x` / `width` / `height` は検証とログ以外に使われず、`expression` は neutral 判定にのみ使われる。
 - **検出ループの例外**: `detectAllFaces` が reject すると `detectLoop` に try/catch がなく、次回の `setTimeout` に到達しないため検出が停止する。`initFaceDetection()` は `detectLoop()` を await していないため、呼び出し元の `.catch` でも拾えない。`active` は true のままなので、同じ `facedetection: true` の再送では `initFaceDetection()` が早期 return し、復旧しない。
 - **テスト範囲**: `isFaceDetectData` のバリデーション、`clientSettings`、フロントの `clientSettingsFromServer` ハンドラ、`FACEDETECT` の `receiveEnter` / `execEnter` / 再接続時の復元にはテストがある。`faceApi` / `faceDetectScenario` の自動テストはない。
 
@@ -355,7 +323,8 @@ T≈60.30s  M5 rotation 停止
 - `FACEDETECT` の状態は `clientState.faceDetectCommand` に保存し、Redis の `state:faceDetectCommand` で再接続・再起動後も復元する。
 - 送信間引きは 30秒クールダウン方式から「正面 200ms 継続の確認 + 連続正面中の再送抑止」に変更。全画面の点滅オーバーレイ（`#faceFlash`）は削除した（`faceDetectBlockFromServer` は未使用）。
 - 検出ループの待ち時間は 100ms → 250ms → 300ms に間引き。
-- 認識時のサーバー処理は「ランダムな過去タイムスタンプの PLAYBACK 再生」から「`faceDetectScenario` による録画 + recent/today 再生（yesterday は現在無効）」に変更。
+- 認識時のサーバー処理は「ランダムな過去タイムスタンプの PLAYBACK 再生」を経て、現在は「全停止・CHAT 開始・10秒録画要求」のみに変更。
+- `faceDetectScenario` に20秒の多重実行ガードを追加し、20秒時点で `execStop("all")` による全停止を行うように変更。
 
 ---
 
@@ -370,9 +339,7 @@ T≈60.30s  M5 rotation 停止
 - `packages/backend/src/clientSetting/connectFromClient.ts` — 接続時の `client.facedetection` 決定
 - `packages/backend/src/clientSetting/clientSettingsEmit.ts` — `clientSettingsFromServer` の送信（接続時 / `FACEDETECT`）
 - `packages/backend/src/socket/wsServer.ts` — 接続時送信、`faceDetectFromClient` 受信処理
-- `packages/backend/src/scenario/faceDetectScenario.ts` — 認識後のシナリオ実行
-- `packages/backend/src/scenario/faceDetectScenario.json` — シナリオ定義（ステップ）
-- `packages/backend/src/state/states/itsukiState.ts` — `faceDetect.yesterdayLoaded` 保持
+- `packages/backend/src/scenario/faceDetectScenario.ts` — 認識後の共通処理（全停止・CHAT 開始・録画要求）
 - `packages/backend/static/models/` — face-api.js モデルファイル
 
 ### フロントエンド
