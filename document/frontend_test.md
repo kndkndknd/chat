@@ -78,7 +78,7 @@ pnpm -F frontend exec vitest run
 | `test/webaudio/params/applyGlobalGain.test.ts` | `applyGlobalGain` ほか | `src/webaudio/params/applyGlobalGain.ts` | ミックスバスへの即時適用 / クランプ / 非数値スキップ / 個別キー / METRONOME / 未初期化時 |
 | `test/state/muteState.test.ts` | `onMuteChange` / `emitMuteChange` | `src/state/muteState.ts` | 通知 / 複数リスナー / 解除後の非通知 |
 | `test/quantize/quantizeStream.test.ts` | `ensureQuantizeStream` | `src/quantize/quantizeStream.ts` | 未知 stream の flag=false 登録 / beat 指定 / 既存参照を返す |
-| `test/ui/textInputBranches.test.ts` | `keyDown` | `src/textInput.ts` | 通常文字 / Enter・VOICE / keyCode フォールバック / BASS / nosound / counter クールダウン |
+| `test/ui/textInputBranches.test.ts` | `keyDown` | `src/textInput.ts` | 通常文字 / Enter・VOICE / keyCode フォールバック / BASS / nosound |
 | `test/socket/socketHandler.test.ts` | `socket()` | `src/socket.ts` | 主要イベント登録 / connected / cmdFromServer / loopToggle・loopClear / mute / clientSettings / bpm・quantize / chatFromServer / streamFromServer |
 | `test/webaudio/sound/globalGainChannels.test.ts` | `sinewave` / `feedback` / `feedbackLevel` / `whitenoise` / `bass` / `simulate` | `src/webaudio/sound/*` | 発音中/停止の切り替えが active GainNode のみを変更 / counterbalance の相対値変換 |
 | `test/webaudio/sound/metronome.test.ts` | `metronome` | `src/webaudio/sound/metronome.ts` | 各tickで最新のグローバル音量を使用 |

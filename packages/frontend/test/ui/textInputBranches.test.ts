@@ -7,8 +7,6 @@ const mocks = vi.hoisted(() => ({
   erasePrint: vi.fn(),
   eraseText: vi.fn(),
   bass: vi.fn(),
-  sinewave: vi.fn(),
-  voice: vi.fn(),
 }));
 
 vi.mock("../../src/ui/gainUI", () => ({
@@ -22,9 +20,7 @@ vi.mock("../../src/canvasEvent", () => ({
 }));
 vi.mock("../../src/webaudio", () => ({
   bass: mocks.bass,
-  sinewave: mocks.sinewave,
 }));
-vi.mock("../../src/voice", () => ({ voice: mocks.voice }));
 
 const canvas = {} as HTMLCanvasElement;
 const context = {} as CanvasRenderingContext2D;
@@ -41,14 +37,12 @@ describe("textInput keyDown branches", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    vi.useFakeTimers();
     (window as any).location.pathname = "/";
     socket = { emit: vi.fn() };
     await load();
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     (window as any).location.pathname = "/";
   });
 
@@ -101,23 +95,5 @@ describe("textInput keyDown branches", () => {
 
     expect(mocks.bass).not.toHaveBeenCalled();
     expect(mocks.textPrint).not.toHaveBeenCalled();
-  });
-
-  it("/counter は rotateReq をクールダウン付きで送る", () => {
-    (window as any).location.pathname = "/counter";
-
-    keyDown({ key: "1" } as KeyboardEvent, "", socket as any, canvas, context);
-    expect(socket.emit).toHaveBeenCalledWith("rotateReqFromClient", true);
-    expect(mocks.textPrint).toHaveBeenLastCalledWith("1");
-
-    keyDown({ key: "2" } as KeyboardEvent, "1", socket as any, canvas, context);
-    expect(
-      socket.emit.mock.calls.filter(
-        ([event, value]) => event === "rotateReqFromClient" && value === true,
-      ),
-    ).toHaveLength(1);
-
-    vi.advanceTimersByTime(60_000);
-    expect(socket.emit).toHaveBeenCalledWith("rotateReqFromClient", false);
   });
 });

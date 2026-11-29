@@ -128,15 +128,6 @@ app.get("/vosk", function (req, res, next) {
   }
 });
 
-app.get("/rotate", function (req, res, next) {
-  try {
-    res.sendFile(path.join(__dirname, "..", "static", "html", "rotate.html"));
-  } catch (error) {
-    console.log(error);
-    res.json({ success: false, message: "Something went wrong" });
-  }
-});
-
 // VOICE 読み上げ用の WAV を macOS の say で生成する。
 // left/right パスのクライアントは、この音声を Web Audio の panner 経由で再生する。
 app.get("/api/voice", async function (req, res) {
