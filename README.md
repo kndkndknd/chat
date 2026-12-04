@@ -95,6 +95,7 @@ pnpm install
 - `ArrowUp` / `ArrowDown`: 入力履歴の参照。
 - `ArrowLeft` / `Backspace`: 1 文字削除。`Tab` / `ArrowRight`: 入力を消去。
 - `Escape`: 全停止（STOP 相当）。WebRTC 通話も終了する。GAIN UI表示中はUIも閉じる。
+- 通話中は画面右上の「通話終了」ボタンでも終了できます。自動再生がブロックされた場合は「タップして再生」で再試行できます。
 - `\`: BASS のトグル（`nosound` 以外）。
 - `GAIN` + Enter: ゲイン UI の表示切替。入力文字列はクリアされます。`MASTER` / `SINEWAVE` / `FEEDBACK` / `WHITENOISE` / `BASS` / `CHAT` / `GLITCH` / `SIMULATE` / `METRONOME` は発音中の音量へ即時反映され、`CLICK` は次回のクリック発音時に反映されます。詳細は [gainController.md](./document/gainController.md) を参照してください。
 - 入力が空の状態でスペース: タップで BPM を計測（メトロノーム）。
@@ -145,7 +146,7 @@ pnpm install
 | コマンド | 概要 |
 | --- | --- |
 | `SELF` | その端末のみで発音する self フラグをトグル。 |
-| `WEBRTC` | 入力端末ともう1台の間で WebRTC 通話を開始。もう一度入力すると終了。`<index> WEBRTC` で指定番号の端末と通話（自分の番号ならランダム）。 |
+| `WEBRTC` | 入力端末ともう1台の間で WebRTC 通話を開始。もう一度入力すると終了。`<index> WEBRTC` で指定番号の端末と通話（自分の番号ならランダム）。通話中は画面右上の「通話終了」でも終了でき、15秒以内に answer が返らない場合は `timeout` で終了する。 |
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
 | `TORCH` / `BLINK` | 端末の照明を点灯（STEADY）／点滅（BLINK）。 |
@@ -199,7 +200,9 @@ pnpm install
 - WebSocket は socket.io ではなく raw `ws` です（`vite.config.ts` の `/socket.io` proxy は旧構成の名残）。
 - backend: `src/socket/IoFacade.ts` の `IoFacade`（`emit` / `to(id).emit` 風 API）が `src/socket/wsServer.ts` の `new WebSocket.Server({ path: "/ws" })` をラップします。
 - frontend: `src/socket/SocketFacade.ts`。指数バックオフ（1〜30 秒）で自動再接続します。
+- 30秒間隔の ping/pong heartbeat で切断を監視します。pong が返らない接続は `terminate()` し、通常の close 処理（通話終了・state 削除）を実行します（`src/socket/heartbeat.ts`）。
 - 双方向のメッセージ形式は JSON `{ "type": <event>, "data": <payload> }`。`ArrayBuffer` は `{ "__type": "ArrayBuffer", "data": "<base64>" }` に変換して送ります。
+- WebRTC シグナリング（`webRtcOfferFromClient` / `webRtcAnswerFromClient` / `webRtcIceFromClient` / `webRtcCallEndFromClient`）は `src/socket/webRtcMessage.ts` で検証し、`types/webRtcType.d.ts` の共有型を使います。
 - backend → client の主なイベント: `connected`, `cmdFromServer`, `chatFromServer`, `streamFromServer`, `stringsFromServer`, `voiceFromServer`, `clientSettingsFromServer`, `stopFromServer` など（`faceDetectBlockFromServer` は現在送信されません）。
 - client → backend の主なイベント: `connectFromClient`, `charFromClient`, `chatFromClient`, `streamReqFromClient`, `workletBufferFromClient`, `gainFromClient` など。
 
@@ -233,7 +236,7 @@ pnpm install
 ## 自動化・シナリオ
 
 - `src/scenario/`: JSON シナリオ（相対／絶対時刻）をタイマーで `receiveEnter` に流して実行。`scenarioItsuki` は25分周期で定期実行、`replay` はコマンドログの再生、`faceDetectScenario` は顔検知時の停止・録画要求、`neutral` と `sad` / `angry` / `fearful` / `disgusted` 時の CHAT + PLAYBACK 開始、`happy` / `surprised` 時の CHAT + WebRTC 通話開始、負の4表情の GLITCH.CHAT 有効化（60秒ガード終了時に解除）。
-- `happy` / `surprised` 表情、または `WEBRTC` コマンドで、開始端末と SnowLeopard / noStream を除くランダムな1台が WebRTC 通話（双方向の音声+映像、P2P、TURN/STUN なし）を行う。`<index> WEBRTC` では指定 index の端末と通話し、自分の index を指定した場合はランダムな相手になる。`happy` / `surprised` では CHAT も開始する。顔認識由来は60秒ガード終了時、コマンド由来は再入力・`STOP`・切断時に終了する。詳細は [webRtcCall.md](./document/webRtcCall.md)。
+- `happy` / `surprised` 表情、または `WEBRTC` コマンドで、開始端末と SnowLeopard / noStream を除くランダムな1台が WebRTC 通話（双方向の音声+映像、P2P、TURN/STUN なし）を行う。`<index> WEBRTC` では指定 index の端末と通話し、自分の index を指定した場合はランダムな相手になる。`happy` / `surprised` では CHAT も開始する。顔認識由来は60秒ガード終了時、コマンド由来は再入力・`STOP`・終了ボタン・切断時に終了する。answer が15秒以内に届かない場合は `timeout`、WebSocket の heartbeat で切断を検知した場合は `peer-disconnected` で終了する。詳細は [webRtcCall.md](./document/webRtcCall.md)。
 - `src/schedule/`: `HH:MM(:SS)` 指定やログ JSON からの予約実行。
 - `src/rotate/`: M5Stack の relay HTTP API（rotation / vibration）制御。
 - `src/arduinoAccess/`: Arduino の HTTP API（test / relay / cramp / oneshot）制御。
@@ -250,7 +253,7 @@ pnpm install
 
 ## テスト
 
-- テストランナーは vitest。対象は `<pkg>/test/**/*.test.ts` のみで、値を返す純粋関数・state 依存の純関数が中心です。外部 I/O やブラウザ API 依存は対象外です。
+- テストランナーは vitest。対象は `<pkg>/test/**/*.test.ts` のみで、値を返す純粋関数・state 依存の純関数が中心です。外部 I/O やブラウザ API 依存は対象外ですが、WebRTC の `callClient` は `RTCPeerConnection` / `MediaStream` / DOM をモックしてシグナリング状態を検証しています。
 - backend は `test/setup.ts` で ioredis をモックします（state モジュールを import すると Redis ローダが登録されるため）。
 - 方針・対象一覧は `document/backend_test.md` / `document/frontend_test.md` を参照。ローカル関数をテストするため source 側に `export` を追加する方針です。
 

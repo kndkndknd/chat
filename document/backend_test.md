@@ -7,7 +7,7 @@
 - **テストランナー**: vitest 4.1.12（リポジトリルートの devDependency）
 - **対象**: `packages/backend/src/**` 配下で「値を返す純粋関数」と「値を返す state 依存関数」（純粋に近い計算ロジック）
 - **対象外**: 外部 I/O（Redis/Mongo/fs/sharp/spawn/HTTP/socket等）に直接触れる関数。これらは `vi.mock` で差し替え不能なほど深く I/O と結合しているもの、または副作用が中心で戻り値を持たないものは除外。
-- **テスト規模**: 86 ファイル / 392 ケース（全合格）
+- **テスト規模**: 96 ファイル / 475 ケース（全合格）
 
 実行コマンド:
 ```bash
@@ -81,6 +81,7 @@ pnpm -F backend exec vitest run
 | `test/socket/IoFacade/generateId.test.ts` | `IoFacade.generateId` | 同上 | UUID v4 形式 / 呼ぶたび異なる ID |
 | `test/socket/IoFacade/to.test.ts` | `IoFacade.to` | 同上 | emit メソッド付きオブジェクト / OPEN な ws.send 呼び出し / 未登録 ID は no-op / CLOSED は send されない |
 | `test/socket/wsServer/deserialize.test.ts` | `deserialize` | `src/socket/wsServer.ts` | 通常 JSON / __type=ArrayBuffer 変換 / ネスト ArrayBuffer<br>※Node Buffer pool の仕様で返却 ArrayBuffer は実バイト長以上になり得る点に注意。バイト一致は検証していない |
+| `test/socket/heartbeat.test.ts` | `startWebSocketHeartbeat` / `markSocketAlive` | `src/socket/heartbeat.ts` | pong なしの接続を terminate / 次の ping まで alive を維持 / 既定間隔30秒 |
 | `test/socket/ioEmit/voiceEmit.test.ts` | `voiceEmit` | `src/socket/ioEmit.ts` | VOICE モードなしは送信しない / 対象クライアントのみ / `all`・`ALL`・`scenario` は全員 / 非 VOICE クライアントは送らない |
 | `test/socket/ioEmit/clientSettingEmit.test.ts` | `clientSettingEmit` | `src/socket/ioEmit.ts` | target 省略時は全クライアントへ `clientSettingsFromServer` / target 指定時は対象のみ |
 | `test/schedule/exchangeRelativeSchedule.test.ts` | `exchangeRelativeSchedule` | `src/schedule/exchangeRelativeSchedule.ts` | 先頭起点の相対時刻 ms / ms 付き日時 / 1 件のみ |
@@ -94,6 +95,8 @@ pnpm -F backend exec vitest run
 | テストファイル | 対象関数 | ソース | ケース内容 |
 |---|---|---|---|
 | `test/clientSetting/clientSettingsEmit/buildPayload.test.ts` | `buildPayload` | `src/clientSetting/clientSettingsEmit.ts` | client なし → null / facedetection が AND で算出 / personDetectState.flag=false で false / hanged そのまま |
+| `test/webRTC/callSession.test.ts` | `startWebRtcCall` / `relayWebRtc*` / `endWebRtc*` / `handleWebRtcDisconnect` | `src/webRTC/callSession.ts` | offerer/answerer 選択 / SnowLeopard・noStream 除外 / 中継ルート検証 / 未知 callId・非参加者 / replaced / 候補なし時の既存通話維持 / answer タイムアウト / origin 別終了 / 切断 |
+| `test/socket/webRtcMessage.test.ts` | `handleWebRtcSignalMessage` | `src/socket/webRtcMessage.ts` | offer/answer/ICE/終了要求の検証と転送 / 向き違い SDP / 長すぎる callId / 不正 candidate / 未知イベント |
 | `test/clientSetting/connectFromClient.test.ts` | `connectFromClient` | `src/clientSetting/connectFromClient.ts` | /nosound 早期 return / /1 で facedetection client 登録 / /3 で hanged / clientMode='client' /project / clientMode='noStream' / clientMode='arduinoClient' / urlPathName 'pi' で arduinoState.host 設定 |
 | `test/clientSetting/floatingPosition.test.ts` | `floatingPosition` | `src/clientSetting/floatingPosition.ts` | 既存 client は自分の position / projection 0 件 default / 非 projection 1 件 case 1 / projection あり時の基準 |
 | `test/cmd/charProcess.test.ts` | `charProcess` | `src/cmd/charProcess.ts` | Enter で空文字 / ArrowUp で getLogCmd 戻り値 / Backspace で末尾削除 / Tab・ArrowRight で空文字 / Escape / 通常文字連結 / BASS で previousState 更新 / Shift で変化なし |

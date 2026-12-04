@@ -96,6 +96,7 @@ HTTPS サーバーに WebSocket サーバーを付与し、全クライアント
 1. `IoFacade` インスタンスを生成し `ioState.io` にセット
 2. `WebSocket.Server` を `/ws` パスで起動
 3. クライアント接続ごとに UUID を発行し `IoFacade.addClient()` で登録
+4. 30秒間隔の ping/pong heartbeat を開始（`socket/heartbeat.ts`）
 
 **接続フロー:**
 ```
@@ -104,6 +105,8 @@ HTTPS サーバーに WebSocket サーバーを付与し、全クライアント
 UUID = facade.generateId()
 ipAddress = req.socket.remoteAddress から抽出
 facade.addClient(id, ws)
+markSocketAlive(ws)                 ← heartbeat 用の isAlive を初期化
+ws.on("pong", ...)                   ← pong 受信で isAlive を更新
 ws.send({ type: "connected", data: { id } })  ← クライアントに ID を通知
 ```
 
@@ -128,15 +131,33 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 | `webRtcOfferFromClient` | `{ callId, to, offer }` | 通話相手へ offer を転送（offerer のみ） |
 | `webRtcAnswerFromClient` | `{ callId, to, answer }` | offerer へ answer を転送（answerer のみ） |
 | `webRtcIceFromClient` | `{ callId, to, candidate }` | 通話相手へ ICE candidate を転送 |
-| `webRtcCallEndFromClient` | `{ callId }` | 通話を終了し、両端末へ `webRtcCallEndFromServer` を送信 |
+| `webRtcCallEndFromClient` | `{ callId, to }` | 通話を終了し、両端末へ `webRtcCallEndFromServer` を送信（`to` は現状サーバでは未使用） |
 
 受信データは `packages/backend/src/socket/validateMessage.ts` で検証し、不正なデータは処理しない。`workletBufferFromClient` / `chatFromClient` の `source` は `CHAT` または `streamList` に含まれる値だけを許可する。WebSocket の `maxPayload` は 48MB。
+
+WebRTC の4イベントは `packages/backend/src/socket/webRtcMessage.ts` の
+`handleWebRtcSignalMessage()` で検証・ルーティングする。イベント名は
+`socket/webRtcEvents.ts` の定数、型は `types/webRtcType.d.ts` の共有型を使う。
+SDP は 64KiB・`type` は offer / answer のみ、ICE candidate は 2KiB、
+`callId` / `to` は 128文字までに制限する。
+
+**heartbeat:**
+```
+30秒ごと
+  ↓
+各クライアントへ ping()
+  ├ isAlive === false → terminate() → ws.on("close") → 切断処理
+  └ isAlive = false にして次回の pong を待つ
+```
+`pong` を受信すると `isAlive` を true に戻す。ブラウザの WebSocket は ping に
+自動で pong を返すため、通信断で close が来ない接続も回収できる。
 
 **切断処理:**
 ```
 ws.on("close")
   ↓
 facade.removeClient(id)
+handleWebRtcDisconnect(id)          ← 通話中なら peer-disconnected で終了
 removeClientState(id)
   ├ clientState.client / cmdClient / streamClient / pa* / sinewaveClient
   ├ bpmState / arduinoClient
@@ -317,7 +338,7 @@ socketState.socket.on("connected", (data) => {
 | `webRtcOfferFromServer` | `{ callId, from, offer }` を受信して answer を作成 |
 | `webRtcAnswerFromServer` | `{ callId, from, answer }` を offerer が適用 |
 | `webRtcIceFromServer` | `{ callId, from, candidate }` を RTCPeerConnection に追加 |
-| `webRtcCallEndFromServer` | `{ callId, reason }` で通話終了（ガード終了・相手切断・終了要求） |
+| `webRtcCallEndFromServer` | `{ callId, reason }` で通話終了（`guard` / `peer-disconnected` / `hangup` / `stop` / `replaced` / `timeout`） |
 | `disconnect` | 1秒後に `connect()` で再接続 |
 
 ---
@@ -334,7 +355,11 @@ socketState.socket.on("connected", (data) => {
 バック: WebSocket.Server "connection" イベント
   ├─ id = crypto.randomUUID()
   ├─ facade.addClient(id, ws)
+  ├─ markSocketAlive(ws) / ws.on("pong", ...)
   └─ ws.send({ type:"connected", data:{ id } })
+       │
+       ▼
+バック: startWebSocketHeartbeat(wss)  ← 30秒間隔で ping
        │
        ▼
 フロント: "connected" ハンドラ
@@ -387,9 +412,13 @@ WebSocket 切断
   │
   ├─ バック: ws.on("close")
   │    ├─ facade.removeClient(id)
+  │    ├─ handleWebRtcDisconnect(id)     ← 通話中なら peer-disconnected
   │    ├─ clientState.client[id] 削除
   │    ├─ streamClient / cmdClient から除去
   │    └─ bpmState[id] 削除
+  │
+  ├─ バック: heartbeat で pong なし
+  │    └─ ws.terminate() → ws.on("close") と同じ処理
   │
   └─ フロント: SocketFacade._scheduleReconnect()
        └─ 指数バックオフ後 → _connect()
@@ -412,7 +441,10 @@ WebSocket 切断
 | ファイル | 役割 |
 |---|---|
 | `backend/src/socket/IoFacade.ts` | socket.io `Server` 互換のサーバー側送信インターフェース |
-| `backend/src/socket/wsServer.ts` | WebSocket サーバー本体・イベントルーティング |
+| `backend/src/socket/wsServer.ts` | WebSocket サーバー本体・イベントルーティング・heartbeat 起動 |
+| `backend/src/socket/webRtcMessage.ts` | WebRTC シグナリングの検証・ルーティング |
+| `backend/src/socket/webRtcEvents.ts` | WebRTC イベント名定数 |
+| `backend/src/socket/heartbeat.ts` | ping/pong 死活監視 |
 | `backend/src/socket/ioEmit.ts` | `stringEmit` ユーティリティ |
 | `backend/src/state/states/ioState.ts` | `IoFacade` シングルトン |
 | `frontend/src/socket/SocketFacade.ts` | socket.io-client `Socket` 互換のクライアント側インターフェース |

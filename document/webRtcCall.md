@@ -13,9 +13,13 @@
 - シグナリングは既存の `/ws`（`SocketFacade` / `IoFacade`）に新しいメッセージを追加する。
 - **TURN は使用しない。STUN も設定しない**（ICE サーバなし）。同一 LAN 内での利用を前提とする。
 - 顔認識由来の通話は `faceDetectScenario` の60秒ガード終了時に終了する。
-  `WEBRTC` コマンド由来の通話は自動終了せず、再入力・`STOP`・切断・置換で終了する。
+  `WEBRTC` コマンド由来の通話は自動終了せず、再入力・`STOP`・切断・置換・タイムアウトで終了する。
 - `happy` / `surprised` の認識時は WebRTC 通話に加えて CHAT も開始する。
   `neutral` と負の4表情は WebRTC を開始せず、CHAT と PLAYBACK を開始する。
+- 開始から15秒以内に answer が届かない場合は `timeout` で両端末を終了する。
+- WebSocket は30秒間隔の ping/pong で死活監視し、pong が返らない接続は切断扱いにする。
+- 通話中は全画面映像に加えて「通話終了」ボタンを表示する。自動再生が拒否された場合は
+  「タップして再生」ボタンで再試行できる。
 
 ---
 
@@ -36,9 +40,9 @@ answerer の候補からは次を除外する。
 ランダムで別の端末を選ばず通話を開始しない。指定 index が入力端末自身の場合は、
 通常のランダム選択に戻す。
 
-候補がいない場合は通話を開始しない（ログのみ）。通話は同時に1件だけ保持する。
-既存の通話がある状態で `startWebRtcCall` が呼ばれた場合は、
-`endWebRtcCall("replaced")` で旧通話を閉じてから開始する。
+候補がいない場合は通話を開始しない（ログのみ）。このとき既存の通話は維持する。
+通話は同時に1件だけ保持する。既存の通話がある状態で、新しい相手が確定した
+`startWebRtcCall` が呼ばれた場合は `endWebRtcCall("replaced")` で旧通話を閉じてから開始する。
 
 通話は発生元 `origin`（`faceDetect` / `command`）を持つ。顔認識の60秒ガード終了は
 `endWebRtcCallIfOrigin("faceDetect", "guard")` で faceDetect 由来の通話だけを終了し、
@@ -56,7 +60,8 @@ happy / surprised 検出
        ├─ startWebRtcCall(detectedClientId, "faceDetect")
        │    ├─ answerer をランダム選択
        │    ├─ webRtcCallStartFromServer を両端末へ送信
-       │    └─ offerer が offer を作成
+       │    ├─ 15秒の answer タイムアウトを開始
+       │    └─ offerer が offer を作成 → answer 受信でタイムアウト解除
        ├─ startChat(detectedClientId)   … CHAT も開始
        └─ 60秒ガード開始
             └─ 60秒後: execStop("all") → endWebRtcCallIfOrigin("faceDetect", "guard")
@@ -78,6 +83,14 @@ WEBRTC 入力
 【STOP】
 STOP 入力（STOP / STOP ALL / Escape / 予約 STOP など）
   └─ execStopCommand → execStop → endWebRtcCall("stop")
+
+【タイムアウト・死活監視】
+answer が15秒以内に届かない
+  └─ endWebRtcCall("timeout") → 両端末へ webRtcCallEndFromServer
+
+WebSocket の pong が30秒間隔の heartbeat で返らない
+  └─ ws.terminate() → close ハンドラ → handleWebRtcDisconnect(id)
+       └─ 通話中なら endWebRtcCall("peer-disconnected")
 ```
 
 終了理由（`webRtcCallEndFromServer.reason`）:
@@ -85,10 +98,11 @@ STOP 入力（STOP / STOP ALL / Escape / 予約 STOP など）
 | reason | 契機 |
 |---|---|
 | `guard` | faceDetect 由来の通話が60秒ガード終了 |
-| `peer-disconnected` | 参加端末の WebSocket 切断 |
+| `peer-disconnected` | 参加端末の WebSocket 切断（heartbeat による terminate を含む） |
 | `hangup` | `WEBRTC` コマンド再入力、またはクライアントからの `webRtcCallEndFromClient` |
 | `stop` | `STOP` コマンド（全停止） |
 | `replaced` | 新しい通話開始時に旧通話を閉じた |
+| `timeout` | 15秒以内に answer が届かなかった |
 
 `STOP` は `STOP` / `STOP ALL` / `Escape` / 予約 STOP / タイマー STOP で、
 `execStopCommand` が停止処理の後に `endWebRtcCall("stop")` を呼ぶ。
@@ -96,7 +110,7 @@ STOP 入力（STOP / STOP ALL / Escape / 予約 STOP など）
 
 `WEBRTC` コマンド由来の通話は自動終了しない。入力端末が再度 `WEBRTC` を入力する、
 参加端末が切断する、別の通話で置換される、またはクライアントが接続失敗を検知するまで継続する。
-answer が返らない場合のタイムアウトもない。
+ただし、開始から15秒以内に answer が届かない場合は `timeout` で終了する。
 
 ---
 
@@ -154,7 +168,7 @@ answer が返らない場合のタイムアウトもない。
 | `webRtcOfferFromClient` | `{ callId, to, offer }` | offerer だけが送信可能。`to` は answerer。 |
 | `webRtcAnswerFromClient` | `{ callId, to, answer }` | answerer だけが送信可能。`to` は offerer。 |
 | `webRtcIceFromClient` | `{ callId, to, candidate }` | 相手端末へ ICE candidate を送る。 |
-| `webRtcCallEndFromClient` | `{ callId }` | 通話終了要求。 |
+| `webRtcCallEndFromClient` | `{ callId, to }` | 通話終了要求。`to` は現状サーバでは未使用。 |
 
 サーバは `callId` と参加者を照合し、次を満たさないメッセージは破棄する。
 
@@ -163,8 +177,21 @@ answer が返らない場合のタイムアウトもない。
 - offer は offerer → answerer、answer は answerer → offerer
 - ICE は相手端末宛て
 
-SDP は `{ type: string, sdp?: string }`、ICE candidate は
+SDP は `{ type: "offer" | "answer", sdp: string }`、ICE candidate は
 `RTCIceCandidateInit`（`candidate` は文字列）として検証する。
+
+検証の上限:
+
+- SDP: 64KiB、空文字は不正
+- ICE candidate: 2KiB、`sdpMid` / `usernameFragment` は各256文字、
+  `sdpMLineIndex` は0〜1024の整数
+- `callId` / `to`: 1〜128文字
+
+offer イベントには `type: "offer"`、answer イベントには `type: "answer"` だけを許可する。
+不正なペイロードは転送せず、`console.warn` を出す。
+
+シグナリングは通話ごとに `waiting-offer` → `waiting-answer` → `answered` の順に進める。
+offer より前の answer、2回目の offer、2回目の answer は転送しない。
 
 ---
 
@@ -181,18 +208,41 @@ SDP は `{ type: string, sdp?: string }`、ICE candidate は
     `null` を返す。
   - `targetId` がなければ、SnowLeopard / noStream / 自分自身を除いた中から
     ランダムに answerer を選ぶ。
+  - answerer を確定してから既存通話を `replaced` で閉じる。候補がいない場合は
+    既存通話を維持する。
   - 両端末へ `webRtcCallStartFromServer` を送り、開始した通話を返す
     （コマンドの応答判定に使用）。
+  - 開始から `WEBRTC_ANSWER_TIMEOUT_MS`（15秒）以内に answer が来なければ
+    `endWebRtcCall("timeout")` で終了する。answer の中継時にタイマーを解除する。
 - `relayWebRtcOffer` / `relayWebRtcAnswer` / `relayWebRtcIce`:
   - 参加者・向きを検証して相手端末へ転送する。
+  - offer / answer は通話ごとに1回だけ受け付ける
+    （`waiting-offer` → `waiting-answer` → `answered`）。
 - `endWebRtcCall(reason)`:
-  - 両端末へ `webRtcCallEndFromServer` を送り、`activeCall` を破棄する。
+  - 両端末へ `webRtcCallEndFromServer` を送り、`activeCall` と answer タイマーを破棄する。
 - `endWebRtcCallIfOrigin(origin, reason)`:
   - `activeCall.origin` が一致する場合だけ終了する（顔認識ガード用）。
 - `handleWebRtcDisconnect(id)`:
   - 参加端末の切断時に `peer-disconnected` で終了する。
 - `endWebRtcCallFromClient(from, callId)`:
   - クライアントの終了要求を検証して `hangup` で終了する。
+- 共有型: `types/webRtcType.d.ts` の `webRtcCallType` / `webRtcSdpType` /
+  `webRtcIceCandidateType` などを使う。
+
+### `packages/backend/src/socket/webRtcMessage.ts`
+
+- WebRTC のクライアント → サーバ 4イベントの入力検証と `callSession` への
+  ルーティングを wsServer から分離する。
+- `isSignalingId` / `isSdpDescription(value, expectedType)` / `isIceCandidate` で
+  ペイロードを検証し、不正なら転送しない。
+- イベント名は `socket/webRtcEvents.ts` の `WEBRTC_CLIENT_TO_SERVER` を使う。
+
+### `packages/backend/src/socket/heartbeat.ts`
+
+- 30秒間隔で接続中クライアントへ `ping()` を送る。
+- 前回の ping に pong が返っていないクライアントは `terminate()` する。
+- 切断時は通常の close ハンドラが走り、`handleWebRtcDisconnect` と
+  `removeClientState` が実行される。
 
 ### `packages/backend/src/scenario/faceDetectScenario.ts`
 
@@ -238,13 +288,16 @@ SDP は `{ type: string, sdp?: string }`、ICE candidate は
 
 ### `packages/backend/src/socket/wsServer.ts`
 
-- `webRtcOfferFromClient` / `webRtcAnswerFromClient` / `webRtcIceFromClient` /
-  `webRtcCallEndFromClient` を受信し、`callSession` へ渡す。
+- WebRTC のクライアント → サーバ 4イベントは `handleWebRtcSignalMessage` へ渡し、
+  検証と `callSession` への転送を行う。
+- 接続時に heartbeat 用の `isAlive` を初期化し、`pong` 受信で更新する。
+- 30秒間隔の heartbeat を開始し、pong が返らない接続を `terminate()` する。
 - WebSocket 切断時に `handleWebRtcDisconnect(id)` を呼ぶ。
 
 ### `packages/backend/src/socket/validateMessage.ts`
 
-- `isSdpDescription` / `isIceCandidate` でシグナリングのペイロードを検証する。
+- `isSdpDescription` / `isIceCandidate` / `isSignalingId` でシグナリングの
+  ペイロードを検証する。SDP の `type` とサイズ、ID の長さを制限する。
 
 ---
 
@@ -253,24 +306,40 @@ SDP は `{ type: string, sdp?: string }`、ICE candidate は
 ### `packages/frontend/src/webRTC/callClient.ts`
 
 - `initWebRtcCall()` を `socket()` の先頭で一度だけ呼び、`SocketFacade` に
-  サーバー → クライアントの5イベントを登録する。
+  サーバー → クライアントの5イベントを登録する。socket が未準備の場合は
+  `started` を立てず、後続の呼び出しで再試行できる。
 - `streamState.stream`（`initialize()` で取得済みのカメラ・マイク）を
   `RTCPeerConnection.addTrack` で送信する。既存のストリームは停止しない。
 - `RTCPeerConnection` は `{ iceServers: [] }`（STUN/TURN なし）で生成する。
 - `onicecandidate` で `webRtcIceFromClient` を送信する（trickle ICE）。
 - offer / answer 受信時に remote description を設定し、remote description 設定前に
   届いた ICE candidate はキューに積んでから `addIceCandidate` する。
+- `createOffer` / `setRemoteDescription` / `createAnswer` などの `await` の後は、
+  `pc` と `callId` が処理開始時と同じか必ず確認する。通話の置換・終了と競合した
+  古い処理が、新しい通話を `hangup` したり誤った offer を送ったりしない。
+- セットアップ（`MediaStream` / `RTCPeerConnection` / `addTrack`）を `try/catch` で囲み、
+  失敗時は `hangup("setup-failed")` でサーバへ終了を通知する。
+- `connectionState` の `failed` / `closed`、`iceConnectionState` の `failed` で終了する。
+  `disconnected` は5秒の猶予後にまだ `disconnected` なら終了する。
 - `ontrack` で受信トラックを `MediaStream` に追加し、`#callVideo` に表示する。
 - `webRtcCallEndFromServer` / WebSocket 切断 / 接続失敗で PC を閉じ、表示を消す。
 - `flagState.mute` の変更に追従して `#callVideo.muted` を切り替える。
+- `#callEndButton` のクリックで `webRtcCallEndFromClient` を送る。
+- `#callVideo.play()` が拒否された場合は `#callPlayButton` を表示し、クリックで再試行する。
 
 ### 表示
 
 - `packages/frontend/html/index.html` / `snowleopard.html` に
-  `<video id="callVideo" autoplay playsinline>` を追加。
+  `<video id="callVideo" autoplay playsinline>` と、
+  `#callPlayButton` / `#callEndButton` を含む `#callControls` を追加。
 - `packages/frontend/public/client.css` で `#callVideo` を通話中だけ
   全画面（`position: fixed; width: 100vw; height: 100vh; object-fit: cover; z-index: 100`）
   に表示する。クラス `active` の付け外しで表示を制御する。
+- `#callVideo` は `pointer-events: none` にしてクリックを通し、
+  通話開始時に `body.call-active` を付与して `#callControls` を `z-index: 101` で表示する。
+  通話終了時に解除する。
+- 通話開始直後（メディア到着前）から終了ボタンは表示する。
+- 自動再生が失敗したときだけ「タップして再生」を表示する。
 - 相手映像のみを全画面表示し、ローカル映像のプレビューは表示しない。
 
 ---
@@ -286,6 +355,7 @@ T≈0.00s   faceDetectScenario: 全停止・録画要求
 T≈0.00s   offerer: createOffer → offer 送信
 T≈0.00s   answerer: offer 受信 → createAnswer → answer 送信
 T≈0.1s〜  ICE candidate 交換 → P2P 確立
+T≈15.0s  answer が届かない場合: endWebRtcCall("timeout") → 両端末へ call end
 T≈60.0s   endWebRtcCallIfOrigin("faceDetect", "guard") → 両端末へ call end
 
 【WEBRTC コマンド】
@@ -293,7 +363,8 @@ T=0.00s   WEBRTC 入力 → execEnter → startWebRtcCall(id, "command")
 T≈0.00s   offerer: createOffer → offer 送信
 T≈0.00s   answerer: offer 受信 → createAnswer → answer 送信
 T≈0.1s〜  ICE candidate 交換 → P2P 確立
-T=n       WEBRTC 再入力 / 切断 / 置換で終了
+T+15s     answer が届かない場合: endWebRtcCall("timeout") → 両端末へ call end
+T=n       WEBRTC 再入力 / 切断 / 置換 / 終了ボタンで終了
 
 【番号指定 WEBRTC コマンド】
 T=0.00s   2 WEBRTC 入力 → splitSpace → execWebRtcCommand(id, 2)
@@ -310,12 +381,14 @@ T=n       再入力 / 切断 / 別の通話で置換されて終了
 
 - **同一 LAN 前提**: STUN/TURN がないため、異なる NAT 配下の端末同士では接続できない。
 - **1通話のみ**: `activeCall` は1件。顔認識由来は60秒ガードで制限されるが、`WEBRTC` コマンドは任意のタイミングで開始・終了できる。
-- **コマンド通話は自動終了しない**: `WEBRTC` 再入力・`STOP`・切断・置換・接続失敗まで継続する。
-- **answer 待ちのタイムアウトなし**: answerer が応答しない場合、顔認識由来はガード終了まで、コマンド由来は再入力・切断まで保持される。
+- **コマンド通話は自動終了しない**: `WEBRTC` 再入力・`STOP`・終了ボタン・切断・置換・接続失敗まで継続する。
+- **answer 待ちは15秒で timeout**: answerer が応答しない場合は `timeout` で両端末を終了する。接続後の断はクライアントの `failed` / `disconnected` 検知と、サーバの WS heartbeat で回収する。
 - **WS 再接続で通話は終了**: SocketFacade の自動再接続では通話は復元しない。
 - **SnowLeopard / noStream は answerer 候補外**: offerer 側は検出端末 / コマンド入力端末。`WEBRTC` コマンドは `stream: false` の端末では開始しない。`<index> WEBRTC` で指定した端末が SnowLeopard / noStream の場合も開始しない（ランダムで別の相手を選ばない）。
 - **メディアのサーバ中継なし**: サーバはシグナリングのみ。TURN も werift も使わない。
-- **テスト範囲**: `callSession` の開始・候補除外・中継ルート・終了・切断・origin フィルタ
+- **自動再生**: ブラウザの自動再生ポリシーで `#callVideo.play()` が拒否される場合がある。その場合は「タップして再生」ボタンで再試行する（Safari / iOS は実機確認が必要）。
+- **テスト範囲**: `callSession` の開始・候補除外・中継ルート・終了・切断・origin フィルタ・
+  answer タイムアウト・置換時の既存通話維持
   （`test/webRTC/callSession.test.ts`）、`faceDetectScenario` の happy / surprised 分岐と
   ガード終了時の終了（`test/scenario/faceDetectScenario.test.ts`）、
   `WEBRTC` コマンドの開始・トグル・エラー（`test/cmd/execEnter.test.ts`）、
@@ -323,7 +396,13 @@ T=n       再入力 / 切断 / 別の通話で置換されて終了
   `<index> WEBRTC` の振り分け（`test/cmd/splitSpace/splitSpace.test.ts`）、
   `receiveEnter` の振り分け（`test/cmd/receiveEnter.test.ts`）、
   `execStopCommand` の停止 + 通話終了（`test/cmd/execStopCommand.test.ts`）、
-  `isSdpDescription` / `isIceCandidate`（`test/socket/validateMessage.test.ts`）。
+  `isSdpDescription` / `isIceCandidate` / `isSignalingId`
+  （`test/socket/validateMessage.test.ts`）、
+  WebRTC メッセージの検証・転送（`test/socket/webRtcMessage.test.ts`）、
+  WS heartbeat（`test/socket/heartbeat.test.ts`）、
+  クライアントの置換競合・disconnected・自動再生再試行
+  （`test/webRTC/callClient.test.ts`）。
+  offer の重複・answer の先着拒否は `test/webRTC/callSession.test.ts` で検証する。
   WebRTC の実接続はブラウザ依存のため自動テストしない。
 
 ---
@@ -332,19 +411,24 @@ T=n       再入力 / 切断 / 別の通話で置換されて終了
 
 ### バックエンド
 
-- `packages/backend/src/webRTC/callSession.ts` — 通話セッション・中継・終了
+- `packages/backend/src/webRTC/callSession.ts` — 通話セッション・中継・終了・answer タイムアウト
 - `packages/backend/src/scenario/faceDetectScenario.ts` — happy / surprised 時の通話開始 / ガード終了時の終了
 - `packages/backend/src/cmd/receiveEnter.ts` — `WEBRTC` のコマンド判定
 - `packages/backend/src/cmd/splitSpace/index.ts` — `<index> WEBRTC` の振り分け
 - `packages/backend/src/cmd/execEnter.ts` — `WEBRTC` の開始 / トグル / 番号指定 / 応答
 - `packages/backend/src/states.ts` — `helpList` の `WEBRTC` 説明
-- `packages/backend/src/socket/wsServer.ts` — シグナリング受信・切断処理
+- `packages/backend/src/socket/wsServer.ts` — シグナリング受信・切断処理・heartbeat 起動
+- `packages/backend/src/socket/webRtcMessage.ts` — クライアント → サーバの検証・ルーティング
+- `packages/backend/src/socket/webRtcEvents.ts` — イベント名定数
+- `packages/backend/src/socket/heartbeat.ts` — ping/pong 死活監視
 - `packages/backend/src/socket/ioEmit.ts` — `webRtc*` 送信関数
-- `packages/backend/src/socket/validateMessage.ts` — SDP / ICE の検証
+- `packages/backend/src/socket/validateMessage.ts` — SDP / ICE / ID の検証
+- `types/webRtcType.d.ts` — 共有シグナリング型
 
 ### フロントエンド
 
 - `packages/frontend/src/webRTC/callClient.ts` — RTCPeerConnection・シグナリング・映像表示
+- `packages/frontend/src/webRTC/events.ts` — イベント名定数
 - `packages/frontend/src/socket.ts` — `initWebRtcCall()` の呼び出し
-- `packages/frontend/html/index.html` / `snowleopard.html` — `#callVideo`
-- `packages/frontend/public/client.css` — 全画面オーバーレイ
+- `packages/frontend/html/index.html` / `snowleopard.html` — `#callVideo` / `#callControls`
+- `packages/frontend/public/client.css` — 全画面オーバーレイと通話コントロール
