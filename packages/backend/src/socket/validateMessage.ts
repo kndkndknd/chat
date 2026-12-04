@@ -1,3 +1,7 @@
+import type {
+  webRtcIceCandidateType,
+  webRtcSdpType,
+} from "../../../../types";
 import { streamList } from "../data";
 import { GAIN_MAX, GAIN_MIN, isGainKey } from "../cmd/gainValue";
 
@@ -5,6 +9,11 @@ const MAX_SOURCE_LENGTH = 128;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const MAX_VIDEO_CHARS = 2 * 1024 * 1024;
 const MAX_BUFFER_SIZE = 1 << 20;
+const MAX_SIGNALING_ID_CHARS = 128;
+const MAX_SDP_CHARS = 64 * 1024;
+const MAX_ICE_CANDIDATE_CHARS = 2 * 1024;
+const MAX_ICE_FIELD_CHARS = 256;
+const MAX_ICE_M_LINE_INDEX = 1024;
 
 export const isRecord = (
   value: unknown,
@@ -149,32 +158,47 @@ export const isFaceDetectData = (value: unknown): value is FaceDetectData =>
 
 // ---- WebRTC 通話シグナリング ----------------------------------------------
 
-export type SdpDescription = {
-  type: string;
-  sdp?: string;
-};
+export type SdpDescription = webRtcSdpType;
 
-export const isSdpDescription = (value: unknown): value is SdpDescription =>
+export type SdpKind = "offer" | "answer";
+
+// callId / to は UUID などを想定する。極端に長い文字列を中継しない。
+export const isSignalingId = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= MAX_SIGNALING_ID_CHARS;
+
+// expectedType を渡すと offer / answer の向きも検証する。
+// SDP は実データが必ず入るため、空文字は不正として扱う。
+export const isSdpDescription = (
+  value: unknown,
+  expectedType?: SdpKind,
+): value is SdpDescription =>
   isRecord(value) &&
   typeof value.type === "string" &&
-  (value.sdp === undefined || typeof value.sdp === "string");
+  (value.type === "offer" || value.type === "answer") &&
+  (expectedType === undefined || value.type === expectedType) &&
+  typeof value.sdp === "string" &&
+  value.sdp.length > 0 &&
+  value.sdp.length <= MAX_SDP_CHARS;
 
-export type IceCandidate = {
-  candidate: string;
-  sdpMid?: string | null;
-  sdpMLineIndex?: number | null;
-  usernameFragment?: string | null;
-};
+export type IceCandidate = webRtcIceCandidateType;
 
 export const isIceCandidate = (value: unknown): value is IceCandidate =>
   isRecord(value) &&
   typeof value.candidate === "string" &&
+  value.candidate.length <= MAX_ICE_CANDIDATE_CHARS &&
   (value.sdpMid === undefined ||
     value.sdpMid === null ||
-    typeof value.sdpMid === "string") &&
+    (typeof value.sdpMid === "string" &&
+      value.sdpMid.length <= MAX_ICE_FIELD_CHARS)) &&
   (value.sdpMLineIndex === undefined ||
     value.sdpMLineIndex === null ||
-    typeof value.sdpMLineIndex === "number") &&
+    (typeof value.sdpMLineIndex === "number" &&
+      Number.isInteger(value.sdpMLineIndex) &&
+      value.sdpMLineIndex >= 0 &&
+      value.sdpMLineIndex <= MAX_ICE_M_LINE_INDEX)) &&
   (value.usernameFragment === undefined ||
     value.usernameFragment === null ||
-    typeof value.usernameFragment === "string");
+    (typeof value.usernameFragment === "string" &&
+      value.usernameFragment.length <= MAX_ICE_FIELD_CHARS));

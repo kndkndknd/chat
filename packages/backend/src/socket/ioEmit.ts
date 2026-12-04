@@ -1,8 +1,15 @@
 import { ioState } from "../state/states/ioState";
 import { cmdState } from "../state";
-import { bpmStreamStateType } from "../../../../types";
+import type {
+  bpmStreamStateType,
+  webRtcAnswerSignalType,
+  webRtcCallEndType,
+  webRtcCallStartType,
+  webRtcIceSignalType,
+  webRtcOfferSignalType,
+} from "../../../../types";
 import { videoBufferDataType } from "../media/videoBufferStore";
-import type { IceCandidate, SdpDescription } from "./validateMessage";
+import { WEBRTC_SERVER_TO_CLIENT } from "./webRtcEvents";
 
 export const beatEmit = (option: any, target?: string) => {
   if (target === undefined) {
@@ -275,39 +282,37 @@ export const voiceEmit = (text: string, target?: string) => {
 
 // ---- WebRTC 通話シグナリング ----------------------------------------------
 
-export type WebRtcRole = "offerer" | "answerer";
-
 export const webRtcCallStartEmit = (
   target: string,
-  data: { callId: string; peerId: string; role: WebRtcRole },
+  data: webRtcCallStartType,
 ): void => {
-  ioState?.io.to(target).emit("webRtcCallStartFromServer", data);
+  ioState?.io.to(target).emit(WEBRTC_SERVER_TO_CLIENT.CALL_START, data);
 };
 
 export const webRtcOfferEmit = (
   target: string,
-  data: { callId: string; from: string; offer: SdpDescription },
+  data: webRtcOfferSignalType,
 ): void => {
-  ioState?.io.to(target).emit("webRtcOfferFromServer", data);
+  ioState?.io.to(target).emit(WEBRTC_SERVER_TO_CLIENT.OFFER, data);
 };
 
 export const webRtcAnswerEmit = (
   target: string,
-  data: { callId: string; from: string; answer: SdpDescription },
+  data: webRtcAnswerSignalType,
 ): void => {
-  ioState?.io.to(target).emit("webRtcAnswerFromServer", data);
+  ioState?.io.to(target).emit(WEBRTC_SERVER_TO_CLIENT.ANSWER, data);
 };
 
 export const webRtcIceEmit = (
   target: string,
-  data: { callId: string; from: string; candidate: IceCandidate },
+  data: webRtcIceSignalType,
 ): void => {
-  ioState?.io.to(target).emit("webRtcIceFromServer", data);
+  ioState?.io.to(target).emit(WEBRTC_SERVER_TO_CLIENT.ICE, data);
 };
 
 export const webRtcCallEndEmit = (
   target: string,
-  data: { callId: string; reason: string },
+  data: webRtcCallEndType,
 ): void => {
-  ioState?.io.to(target).emit("webRtcCallEndFromServer", data);
+  ioState?.io.to(target).emit(WEBRTC_SERVER_TO_CLIENT.CALL_END, data);
 };

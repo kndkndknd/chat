@@ -32,6 +32,22 @@ import {
   wholeStreamOption,
   wholeCmdExceptSinewaveOption
 } from "./wholeOption";
+import {
+  webRtcAnswerSignalType,
+  webRtcCallEndType,
+  webRtcCallOriginType,
+  webRtcCallStartType,
+  webRtcCallType,
+  webRtcClientToServerEventMapType,
+  webRtcClientToServerEventType,
+  webRtcIceCandidateType,
+  webRtcIceSignalType,
+  webRtcOfferSignalType,
+  webRtcRoleType,
+  webRtcSdpType,
+  webRtcServerToClientEventMapType,
+  webRtcServerToClientEventType,
+} from "./webRtcType";
 
 
 export {
@@ -66,5 +82,19 @@ export {
   wholeCmdOption,
   wholeSinewaveOption,
   wholeStreamOption,
-  wholeCmdExceptSinewaveOption
+  wholeCmdExceptSinewaveOption,
+  webRtcAnswerSignalType,
+  webRtcCallEndType,
+  webRtcCallOriginType,
+  webRtcCallStartType,
+  webRtcCallType,
+  webRtcClientToServerEventMapType,
+  webRtcClientToServerEventType,
+  webRtcIceCandidateType,
+  webRtcIceSignalType,
+  webRtcOfferSignalType,
+  webRtcRoleType,
+  webRtcSdpType,
+  webRtcServerToClientEventMapType,
+  webRtcServerToClientEventType
 };

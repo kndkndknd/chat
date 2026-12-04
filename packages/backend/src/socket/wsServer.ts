@@ -9,11 +9,9 @@ import {
   isConnectData,
   isFaceDetectData,
   isGainData,
-  isIceCandidate,
   isMediaUploadData,
   isRecord,
   isResizeData,
-  isSdpDescription,
   isStreamReqData,
   isWholeData,
   isWorkletData,
@@ -36,14 +34,13 @@ import { getVideoBuffer } from "../media/videoBufferStore";
 import { receiveWholeReq } from "../stream/receiveWholeReq";
 import { gainFromClient, gainReqFromClient } from "../cmd/gainFromClient";
 import { m5Switch } from "../rotate/m5Access";
-import {
-  endWebRtcCallFromClient,
-  handleWebRtcDisconnect,
-  relayWebRtcAnswer,
-  relayWebRtcIce,
-  relayWebRtcOffer,
-} from "../webRTC/callSession";
+import { handleWebRtcDisconnect } from "../webRTC/callSession";
 import { IoFacade } from "./IoFacade";
+import {
+  markSocketAlive,
+  startWebSocketHeartbeat,
+} from "./heartbeat";
+import { handleWebRtcSignalMessage } from "./webRtcMessage";
 import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
 
 let strings = "";
@@ -83,6 +80,9 @@ export const wsServer = (
       : rawAddress;
 
     facade.addClient(id, ws);
+    // WebSocket の死活監視。pong が返らない接続は heartbeat 側で terminate する。
+    markSocketAlive(ws);
+    ws.on("pong", () => markSocketAlive(ws));
     ws.send(JSON.stringify({ type: "connected", data: { id } }));
     // 接続直後（クライアントの初期化前を含む）に現在のミュート状態を送る。
     // フロント側は初期化前でも flagState.mute に保持し、initAudio 時に反映する。
@@ -101,6 +101,11 @@ export const wsServer = (
         return;
       }
       const { type, data } = msg;
+
+      // WebRTC のシグナリングは検証とルーティングを専用モジュールへ分離している。
+      if (handleWebRtcSignalMessage(type, data, id)) {
+        return;
+      }
 
       switch (type) {
         case "connectFromClient": {
@@ -273,58 +278,6 @@ export const wsServer = (
           break;
         }
 
-        // ---- happy 表情時の 1 対 1 WebRTC 通話シグナリング ----
-        case "webRtcOfferFromClient": {
-          if (
-            !isRecord(data) ||
-            typeof data.callId !== "string" ||
-            typeof data.to !== "string" ||
-            !isSdpDescription(data.offer)
-          ) {
-            console.warn("invalid webRtcOfferFromClient data:", id);
-            break;
-          }
-          relayWebRtcOffer(id, data.callId, data.to, data.offer);
-          break;
-        }
-
-        case "webRtcAnswerFromClient": {
-          if (
-            !isRecord(data) ||
-            typeof data.callId !== "string" ||
-            typeof data.to !== "string" ||
-            !isSdpDescription(data.answer)
-          ) {
-            console.warn("invalid webRtcAnswerFromClient data:", id);
-            break;
-          }
-          relayWebRtcAnswer(id, data.callId, data.to, data.answer);
-          break;
-        }
-
-        case "webRtcIceFromClient": {
-          if (
-            !isRecord(data) ||
-            typeof data.callId !== "string" ||
-            typeof data.to !== "string" ||
-            !isIceCandidate(data.candidate)
-          ) {
-            console.warn("invalid webRtcIceFromClient data:", id);
-            break;
-          }
-          relayWebRtcIce(id, data.callId, data.to, data.candidate);
-          break;
-        }
-
-        case "webRtcCallEndFromClient": {
-          if (!isRecord(data) || typeof data.callId !== "string") {
-            console.warn("invalid webRtcCallEndFromClient data:", id);
-            break;
-          }
-          endWebRtcCallFromClient(id, data.callId);
-          break;
-        }
-
         case "resizeFromClient": {
           if (!isResizeData(data)) {
             console.warn("invalid resizeFromClient data:", id);
@@ -352,6 +305,9 @@ export const wsServer = (
       removeClientState(id);
     });
   });
+
+  const heartbeat = startWebSocketHeartbeat(wss);
+  wss.on("close", () => clearInterval(heartbeat));
 
   return facade;
 };

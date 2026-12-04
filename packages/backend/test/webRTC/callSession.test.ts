@@ -33,6 +33,7 @@ import {
   relayWebRtcIce,
   relayWebRtcOffer,
   startWebRtcCall,
+  WEBRTC_ANSWER_TIMEOUT_MS,
 } from "../../src/webRTC/callSession";
 
 const client = (overrides: Partial<TestClient> = {}): TestClient => ({
@@ -68,6 +69,7 @@ describe("webRTC/callSession", () => {
 
   afterEach(() => {
     endWebRtcCall("test");
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -163,6 +165,73 @@ describe("webRTC/callSession", () => {
       reason: "replaced",
     });
     expect(getActiveWebRtcCall()?.callId).not.toBe(first.callId);
+  });
+
+  it("新しい相手がいない場合は既存の通話を維持する", () => {
+    startWebRtcCall("a");
+    const first = getActiveWebRtcCall()!;
+
+    // answerer だった b を切断済みの状態にする。
+    mocks.clientState.client = {
+      a: client(),
+      snow: client({ snowLeopard: true }),
+    };
+
+    expect(startWebRtcCall("a")).toBeNull();
+    expect(getActiveWebRtcCall()?.callId).toBe(first.callId);
+    expect(mocks.webRtcCallEndEmit).not.toHaveBeenCalled();
+  });
+
+  it("answer が返らない場合は timeout で終了する", () => {
+    vi.useFakeTimers();
+    startWebRtcCall("a");
+    const { callId } = getActiveWebRtcCall()!;
+
+    vi.advanceTimersByTime(WEBRTC_ANSWER_TIMEOUT_MS - 1);
+    expect(getActiveWebRtcCall()?.callId).toBe(callId);
+
+    vi.advanceTimersByTime(1);
+    expect(mocks.webRtcCallEndEmit).toHaveBeenCalledWith("a", {
+      callId,
+      reason: "timeout",
+    });
+    expect(mocks.webRtcCallEndEmit).toHaveBeenCalledWith("b", {
+      callId,
+      reason: "timeout",
+    });
+    expect(getActiveWebRtcCall()).toBeNull();
+  });
+
+  it("answer を中継すると timeout は解除される", () => {
+    vi.useFakeTimers();
+    startWebRtcCall("a");
+    const { callId } = getActiveWebRtcCall()!;
+
+    relayWebRtcOffer("a", callId, "b", offer);
+    relayWebRtcAnswer("b", callId, "a", answer);
+    vi.advanceTimersByTime(WEBRTC_ANSWER_TIMEOUT_MS);
+
+    expect(mocks.webRtcCallEndEmit).not.toHaveBeenCalled();
+    expect(getActiveWebRtcCall()?.callId).toBe(callId);
+  });
+
+  it("answer の先着、offer / answer の重複を拒否する", () => {
+    startWebRtcCall("a");
+    const { callId } = getActiveWebRtcCall()!;
+
+    // offer より前の answer は転送しない。
+    relayWebRtcAnswer("b", callId, "a", answer);
+    expect(mocks.webRtcAnswerEmit).not.toHaveBeenCalled();
+
+    relayWebRtcOffer("a", callId, "b", offer);
+    // 同じ通話で2回目の offer は転送しない。
+    relayWebRtcOffer("a", callId, "b", offer);
+    expect(mocks.webRtcOfferEmit).toHaveBeenCalledTimes(1);
+
+    relayWebRtcAnswer("b", callId, "a", answer);
+    // 同じ通話で2回目の answer は転送しない。
+    relayWebRtcAnswer("b", callId, "a", answer);
+    expect(mocks.webRtcAnswerEmit).toHaveBeenCalledTimes(1);
   });
 
   it("offer / answer / ICE を参加者間だけに転送する", () => {

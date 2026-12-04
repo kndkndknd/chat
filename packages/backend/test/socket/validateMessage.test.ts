@@ -9,6 +9,7 @@ import {
   isMediaUploadData,
   isResizeData,
   isSdpDescription,
+  isSignalingId,
   isStreamReqData,
   isWholeData,
   isWorkletData,
@@ -136,12 +137,25 @@ describe("validateMessage", () => {
     expect(isFaceDetectData({ x: 1 })).toBe(false);
   });
 
-  test("WebRTC の SDP / ICE candidate を検証する", () => {
+  test("WebRTC の SDP / ICE candidate / シグナリング ID を検証する", () => {
     expect(isSdpDescription({ type: "offer", sdp: "v=0" })).toBe(true);
-    expect(isSdpDescription({ type: "answer" })).toBe(true);
+    expect(isSdpDescription({ type: "answer", sdp: "v=0" })).toBe(true);
+    expect(isSdpDescription({ type: "answer" })).toBe(false);
+    expect(isSdpDescription({ type: "pranswer", sdp: "v=0" })).toBe(false);
     expect(isSdpDescription({ type: 1, sdp: "v=0" })).toBe(false);
     expect(isSdpDescription({ type: "offer", sdp: 1 })).toBe(false);
+    expect(isSdpDescription({ type: "offer", sdp: "" })).toBe(false);
     expect(isSdpDescription(null)).toBe(false);
+
+    // offerer からの offer / answerer からの answer だけを受け付ける。
+    expect(isSdpDescription({ type: "offer", sdp: "v=0" }, "offer")).toBe(true);
+    expect(isSdpDescription({ type: "answer", sdp: "v=0" }, "offer")).toBe(false);
+    expect(isSdpDescription({ type: "offer", sdp: "v=0" }, "answer")).toBe(false);
+
+    // 上限を超える SDP は拒否する。
+    expect(
+      isSdpDescription({ type: "offer", sdp: "v".repeat(64 * 1024 + 1) }),
+    ).toBe(false);
 
     expect(
       isIceCandidate({
@@ -154,5 +168,16 @@ describe("validateMessage", () => {
     expect(isIceCandidate({ candidate: 1 })).toBe(false);
     expect(isIceCandidate({ candidate: "x", sdpMid: 1 })).toBe(false);
     expect(isIceCandidate({ candidate: "x", sdpMLineIndex: "0" })).toBe(false);
+    expect(isIceCandidate({ candidate: "x", sdpMLineIndex: -1 })).toBe(false);
+    expect(isIceCandidate({ candidate: "x", sdpMLineIndex: 1.5 })).toBe(false);
+    expect(
+      isIceCandidate({ candidate: "x".repeat(2 * 1024 + 1) }),
+    ).toBe(false);
+    expect(isIceCandidate({ candidate: "x", usernameFragment: 1 })).toBe(false);
+
+    expect(isSignalingId("call-id")).toBe(true);
+    expect(isSignalingId("")).toBe(false);
+    expect(isSignalingId(1)).toBe(false);
+    expect(isSignalingId("x".repeat(129))).toBe(false);
   });
 });
