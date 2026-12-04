@@ -5,46 +5,36 @@
 // webRtcCallEndFromServer で終了する。
 //
 // 映像は #callVideo を全画面オーバーレイとして表示する。音声はグローバル
-// ミュート（flagState.mute）に追従する。
+// ミュート（flagState.mute）に追従する。自動再生が拒否された場合は
+// #callPlayButton を表示し、ユーザー操作で再生を再試行する。
+//
+// 非同期処理（createOffer / setRemoteDescription など）の途中で通話が
+// 置換・終了されることがあるため、await の後は必ず接続と callId を
+// 再検証する。古い処理が新しい通話を hangup しないようにするため。
 
+import type {
+  webRtcAnswerSignalType,
+  webRtcCallEndType,
+  webRtcCallStartType,
+  webRtcClientToServerEventType,
+  webRtcIceSignalType,
+  webRtcOfferSignalType,
+  webRtcRoleType,
+  webRtcSdpType,
+} from "../../../../types";
 import { flagState, socketState, streamState } from "../state";
 import { onMuteChange } from "../state/muteState";
+import { WEBRTC_CLIENT_TO_SERVER, WEBRTC_SERVER_TO_CLIENT } from "./events";
 
-type WebRtcRole = "offerer" | "answerer";
+type WebRtcRole = webRtcRoleType;
+type CallStart = webRtcCallStartType;
+type Sdp = webRtcSdpType;
+type OfferSignal = webRtcOfferSignalType;
+type AnswerSignal = webRtcAnswerSignalType;
+type IceSignal = webRtcIceSignalType;
+type CallEnd = webRtcCallEndType;
 
-type CallStart = {
-  callId: string;
-  peerId: string;
-  role: WebRtcRole;
-};
-
-type Sdp = {
-  type: RTCSdpType;
-  sdp?: string;
-};
-
-type OfferSignal = {
-  callId: string;
-  from: string;
-  offer: Sdp;
-};
-
-type AnswerSignal = {
-  callId: string;
-  from: string;
-  answer: Sdp;
-};
-
-type IceSignal = {
-  callId: string;
-  from: string;
-  candidate: RTCIceCandidateInit;
-};
-
-type CallEnd = {
-  callId: string;
-  reason: string;
-};
+const DISCONNECT_GRACE_MS = 5_000;
 
 function log(message: string): void {
   console.log("[webRtcCall]", message);
@@ -58,15 +48,40 @@ let role: WebRtcRole | null = null;
 let pendingCandidates: RTCIceCandidateInit[] = [];
 let remoteStream: MediaStream | null = null;
 let remoteVideo: HTMLVideoElement | null = null;
+let endButton: HTMLButtonElement | null = null;
+let playButton: HTMLButtonElement | null = null;
+let disconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 const getRemoteVideo = (): HTMLVideoElement | null => {
+  if (typeof document === "undefined") return null;
   if (!remoteVideo) {
     remoteVideo = document.getElementById("callVideo") as HTMLVideoElement | null;
   }
   return remoteVideo;
 };
 
-const emit = (event: string, data: unknown): void => {
+const getEndButton = (): HTMLButtonElement | null => {
+  if (typeof document === "undefined") return null;
+  if (!endButton) {
+    endButton = document.getElementById("callEndButton") as HTMLButtonElement | null;
+  }
+  return endButton;
+};
+
+const getPlayButton = (): HTMLButtonElement | null => {
+  if (typeof document === "undefined") return null;
+  if (!playButton) {
+    playButton = document.getElementById("callPlayButton") as HTMLButtonElement | null;
+  }
+  return playButton;
+};
+
+const setCallControlsVisible = (visible: boolean): void => {
+  if (typeof document === "undefined" || !document.body) return;
+  document.body.classList.toggle("call-active", visible);
+};
+
+const emit = (event: webRtcClientToServerEventType, data: unknown): void => {
   socketState.socket?.emit(event, data);
 };
 
@@ -75,11 +90,24 @@ const toSdp = (description: RTCSessionDescriptionInit): Sdp => ({
   sdp: description.sdp,
 });
 
+const clearDisconnectTimer = (): void => {
+  if (disconnectTimer === null) return;
+  clearTimeout(disconnectTimer);
+  disconnectTimer = null;
+};
+
+const isCurrentCall = (
+  connection: RTCPeerConnection,
+  activeCallId: string,
+): boolean => pc === connection && callId === activeCallId;
+
 const teardown = (reason?: string): void => {
+  clearDisconnectTimer();
   if (pc) {
     pc.onicecandidate = null;
     pc.ontrack = null;
     pc.onconnectionstatechange = null;
+    pc.oniceconnectionstatechange = null;
     pc.close();
   }
   pc = null;
@@ -89,6 +117,8 @@ const teardown = (reason?: string): void => {
   pendingCandidates = [];
   remoteStream = null;
 
+  hidePlayPrompt();
+  setCallControlsVisible(false);
   const video = getRemoteVideo();
   if (video) {
     video.srcObject = null;
@@ -101,7 +131,7 @@ const hangup = (reason: string): void => {
   const currentCallId = callId;
   const currentPeerId = peerId;
   if (currentCallId && currentPeerId) {
-    emit("webRtcCallEndFromClient", {
+    emit(WEBRTC_CLIENT_TO_SERVER.CALL_END, {
       callId: currentCallId,
       to: currentPeerId,
     });
@@ -119,24 +149,60 @@ const showOverlay = (): void => {
   video.muted = flagState.mute;
 };
 
+const showPlayPrompt = (): void => {
+  const button = getPlayButton();
+  if (!button) return;
+  button.classList.add("active");
+};
+
+function hidePlayPrompt(): void {
+  const button = getPlayButton();
+  if (!button) return;
+  button.classList.remove("active");
+}
+
+const playRemoteVideo = (): void => {
+  const video = getRemoteVideo();
+  if (!video) return;
+  const activeCallId = callId;
+  hidePlayPrompt();
+  try {
+    const result = video.play();
+    if (result && typeof result.catch === "function") {
+      result.catch((error) => {
+        // 通話が終了・置換された後の失敗ではプロンプトを出さない。
+        if (!pc || callId !== activeCallId) return;
+        console.warn("[webRtcCall] remote video play failed:", error);
+        showPlayPrompt();
+      });
+    }
+  } catch (error) {
+    if (!pc || callId !== activeCallId) return;
+    console.warn("[webRtcCall] remote video play failed:", error);
+    showPlayPrompt();
+  }
+};
+
 const attachRemoteStream = (): void => {
   const video = getRemoteVideo();
   if (!video || !remoteStream) return;
   showOverlay();
   video.srcObject = remoteStream;
   video.muted = flagState.mute;
-  video.play().catch((error) => {
-    console.warn("[webRtcCall] remote video play failed:", error);
-  });
+  playRemoteVideo();
 };
 
-const flushCandidates = async (): Promise<void> => {
-  if (!pc || !pc.remoteDescription) return;
+// remote description 設定前の ICE candidate を流し込む。
+// 古い接続に紐づく candidate が新しい通話へ混入しないよう、
+// 呼び出し元から接続を受け取り、途中で置換されていたら中断する。
+const flushCandidates = async (connection: RTCPeerConnection): Promise<void> => {
+  if (!connection.remoteDescription) return;
   const queued = pendingCandidates;
   pendingCandidates = [];
   for (const candidate of queued) {
+    if (pc !== connection) return;
     try {
-      await pc.addIceCandidate(candidate);
+      await connection.addIceCandidate(candidate);
     } catch (error) {
       console.warn("[webRtcCall] addIceCandidate failed:", error);
     }
@@ -144,55 +210,79 @@ const flushCandidates = async (): Promise<void> => {
 };
 
 const onRemoteIce = async (data: IceSignal): Promise<void> => {
-  if (!pc || !callId || data.callId !== callId) return;
-  if (!pc.remoteDescription) {
+  const connection = pc;
+  const activeCallId = callId;
+  if (!connection || !activeCallId || data.callId !== activeCallId) return;
+  if (!connection.remoteDescription) {
     pendingCandidates.push(data.candidate);
     return;
   }
   try {
-    await pc.addIceCandidate(data.candidate);
+    await connection.addIceCandidate(data.candidate);
   } catch (error) {
     console.warn("[webRtcCall] addIceCandidate failed:", error);
   }
 };
 
 const onCreateAnswer = async (data: OfferSignal): Promise<void> => {
-  if (!pc || !callId || data.callId !== callId) return;
+  const connection = pc;
+  const activeCallId = callId;
+  if (!connection || !activeCallId || data.callId !== activeCallId) return;
   if (role !== "answerer") {
     console.warn("[webRtcCall] unexpected offer for role:", role);
     return;
   }
   try {
-    await pc.setRemoteDescription(data.offer);
-    await flushCandidates();
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    if (peerId) {
-      emit("webRtcAnswerFromClient", {
-        callId,
-        to: peerId,
-        answer: toSdp(answer),
+    await connection.setRemoteDescription(data.offer);
+    if (!isCurrentCall(connection, activeCallId)) return;
+    await flushCandidates(connection);
+    if (!isCurrentCall(connection, activeCallId)) return;
+    const answer = await connection.createAnswer();
+    if (!isCurrentCall(connection, activeCallId)) return;
+    await connection.setLocalDescription(answer);
+    if (!isCurrentCall(connection, activeCallId)) return;
+    const activePeerId = peerId;
+    if (activePeerId) {
+      emit(WEBRTC_CLIENT_TO_SERVER.ANSWER, {
+        callId: activeCallId,
+        to: activePeerId,
+        answer: toSdp(connection.localDescription ?? answer),
       });
     }
   } catch (error) {
+    if (!isCurrentCall(connection, activeCallId)) return;
     console.warn("[webRtcCall] failed to answer:", error);
     hangup("answer-failed");
   }
 };
 
 const onAnswer = async (data: AnswerSignal): Promise<void> => {
-  if (!pc || !callId || data.callId !== callId) return;
+  const connection = pc;
+  const activeCallId = callId;
+  if (!connection || !activeCallId || data.callId !== activeCallId) return;
   if (role !== "offerer") {
     console.warn("[webRtcCall] unexpected answer for role:", role);
     return;
   }
   try {
-    await pc.setRemoteDescription(data.answer);
-    await flushCandidates();
+    await connection.setRemoteDescription(data.answer);
+    if (!isCurrentCall(connection, activeCallId)) return;
+    await flushCandidates(connection);
   } catch (error) {
+    if (!isCurrentCall(connection, activeCallId)) return;
     console.warn("[webRtcCall] failed to apply answer:", error);
     hangup("answer-failed");
   }
+};
+
+const scheduleDisconnectHangup = (connection: RTCPeerConnection): void => {
+  clearDisconnectTimer();
+  disconnectTimer = setTimeout(() => {
+    disconnectTimer = null;
+    if (pc !== connection) return;
+    if (connection.connectionState !== "disconnected") return;
+    hangup("connection-disconnected");
+  }, DISCONNECT_GRACE_MS);
 };
 
 const startCall = async (data: CallStart): Promise<void> => {
@@ -213,7 +303,7 @@ const startCall = async (data: CallStart): Promise<void> => {
   peerId = data.peerId;
   role = data.role;
   pendingCandidates = [];
-  remoteStream = new MediaStream();
+  remoteStream = null;
 
   const localStream = streamState.stream;
   if (!localStream) {
@@ -227,51 +317,86 @@ const startCall = async (data: CallStart): Promise<void> => {
     return;
   }
 
-  const connection = new RTCPeerConnection({ iceServers: [] });
-  pc = connection;
+  const activeCallId = data.callId;
+  const activePeerId = data.peerId;
+  const assignedRole = data.role;
 
-  localStream.getTracks().forEach((track) => {
-    connection.addTrack(track, localStream);
-  });
+  let connection: RTCPeerConnection;
+  try {
+    remoteStream = new MediaStream();
+    connection = new RTCPeerConnection({ iceServers: [] });
+    pc = connection;
 
-  connection.onicecandidate = ({ candidate }) => {
-    if (!candidate || pc !== connection || !callId || !peerId) return;
-    emit("webRtcIceFromClient", {
-      callId,
-      to: peerId,
-      candidate: candidate.toJSON(),
+    localStream.getTracks().forEach((track) => {
+      connection.addTrack(track, localStream);
     });
-  };
 
-  connection.ontrack = (event) => {
-    if (pc !== connection) return;
-    if (!remoteStream) remoteStream = new MediaStream();
-    remoteStream.addTrack(event.track);
-    attachRemoteStream();
-    log(`remote track: ${event.track.kind}`);
-  };
+    connection.onicecandidate = ({ candidate }) => {
+      if (!candidate || pc !== connection || callId !== activeCallId) return;
+      emit(WEBRTC_CLIENT_TO_SERVER.ICE, {
+        callId: activeCallId,
+        to: activePeerId,
+        candidate: candidate.toJSON(),
+      });
+    };
 
-  connection.onconnectionstatechange = () => {
-    if (pc !== connection) return;
-    const state = connection.connectionState;
-    log(`connection state: ${state}`);
-    if (state === "failed") {
-      hangup("connection-failed");
-    }
-  };
+    connection.ontrack = (event) => {
+      if (pc !== connection || callId !== activeCallId) return;
+      if (!remoteStream) remoteStream = new MediaStream();
+      remoteStream.addTrack(event.track);
+      attachRemoteStream();
+      log(`remote track: ${event.track.kind}`);
+    };
 
-  log(`start as ${role} (peer: ${peerId})`);
+    connection.onconnectionstatechange = () => {
+      if (pc !== connection || callId !== activeCallId) return;
+      const state = connection.connectionState;
+      log(`connection state: ${state}`);
+      if (state === "failed" || state === "closed") {
+        clearDisconnectTimer();
+        hangup("connection-failed");
+        return;
+      }
+      if (state === "disconnected") {
+        scheduleDisconnectHangup(connection);
+        return;
+      }
+      if (state === "connected") {
+        clearDisconnectTimer();
+      }
+    };
 
-  if (role === "offerer") {
+    connection.oniceconnectionstatechange = () => {
+      if (pc !== connection || callId !== activeCallId) return;
+      if (connection.iceConnectionState === "failed") {
+        clearDisconnectTimer();
+        hangup("ice-failed");
+      }
+    };
+  } catch (error) {
+    console.warn("[webRtcCall] failed to set up peer connection:", error);
+    hangup("setup-failed");
+    return;
+  }
+
+  // メディアが届く前でも通話を終了できるよう、シグナリング開始時点で
+  // 終了ボタンを表示する。
+  setCallControlsVisible(true);
+  log(`start as ${assignedRole} (peer: ${activePeerId})`);
+
+  if (assignedRole === "offerer") {
     try {
       const offer = await connection.createOffer();
+      if (!isCurrentCall(connection, activeCallId)) return;
       await connection.setLocalDescription(offer);
-      emit("webRtcOfferFromClient", {
-        callId,
-        to: peerId,
-        offer: toSdp(offer),
+      if (!isCurrentCall(connection, activeCallId)) return;
+      emit(WEBRTC_CLIENT_TO_SERVER.OFFER, {
+        callId: activeCallId,
+        to: activePeerId,
+        offer: toSdp(connection.localDescription ?? offer),
       });
     } catch (error) {
+      if (!isCurrentCall(connection, activeCallId)) return;
       console.warn("[webRtcCall] failed to create offer:", error);
       hangup("offer-failed");
     }
@@ -287,33 +412,41 @@ const onCallEnd = (data: CallEnd): void => {
 // socket() から一度だけ呼ぶ。WS 再接続後も同じハンドラを使い続ける。
 export const initWebRtcCall = (): void => {
   if (started) return;
-  started = true;
 
   const socket = socketState.socket;
   if (!socket) {
     console.warn("[webRtcCall] socket is not ready");
     return;
   }
+  started = true;
 
-  socket.on("webRtcCallStartFromServer", (data) => {
+  socket.on(WEBRTC_SERVER_TO_CLIENT.CALL_START, (data) => {
     void startCall(data as CallStart);
   });
-  socket.on("webRtcOfferFromServer", (data) => {
+  socket.on(WEBRTC_SERVER_TO_CLIENT.OFFER, (data) => {
     void onCreateAnswer(data as OfferSignal);
   });
-  socket.on("webRtcAnswerFromServer", (data) => {
+  socket.on(WEBRTC_SERVER_TO_CLIENT.ANSWER, (data) => {
     void onAnswer(data as AnswerSignal);
   });
-  socket.on("webRtcIceFromServer", (data) => {
+  socket.on(WEBRTC_SERVER_TO_CLIENT.ICE, (data) => {
     void onRemoteIce(data as IceSignal);
   });
-  socket.on("webRtcCallEndFromServer", (data) => {
+  socket.on(WEBRTC_SERVER_TO_CLIENT.CALL_END, (data) => {
     onCallEnd(data as CallEnd);
   });
   socket.on("disconnect", () => {
     teardown("socket-disconnected");
   });
 
+  getEndButton()?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    hangup("user-hangup");
+  });
+  getPlayButton()?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    playRemoteVideo();
+  });
   onMuteChange((muted) => {
     const video = getRemoteVideo();
     if (video && video.srcObject) {
