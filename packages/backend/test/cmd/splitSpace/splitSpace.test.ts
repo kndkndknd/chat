@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { fadeCmd, execChangeBPM, helpPrint, splitStop } = vi.hoisted(() => ({
-  fadeCmd: vi.fn(),
-  execChangeBPM: vi.fn(),
-  helpPrint: vi.fn(),
-  splitStop: vi.fn(),
-}));
+const { fadeCmd, execChangeBPM, helpPrint, splitStop, execWebRtcCommand } =
+  vi.hoisted(() => ({
+    fadeCmd: vi.fn(),
+    execChangeBPM: vi.fn(),
+    helpPrint: vi.fn(),
+    splitStop: vi.fn(),
+    execWebRtcCommand: vi.fn(),
+  }));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
 vi.mock("../../../src/bpm/changeBpm", () => ({ execChangeBPM }));
 vi.mock("../../../src/cmd/help", () => ({ helpPrint }));
 vi.mock("../../../src/cmd/splitSpace/splitStop", () => ({ splitStop }));
+vi.mock("../../../src/cmd/execEnter", () => ({ execWebRtcCommand }));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
 import { ioState } from "../../../src/state/states/ioState";
@@ -58,5 +61,17 @@ describe("splitSpace", () => {
     expect(ioState.io?.emit).toHaveBeenCalledWith("timelapseFromServer", {
       cmd: "TRUE",
     });
+  });
+
+  it("数値 WEBRTC は入力端末と指定 index の通話として処理する", async () => {
+    await splitSpace(["2", "WEBRTC"], "c1");
+
+    expect(execWebRtcCommand).toHaveBeenCalledWith("c1", 2);
+  });
+
+  it("数値 WEBRTC に余分な引数がある場合は実行しない", async () => {
+    await splitSpace(["2", "WEBRTC", "3"], "c1");
+
+    expect(execWebRtcCommand).not.toHaveBeenCalled();
   });
 });

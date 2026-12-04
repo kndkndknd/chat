@@ -59,6 +59,7 @@ import { splitToPostgres } from "./splitToPostgres";
 import { splitPlaybackWithIndex } from "./splitPlaybackWithIndex";
 
 import { execChangeBPM } from "../../bpm/changeBpm";
+import { execWebRtcCommand } from "../execEnter";
 
 
 export const splitSpace = async (
@@ -70,7 +71,20 @@ export const splitSpace = async (
   // console.log(arrTypeArr)
   // console.log(stringArr)
 
-  if (stringArr[0] === "MUTE" || stringArr[0] === "UNMUTE") {
+  if (arrTypeArr[0] === "number" && stringArr[1] === "WEBRTC") {
+    // `<index> WEBRTC` は「index の端末に WEBRTC を実行させる」ではなく、
+    // コマンド入力端末と指定 index の端末を通話させる特別扱い。
+    if (stringArr.length !== 2) {
+      stringEmit("WEBRTC: invalid argument", true, source);
+      return;
+    }
+    if (!source) {
+      console.warn("[webRtcCall] command source is not specified");
+      return;
+    }
+    execWebRtcCommand(source, Number(stringArr[0]));
+    return;
+  } else if (stringArr[0] === "MUTE" || stringArr[0] === "UNMUTE") {
     // MUTE ON / MUTE OFF / UNMUTE のような引数付き指定。
     const flag = parseMuteFlag(stringArr[0], stringArr[1]);
     if (flag === undefined) {

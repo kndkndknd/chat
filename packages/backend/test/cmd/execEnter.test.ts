@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   sinewaveChange: vi.fn(),
   m5Switch: vi.fn(),
   clientSettingEmit: vi.fn(),
+  getActiveWebRtcCall: vi.fn(),
+  startWebRtcCall: vi.fn(),
+  endWebRtcCall: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -36,13 +39,6 @@ vi.mock("../../src/socket/ioEmit", () => ({
   muteReqEmit: vi.fn(),
   quantizeEmit: vi.fn(),
   recordReqEmit: vi.fn(),
-  relayAnswerEmit: vi.fn(),
-  relayIceEmit: vi.fn(),
-  relayOfferEmit: vi.fn(),
-  relayReceiverJoinedEmit: vi.fn(),
-  relayReceiverLeftEmit: vi.fn(),
-  relayRoomFullEmit: vi.fn(),
-  relaySenderGoneEmit: vi.fn(),
   stopEmit: vi.fn(),
   streamEmit: vi.fn(),
   stringEmit: mocks.stringEmit,
@@ -80,8 +76,13 @@ vi.mock("../../src/cmd/sinewaveChange", () => ({
   sinewaveChange: mocks.sinewaveChange,
 }));
 vi.mock("../../src/rotate/m5Access", () => ({ m5Switch: mocks.m5Switch }));
+vi.mock("../../src/webRTC/callSession", () => ({
+  getActiveWebRtcCall: mocks.getActiveWebRtcCall,
+  startWebRtcCall: mocks.startWebRtcCall,
+  endWebRtcCall: mocks.endWebRtcCall,
+}));
 
-import { execEnter } from "../../src/cmd/execEnter";
+import { execEnter, execWebRtcCommand } from "../../src/cmd/execEnter";
 import { faceDetectKey } from "../../src/clientSetting/faceDetectPersistence";
 import { clientState } from "../../src/state/states/clientState";
 import { flagState } from "../../src/state/states/flagState";
@@ -101,6 +102,8 @@ describe("execEnter", () => {
     Object.values(streamState.filter).forEach((filter) => {
       filter.flag = false;
     });
+    mocks.getActiveWebRtcCall.mockReturnValue(null);
+    mocks.startWebRtcCall.mockReturnValue(null);
     vi.spyOn(Math, "random").mockReturnValue(0);
   });
 
@@ -237,5 +240,213 @@ describe("execEnter", () => {
     await execEnter("NUMBER", "c1");
 
     expect(mocks.stringEmit).toHaveBeenCalledWith("1", true, "c1");
+  });
+
+  it("WEBRTC はコマンド実行者を offerer として通話を開始する", async () => {
+    clientState.client.c1 = { stream: true } as any;
+    mocks.startWebRtcCall.mockReturnValue({
+      callId: "call-1",
+      offererId: "c1",
+      answererId: "c2",
+      origin: "command",
+    });
+
+    await execEnter("WEBRTC", "c1");
+
+    expect(mocks.startWebRtcCall).toHaveBeenCalledWith("c1", "command");
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "WEBRTC: calling",
+      true,
+      "c1",
+    );
+  });
+
+  it("WEBRTC は通話中の端末では終了する", async () => {
+    clientState.client.c1 = { stream: true } as any;
+    mocks.getActiveWebRtcCall.mockReturnValue({
+      callId: "call-1",
+      offererId: "c1",
+      answererId: "c2",
+      origin: "command",
+    });
+
+    await execEnter("WEBRTC", "c1");
+
+    expect(mocks.endWebRtcCall).toHaveBeenCalledWith("hangup");
+    expect(mocks.stringEmit).toHaveBeenCalledWith("WEBRTC: ended", true, "c1");
+    expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
+  });
+
+  it("WEBRTC は未登録クライアントでは開始しない", async () => {
+    await execEnter("WEBRTC", "missing");
+
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "WEBRTC: client is not registered",
+      true,
+      "missing",
+    );
+    expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
+  });
+
+  it("WEBRTC は noStream 端末では開始しない", async () => {
+    clientState.client.c1 = { stream: false } as any;
+
+    await execEnter("WEBRTC", "c1");
+
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "WEBRTC: no stream client",
+      true,
+      "c1",
+    );
+    expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
+  });
+
+  it("WEBRTC は相手がいない場合にエラーを返す", async () => {
+    clientState.client.c1 = { stream: true } as any;
+    mocks.startWebRtcCall.mockReturnValue(null);
+
+    await execEnter("WEBRTC", "c1");
+
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "WEBRTC: no peer available",
+      true,
+      "c1",
+    );
+  });
+
+  it("番号指定 WEBRTC は指定 index の端末を相手にする", () => {
+    clientState.client.c1 = {
+      index: 1,
+      stream: true,
+      snowLeopard: false,
+    } as any;
+    clientState.client.c2 = {
+      index: 2,
+      stream: true,
+      snowLeopard: false,
+    } as any;
+    mocks.startWebRtcCall.mockReturnValue({
+      callId: "call-1",
+      offererId: "c1",
+      answererId: "c2",
+      origin: "command",
+    });
+
+    execWebRtcCommand("c1", 2);
+
+    expect(mocks.startWebRtcCall).toHaveBeenCalledWith("c1", "command", "c2");
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "WEBRTC: calling 2",
+      true,
+      "c1",
+    );
+  });
+
+  it("自分の index が指定された場合はランダムな相手として開始する", () => {
+    clientState.client.c1 = {
+      index: 1,
+      stream: true,
+      snowLeopard: false,
+    } as any;
+    clientState.client.c2 = {
+      index: 2,
+      stream: true,
+      snowLeopard: false,
+    } as any;
+    mocks.startWebRtcCall.mockReturnValue({
+      callId: "call-1",
+      offererId: "c1",
+      answererId: "c2",
+      origin: "command",
+    });
+
+    execWebRtcCommand("c1", 1);
+
+    expect(mocks.startWebRtcCall).toHaveBeenCalledWith(
+      "c1",
+      "command",
+      undefined,
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith("WEBRTC: calling", true, "c1");
+  });
+
+  it("存在しない index が指定された場合は開始しない", () => {
+    clientState.client.c1 = {
+      index: 1,
+      stream: true,
+      snowLeopard: false,
+    } as any;
+
+    execWebRtcCommand("c1", 9);
+
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "WEBRTC: client 9 is not registered",
+      true,
+      "c1",
+    );
+    expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
+  });
+
+  it("通話不可の端末が指定された場合は開始しない", () => {
+    clientState.client.c1 = {
+      index: 1,
+      stream: true,
+      snowLeopard: false,
+    } as any;
+    clientState.client.snow = {
+      index: 2,
+      stream: true,
+      snowLeopard: true,
+    } as any;
+    clientState.client.nostream = {
+      index: 3,
+      stream: false,
+      snowLeopard: false,
+    } as any;
+
+    execWebRtcCommand("c1", 2);
+    execWebRtcCommand("c1", 3);
+
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "WEBRTC: target is not available",
+      true,
+      "c1",
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "WEBRTC: target has no stream",
+      true,
+      "c1",
+    );
+    expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
+  });
+
+  it("通話中に番号を指定した場合は現在の通話を終了せず置換する", () => {
+    clientState.client.c1 = {
+      index: 1,
+      stream: true,
+      snowLeopard: false,
+    } as any;
+    clientState.client.c2 = {
+      index: 2,
+      stream: true,
+      snowLeopard: false,
+    } as any;
+    mocks.getActiveWebRtcCall.mockReturnValue({
+      callId: "call-1",
+      offererId: "c1",
+      answererId: "c3",
+      origin: "command",
+    });
+    mocks.startWebRtcCall.mockReturnValue({
+      callId: "call-2",
+      offererId: "c1",
+      answererId: "c2",
+      origin: "command",
+    });
+
+    execWebRtcCommand("c1", 2);
+
+    expect(mocks.endWebRtcCall).not.toHaveBeenCalled();
+    expect(mocks.startWebRtcCall).toHaveBeenCalledWith("c1", "command", "c2");
   });
 });

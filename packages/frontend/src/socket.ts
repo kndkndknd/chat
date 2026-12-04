@@ -9,7 +9,6 @@ import {
   streamFlagState,
   streamState,
   timelapseState,
-  webRtcState,
   audioWorkletState,
 } from "./state";
 
@@ -36,8 +35,11 @@ import {
 import { streamReq } from "./stream/streamReq";
 import { voice } from "./voice";
 import { mute } from "./webaudio";
+import { initWebRtcCall } from "./webRTC/callClient";
 
 export const socket = (): void => {
+  initWebRtcCall();
+
   // 再接続時も最新のグローバルゲインを取得する。
   socketState.socket.on("connected", () => {
     socketState.socket.emit("gainReqFromClient");
@@ -61,20 +63,6 @@ export const socket = (): void => {
       bpmFromServer(data);
     },
   );
-
-  // WebRTC 通話は /webrtc 端末のブラウザ (SyncClient) が chat_sync と直接やり取りする。
-  // 旧構成の MediaRecorder 中継 (bufferRecReqFromServer 等) / MSE 受信
-  // (mediaChunkFromServer 等) はバックエンド werift の撤去に伴い廃止した。
-
-  socketState.socket.on("bufferFromServer", (data) => {
-    const uint8Array = new Uint8Array(data);
-    const blob = new Blob([uint8Array]);
-    const url = URL.createObjectURL(blob);
-    // videoElement.src = url;
-    webRtcState.videoPlayer.src = webRtcState.videoPlayer !== null ? url : null;
-    textPrint("buffer");
-  });
-
 
   socketState.socket.on("chatReqFromServer", () => {
     chatReq(String(socketState.socket.id));
@@ -395,38 +383,6 @@ export const socket = (): void => {
   socketState.socket.on("wholeCmdFromServer", (option: wholeCmdOption) => {
     wholeCmd(option);
   })
-
-  // webRtc関連
-  // socketState.socket.on("candidateReqFromServer", (peers: string[]) => {
-  //   textPrint("room " + peers.join(","));
-  //   if (streamState.stream !== null) {
-  //     initRtpPeerConnection(
-  //       socketState.socket,
-  //       streamState.stream as MediaStream,
-  //       peers,
-  //     );
-  //   }
-  // });
-
-  // socketState.socket.on("iceCandidateFromServer", async (candidate) => {
-  //   await receiveIceCandidate(candidate);
-  // });
-
-  // socketState.socket.on("offerRequestFromServer", async () => {
-  //   await createOffer(socketState.socket);
-  // });
-
-  // socketState.socket.on("offerFromServer", async (data) => {
-  //   await receiveOffer(socketState.socket, data);
-  // });
-
-  // socketState.socket.on("answerReqFromServer", async () => {
-  //   await createAnswer(socketState.socket);
-  // });
-
-  // socketState.socket.on("answerFromServer", async (answer) => {
-  //   await receiveAnswer(answer);
-  // });
 
   socketState.socket.on("personDetectFromServer", () => {
     flickering();

@@ -1,6 +1,7 @@
 import { receiveEnter } from "../cmd/receiveEnter";
 import { stopEmit, stringEmit } from "../socket/ioEmit";
 import { clientState, currentState } from "../state";
+import { endWebRtcCall } from "../webRTC/callSession";
 
 export const timerCmd = (
   stringArr: string[],
@@ -51,6 +52,7 @@ export const timerCmd = (
         if (stringArr.length === 2) {
           const client = "all";
           stopEmit({ fadeOutVal: 0, target: "ALL", group: client });
+          endWebRtcCall("stop");
           /*
         } else if(stringArr.length === 3) {
           if(stringArr[2] === 'SINEWAVECLIENT') {

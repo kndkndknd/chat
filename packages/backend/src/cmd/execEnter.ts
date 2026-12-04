@@ -22,9 +22,86 @@ import { randomStreamOrder } from "../parameterChange/randomStreamOrder";
 import { voiceChange } from "../parameterChange/voiceChange";
 import { gridChange } from "../bpm/gridChange";
 import { loopToggle } from "../stream/loop/loopToggle";
+import {
+  endWebRtcCall,
+  getActiveWebRtcCall,
+  startWebRtcCall,
+} from "../webRTC/callSession";
 
+const findClientIdByIndex = (index: number): string | undefined =>
+  Object.keys(clientState.client).find(
+    (clientId) => clientState.client[clientId].index === index,
+  );
 
-import { joinOrLeave, offerReq } from "../webRTC";
+// WEBRTC コマンドの共通処理。targetIndex が指定された場合は、
+// コマンドを入力した端末 (id) と指定 index の端末を通話させる。
+// 自分の index が指定された場合はランダムな相手を選ぶ。
+export const execWebRtcCommand = (
+  id: string,
+  targetIndex?: number,
+): void => {
+  const client = clientState.client[id];
+  if (!client) {
+    stringEmit("WEBRTC: client is not registered", true, id);
+    return;
+  }
+
+  const targetSpecified = targetIndex !== undefined;
+
+  const active = getActiveWebRtcCall();
+  if (
+    active &&
+    (active.offererId === id || active.answererId === id) &&
+    !targetSpecified
+  ) {
+    endWebRtcCall("hangup");
+    stringEmit("WEBRTC: ended", true, id);
+    return;
+  }
+
+  if (client.stream === false) {
+    stringEmit("WEBRTC: no stream client", true, id);
+    return;
+  }
+
+  let targetId: string | undefined;
+  if (targetSpecified) {
+    const foundId = findClientIdByIndex(targetIndex);
+    if (!foundId) {
+      stringEmit(`WEBRTC: client ${targetIndex} is not registered`, true, id);
+      return;
+    }
+    // 自分の数字が指定された場合は targetId を渡さず、ランダム選択にする。
+    if (foundId !== id) {
+      const target = clientState.client[foundId];
+      if (target.snowLeopard) {
+        stringEmit("WEBRTC: target is not available", true, id);
+        return;
+      }
+      if (target.stream === false) {
+        stringEmit("WEBRTC: target has no stream", true, id);
+        return;
+      }
+      targetId = foundId;
+    }
+  }
+
+  // 番号指定ありの場合は、通話中でも現在の通話を置換して新しい相手にかける。
+  const call = targetSpecified
+    ? startWebRtcCall(id, "command", targetId)
+    : startWebRtcCall(id, "command");
+  if (!call) {
+    stringEmit("WEBRTC: no peer available", true, id);
+    return;
+  }
+  stringEmit(
+    targetSpecified && targetId
+      ? `WEBRTC: calling ${targetIndex}`
+      : "WEBRTC: calling",
+    true,
+    id,
+  );
+};
 
 export const execEnter = async (
   strings: string,
@@ -67,11 +144,6 @@ export const execEnter = async (
     }
     console.log(streamState.filter);
     stringEmit("FILTER: TOGGLED", true);
-    // webRTC
-  // } else if (strings === "JOIN" || strings === "LEAVE") {
-  //   joinOrLeave(strings as "JOIN" | "LEAVE", io, id);
-  // } else if (strings === "OFFER") {
-  //   offerReq(io, id);
   } else if (strings === "FUSEJI" || strings === "EMOJI") {
     flagState.emoji = !flagState.emoji;
     emojiEmit(flagState.emoji);
@@ -120,6 +192,8 @@ export const execEnter = async (
     persistFacedetection(client);
     emitClientSettings(id);
     stringEmit("FACEDETECT " + client.facedetection, true, id);
+  } else if (strings === "WEBRTC") {
+    execWebRtcCommand(id);
   } else if (strings === "SINEWAVE") {
     const frequency = 20 + Math.random() * 19980;
     voiceEmit(frequency + "Hz", id);

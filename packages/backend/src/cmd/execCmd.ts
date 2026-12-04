@@ -1,7 +1,7 @@
 import { cmdState, currentState } from "../state";
 import { cmdList } from "../data";
 
-import { execStop } from "./execStop";
+import { execStopCommand } from "./execStop";
 import { cmdEmit } from "../socket/ioEmit";
 import { notTargetEmit } from "./notTargetEmit";
 import { previousCmd } from "./previousCmd";
@@ -31,7 +31,7 @@ export const execCmd = (
       }
       break;
     case "STOP":
-      execStop(command.source, command.target ?? "ALL", command.group ?? "ALL");
+      execStopCommand(command.source, command.target ?? "ALL", command.group ?? "ALL");
       break;
     case "PREVIOUS":
       previousCmd();

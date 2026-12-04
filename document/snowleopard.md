@@ -177,7 +177,7 @@ export const initAudio = async (
 | ストリーム取得後の周波数解析 | `simulateWorklet(stream)` | `simulateScriptProcessor(stream)` |
 | 失敗時テキスト | `"not support navigator.mediaDevices.getUserMedia"` | `"not support navigator.getUserMedia"` |
 
-それ以外 (WebSocket 接続、`canvasSizing`、`keyDown`、`flagState.isMobile` 判定、`SpeechSynthesisUtterance` 生成、`socket()` ハンドラ登録、`webRtcState.videoPlayer` 取得、初期 `textPrint` 呼び出し) は同じ。
+それ以外 (WebSocket 接続、`canvasSizing`、`keyDown`、`flagState.isMobile` 判定、`SpeechSynthesisUtterance` 生成、`socket()` ハンドラ登録、初期 `textPrint` 呼び出し) は同じ。
 
 ---
 

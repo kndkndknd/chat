@@ -1,5 +1,5 @@
 import { receiveEnter } from "../cmd/receiveEnter";
-import { execStop } from "../cmd/execStop";
+import { execStopCommand } from "../cmd/execStop";
 import { clientState, currentState } from "../state";
 import { stringEmit } from "../socket/ioEmit";
 
@@ -25,7 +25,7 @@ export const execSchedule = (cmdString) => {
     if (stringArr.length === 1) {
       console.log("stoop", stringArr);
       // const client = "all";
-      execStop("", "ALL");
+      execStopCommand("", "ALL");
     }
   } else {
     stringEmit(

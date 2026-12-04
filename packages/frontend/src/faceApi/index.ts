@@ -11,8 +11,8 @@ const FRONTAL_RATIO = 0.4;
 const FRONTAL_CONFIRM_MS = 200;
 
 // 検出ループの間隔。短いほど顔認識の反応は速いが、TF.js/WebGL 推論が頻繁に走り
-// メインスレッド/GPU を専有するため、同居する WebRTC リレー映像の消去ペイント等が
-// 遅れる。/1,/2 端末の表示終了の即時性を上げるため間引いている（以前は 100ms → 250ms）。
+// メインスレッド/GPU を専有するため、同居する描画・消去ペイント等が遅れる。
+// /1,/2 端末の表示終了の即時性を上げるため間引いている（以前は 100ms → 250ms）。
 const DETECT_INTERVAL_MS = 300;
 
 // face-api.js が返す表情ラベル（FaceExpressions の 7 クラス）。
@@ -135,15 +135,32 @@ export function stopFaceDetection(): void {
 
 async function detectLoop(): Promise<void> {
   if (!active || !overlayCanvas) return;
+  const canvas = overlayCanvas;
 
+  try {
+    await detectOnce(canvas);
+  } catch (error) {
+    // 1回の推論・描画失敗でループを止めない。次周期で再試行する。
+    // 失敗をまたいで「正面が継続した」と誤確定しないよう、確認開始時刻は破棄する。
+    frontalSince = null;
+    console.error("[faceApi] detect loop failed:", error);
+  } finally {
+    // stopFaceDetection() 後に余分なタイマーを残さない。
+    if (active) {
+      setTimeout(() => detectLoop(), DETECT_INTERVAL_MS);
+    }
+  }
+}
+
+// 1周期分の検出・描画・判定。例外は detectLoop 側で処理する。
+async function detectOnce(canvas: HTMLCanvasElement): Promise<void> {
   // faceDetectScenario 実行中〜終了後の一定時間は顔認識をブロックする。
   // 認識処理（detectAllFaces）も emit も行わず、次のループまで待つ。
   if (Date.now() < faceDetectBlockedUntil) {
-    const ctx = overlayCanvas.getContext("2d");
-    ctx?.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    const ctx = canvas.getContext("2d");
+    ctx?.clearRect(0, 0, canvas.width, canvas.height);
     wasFrontal = false;
     frontalSince = null;
-    setTimeout(() => detectLoop(), DETECT_INTERVAL_MS);
     return;
   }
 
@@ -152,7 +169,7 @@ async function detectLoop(): Promise<void> {
   if (video.readyState >= 2 && video.videoWidth > 0) {
     const displaySize = { width: window.innerWidth, height: window.innerHeight };
 
-    faceapi.matchDimensions(overlayCanvas, displaySize);
+    faceapi.matchDimensions(canvas, displaySize);
 
     const detections = await faceapi
       .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
@@ -161,11 +178,11 @@ async function detectLoop(): Promise<void> {
 
     const resized = faceapi.resizeResults(detections, displaySize);
 
-    const ctx = overlayCanvas.getContext("2d")!;
-    ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     if (detections.length > 0) {
-      faceapi.draw.drawFaceLandmarks(overlayCanvas, resized);
+      faceapi.draw.drawFaceLandmarks(canvas, resized);
       const { x, width, height } = resized[0].detection.box;
 
       // 68点ランドマークから顔の向きを推定する。
@@ -240,6 +257,4 @@ async function detectLoop(): Promise<void> {
       frontalSince = null;
     }
   }
-
-  setTimeout(() => detectLoop(), DETECT_INTERVAL_MS);
 }

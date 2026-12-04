@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { execEnter, execStop, execStreamPreparation, loadScenario, execScenario } =
+const { execEnter, execStopCommand, execStreamPreparation, loadScenario, execScenario } =
   vi.hoisted(() => ({
     execEnter: vi.fn(),
-    execStop: vi.fn(),
+    execStopCommand: vi.fn(),
     execStreamPreparation: vi.fn(),
     loadScenario: vi.fn(),
     execScenario: vi.fn(),
   }));
 
 vi.mock("../../src/cmd/execEnter", () => ({ execEnter }));
-vi.mock("../../src/cmd/execStop", () => ({ execStop }));
+vi.mock("../../src/cmd/execStop", () => ({ execStopCommand }));
 vi.mock("../../src/cmd/execStreamPreparation", () => ({ execStreamPreparation }));
 vi.mock("../../src/scenario/loadScenario", () => ({ loadScenario }));
 vi.mock("../../src/scenario/execScenario", () => ({ execScenario }));
@@ -46,16 +46,22 @@ describe("receiveEnter", () => {
     expect(execEnter).toHaveBeenCalledWith("FACEDETECT", "c1");
   });
 
+  it("WEBRTC を execEnter へ渡す", async () => {
+    await receiveEnter("WEBRTC", "c1");
+
+    expect(execEnter).toHaveBeenCalledWith("WEBRTC", "c1");
+  });
+
   it("CHAT を execStreamPreparation へ渡す", async () => {
     await receiveEnter("CHAT", "c1");
 
     expect(execStreamPreparation).toHaveBeenCalledWith("CHAT", "c1");
   });
 
-  it("STOP は execStop に ALL を渡す", async () => {
+  it("STOP は execStopCommand に ALL を渡す", async () => {
     await receiveEnter("STOP", "c1");
 
-    expect(execStop).toHaveBeenCalledWith("", "ALL");
+    expect(execStopCommand).toHaveBeenCalledWith("", "ALL");
   });
 
   it("START はシナリオを読み込んで実行する", async () => {

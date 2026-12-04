@@ -1,6 +1,6 @@
 import { previousState } from "../state";
 import { receiveEnter } from "./receiveEnter";
-import { execStop } from "./execStop";
+import { execStopCommand } from "./execStop";
 import { metronomeBpmSet } from "./metronomeBpmSet";
 import { cmdEmit, stringEmit, erasePrintEmit } from "../socket/ioEmit";
 import { getLogCmd, resetCmdLogNum } from "../logging/getLogCmd";
@@ -42,7 +42,7 @@ export function charProcess(
     // console.log(client)
     // console.log("cmdLogging in Escape");
     cmdLogging("STOP");
-    execStop(id, "ALL");
+    execStopCommand(id, "ALL");
     strings = "";
   } else if (character === "BASS") {
     cmdEmit([id],{ cmd: "BASS"});

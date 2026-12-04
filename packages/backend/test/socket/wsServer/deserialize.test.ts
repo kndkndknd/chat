@@ -36,7 +36,6 @@ vi.mock("../../../src/scenario/execScenario", () => ({
 vi.mock("../../../src/stream/audioWorklet/workletBufferFromClient", () => ({
   workletBufferFromClient: vi.fn(),
 }));
-vi.mock("../../../src/webRTC/weriftClient", () => ({ feedWebMChunk: vi.fn() }));
 vi.mock("../../../src/stream/receiveWholeReq", () => ({
   receiveWholeReq: vi.fn(),
 }));

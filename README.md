@@ -13,7 +13,7 @@ pnpm workspace（`packages/*`）です。
 | `packages/frontend` | Vite アプリ。ビルド成果物は `packages/backend/static` に出力され、backend が配信する。 |
 | `types/` | backend / frontend 共有の `.d.ts`。相対 import（例: backend から `../../../../types`）で参照する。 |
 | `crate/`, `packages/frontend/crate/` | wasm-bindgen の Rust クレート（`simulate` / `tuner`）。ビルドは手動（wasm-pack は package script に無い）。生成 glue `packages/frontend/src/wasm/simulate.js` は追跡対象。 |
-| `document/` | 設計・検証ドキュメント（`redis.md`, `WebSocket.md`, `WebRTC.md`, `WebRTC-E2E.md`, `voice.md`, `videoBuffer.md`, `faceDetect.md`, `gainController.md`, `tile.md`, `Timer.md`, `snowleopard.md`, `splitRandomRate.md`, `generateScenario.md`, `review.md`, `backend_test.md`, `frontend_test.md`, `frontend/quantize.md`）。 |
+| `document/` | 設計・検証ドキュメント（`redis.md`, `WebSocket.md`, `voice.md`, `videoBuffer.md`, `faceDetect.md`, `webRtcCall.md`, `gainController.md`, `tile.md`, `Timer.md`, `snowleopard.md`, `splitRandomRate.md`, `generateScenario.md`, `review.md`, `backend_test.md`, `frontend_test.md`, `frontend/quantize.md`）。 |
 | `docker/` | Redis / nginx の docker-compose。 |
 
 ## 動作環境とセットアップ
@@ -49,8 +49,6 @@ REMOVE_FACE_ENABLED=true
 REMOVE_FACE_BIN=/Users/knd/removeFace/.build/remove-faces
 ```
 
-frontend は `packages/frontend/.env.example` を参照。`VITE_CHAT_SYNC_URL`（既定 `wss://chat.knd.cloud/ws`）は `/webrtc` 用のシグナリング接続先で、変更には再ビルドが必要です。
-
 ### インストール
 ```bash
 pnpm install
@@ -85,8 +83,6 @@ pnpm install
 | `noStream` / `nostream` | `clientMode: "noStream"` で接続（ストリームを送らない）。 |
 | `left` / `right` | マスターと VOICE 読み上げをステレオ左右に振る。 |
 | `counterbalance` | 端末の加速度センサー値を feedbackGain に反映。 |
-| `webrtc` | 初期化を自動実行し、`chat_sync` へ直接 WebRTC 接続する送信端末。 |
-| `relay` | `/webrtc` 端末から `/ws` 経由で中継された映像・音声を受信する端末。 |
 
 `html/snowleopard.html` は Safari / WebKit 向けのフォールバック（AudioWorklet の代わりに ScriptProcessor、wasm を使わない）です。
 
@@ -98,7 +94,7 @@ pnpm install
 - `Enter`: コマンド実行。未初期化時はマイク・カメラ取得。
 - `ArrowUp` / `ArrowDown`: 入力履歴の参照。
 - `ArrowLeft` / `Backspace`: 1 文字削除。`Tab` / `ArrowRight`: 入力を消去。
-- `Escape`: 全停止（STOP 相当）。GAIN UI表示中はUIも閉じる。
+- `Escape`: 全停止（STOP 相当）。WebRTC 通話も終了する。GAIN UI表示中はUIも閉じる。
 - `\`: BASS のトグル（`nosound` 以外）。
 - `GAIN` + Enter: ゲイン UI の表示切替。入力文字列はクリアされます。`MASTER` / `SINEWAVE` / `FEEDBACK` / `WHITENOISE` / `BASS` / `CHAT` / `GLITCH` / `SIMULATE` / `METRONOME` は発音中の音量へ即時反映され、`CLICK` は次回のクリック発音時に反映されます。詳細は [gainController.md](./document/gainController.md) を参照してください。
 - 入力が空の状態でスペース: タップで BPM を計測（メトロノーム）。
@@ -127,7 +123,7 @@ pnpm install
 | `PLAYVIDEOBUFFER` | 保持した録画を対象端末で再生。 |
 | `TIMELAPSE` | クライアントが定期送信している映像・音声を受信して再生。 |
 | `EMPTY` | 空バッファを再生（無音の再生枠）。 |
-| `STOP` | 全停止（`Escape` も同じ）。 |
+| `STOP` | 全停止（`Escape` も同じ）。WebRTC 通話も終了する。 |
 
 ### パラメータ
 
@@ -149,6 +145,7 @@ pnpm install
 | コマンド | 概要 |
 | --- | --- |
 | `SELF` | その端末のみで発音する self フラグをトグル。 |
+| `WEBRTC` | 入力端末ともう1台の間で WebRTC 通話を開始。もう一度入力すると終了。`<index> WEBRTC` で指定番号の端末と通話（自分の番号ならランダム）。 |
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
 | `TORCH` / `BLINK` | 端末の照明を点灯（STEADY）／点滅（BLINK）。 |
@@ -169,7 +166,7 @@ pnpm install
 
 | 形式 | 概要 |
 | --- | --- |
-| `<index> <cmd>` | 指定 index の端末に実行（`n,m` や `n-m` で複数指定可）。 |
+| `<index> <cmd>` | 指定 index の端末に実行（`n,m` や `n-m` で複数指定可）。`<index> WEBRTC` だけは例外で、入力端末と指定 index の端末を通話させる。 |
 | `ALL <cmd>` | 全コマンド対象端末へ実行。 |
 | `BPM <数値>` | BPM を変更。 |
 | `BEAT <数値\|RANDOM> [stream]` | ビート分割再生。 |
@@ -187,7 +184,7 @@ pnpm install
 | `RANDOM RATE ...` | サンプルレートのランダマイズ設定。詳細は [splitRandomRate.md](./document/splitRandomRate.md)。 |
 | `RECORD AS <name>` | 別名で録音。 |
 | `ROTATE ...` / `SWITCH` | rotation / vibration リレー制御。 |
-| `STOP ...` | 部分停止。 |
+| `STOP ...` | 部分停止。WebRTC 通話は終了しない（`STOP ALL` は終了）。 |
 | `TIMELAPSE FALSE\|OFF` / `TRUE\|ON` / `GET\|FETCH` | timelapse の収集制御。 |
 | `UPLOAD ...` | アップロード。 |
 | `VOSK [ON\|OFF\|START\|STOP\|<数値>]` | Vosk 制御。 |
@@ -211,7 +208,7 @@ pnpm install
 - `src/state/states/*` の一部は `createPersistedState`（`src/redis/stateRedis.ts`）で生成されます。深い Proxy で監視し、変更を debounce（既定 100ms）して Redis の `state:<name>` に保存します。
 - 起動時に `loadAllStates()` で Redis から復元します。
 - 永続化される state: `cmdState`（GAIN / FADE / CLICKFREQ など）、`streamState`（bufferSize / filter / grid など）、`currentState`（再生中端末など）、`previousState`、`flagState`、`sampleRateState`、`glitchState`、`arduinoState`、`webState`。
-- メモリ常駐（非永続）: `clientState`、`bpmState`、`itsukiState`、`webRtcServerState`、`relayState`、`ioState`。
+- メモリ常駐（非永続）: `clientState`、`bpmState`、`itsukiState`、`ioState`。
 - connector は `src/redis/client.ts`（ioredis）。streamBuffer / chats / counters は `src/redis/streamsRedis.ts`。
 
 ## HTTP エンドポイント
@@ -235,15 +232,11 @@ pnpm install
 
 ## 自動化・シナリオ
 
-- `src/scenario/`: JSON シナリオ（相対／絶対時刻）をタイマーで `receiveEnter` に流して実行。`scenarioItsuki` は25分周期で定期実行、`replay` はコマンドログの再生、`faceDetectScenario` は顔検知時の停止・CHAT開始・録画要求。
+- `src/scenario/`: JSON シナリオ（相対／絶対時刻）をタイマーで `receiveEnter` に流して実行。`scenarioItsuki` は25分周期で定期実行、`replay` はコマンドログの再生、`faceDetectScenario` は顔検知時の停止・録画要求、`neutral` と `sad` / `angry` / `fearful` / `disgusted` 時の CHAT + PLAYBACK 開始、`happy` / `surprised` 時の CHAT + WebRTC 通話開始、負の4表情の GLITCH.CHAT 有効化（60秒ガード終了時に解除）。
+- `happy` / `surprised` 表情、または `WEBRTC` コマンドで、開始端末と SnowLeopard / noStream を除くランダムな1台が WebRTC 通話（双方向の音声+映像、P2P、TURN/STUN なし）を行う。`<index> WEBRTC` では指定 index の端末と通話し、自分の index を指定した場合はランダムな相手になる。`happy` / `surprised` では CHAT も開始する。顔認識由来は60秒ガード終了時、コマンド由来は再入力・`STOP`・切断時に終了する。詳細は [webRtcCall.md](./document/webRtcCall.md)。
 - `src/schedule/`: `HH:MM(:SS)` 指定やログ JSON からの予約実行。
 - `src/rotate/`: M5Stack の relay HTTP API（rotation / vibration）制御。
 - `src/arduinoAccess/`: Arduino の HTTP API（test / relay / cramp / oneshot）制御。
-
-## WebRTC / 中継
-
-- `/webrtc` 端末は `chat_sync`（`VITE_CHAT_SYNC_URL`、既定 `wss://chat.knd.cloud/ws`）へ直接接続する P2P 通話。
-- `/relay` 端末は backend の `src/relay/` を介して、`/webrtc` 送信端末の映像・音声を最大 3 受信端末へ中継します。
 
 ## 外部サービスと運用スクリプト
 

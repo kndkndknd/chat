@@ -7,7 +7,6 @@ import {
   isGainData,
   isIceCandidate,
   isMediaUploadData,
-  isRelayRegisterData,
   isResizeData,
   isSdpDescription,
   isStreamReqData,
@@ -135,15 +134,25 @@ describe("validateMessage", () => {
       isFaceDetectData({ x: 1, width: 100, height: 100, expression: 1 }),
     ).toBe(false);
     expect(isFaceDetectData({ x: 1 })).toBe(false);
-    expect(isRelayRegisterData({ role: "sender" })).toBe(true);
-    expect(isRelayRegisterData({ role: "other" })).toBe(false);
+  });
+
+  test("WebRTC の SDP / ICE candidate を検証する", () => {
+    expect(isSdpDescription({ type: "offer", sdp: "v=0" })).toBe(true);
+    expect(isSdpDescription({ type: "answer" })).toBe(true);
+    expect(isSdpDescription({ type: 1, sdp: "v=0" })).toBe(false);
+    expect(isSdpDescription({ type: "offer", sdp: 1 })).toBe(false);
+    expect(isSdpDescription(null)).toBe(false);
+
     expect(
-      isSdpDescription({ type: "offer", sdp: "v=0" }),
+      isIceCandidate({
+        candidate: "candidate:1 1 UDP 1 127.0.0.1 9999 typ host",
+        sdpMid: "0",
+        sdpMLineIndex: 0,
+      }),
     ).toBe(true);
-    expect(isSdpDescription({ sdp: "v=0" })).toBe(false);
-    expect(
-      isIceCandidate({ candidate: "candidate:1", sdpMid: "0" }),
-    ).toBe(true);
-    expect(isIceCandidate({ sdpMid: "0" })).toBe(false);
+    expect(isIceCandidate({ candidate: "" })).toBe(true);
+    expect(isIceCandidate({ candidate: 1 })).toBe(false);
+    expect(isIceCandidate({ candidate: "x", sdpMid: 1 })).toBe(false);
+    expect(isIceCandidate({ candidate: "x", sdpMLineIndex: "0" })).toBe(false);
   });
 });

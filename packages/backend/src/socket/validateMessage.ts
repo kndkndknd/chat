@@ -147,22 +147,34 @@ export const isFaceDetectData = (value: unknown): value is FaceDetectData =>
   isFiniteNumber(value.height) &&
   (value.expression === undefined || typeof value.expression === "string");
 
-export type RelayRegisterData = { role: "sender" | "receiver" };
+// ---- WebRTC 通話シグナリング ----------------------------------------------
 
-export const isRelayRegisterData = (
-  value: unknown,
-): value is RelayRegisterData =>
-  isRecord(value) &&
-  (value.role === "sender" || value.role === "receiver");
+export type SdpDescription = {
+  type: string;
+  sdp?: string;
+};
 
-export const isSdpDescription = (
-  value: unknown,
-): value is RTCSessionDescriptionInit =>
+export const isSdpDescription = (value: unknown): value is SdpDescription =>
   isRecord(value) &&
   typeof value.type === "string" &&
   (value.sdp === undefined || typeof value.sdp === "string");
 
-export const isIceCandidate = (
-  value: unknown,
-): value is RTCIceCandidateInit =>
-  isRecord(value) && typeof value.candidate === "string";
+export type IceCandidate = {
+  candidate: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  usernameFragment?: string | null;
+};
+
+export const isIceCandidate = (value: unknown): value is IceCandidate =>
+  isRecord(value) &&
+  typeof value.candidate === "string" &&
+  (value.sdpMid === undefined ||
+    value.sdpMid === null ||
+    typeof value.sdpMid === "string") &&
+  (value.sdpMLineIndex === undefined ||
+    value.sdpMLineIndex === null ||
+    typeof value.sdpMLineIndex === "number") &&
+  (value.usernameFragment === undefined ||
+    value.usernameFragment === null ||
+    typeof value.usernameFragment === "string");

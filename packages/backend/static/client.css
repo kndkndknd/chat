@@ -26,14 +26,18 @@ body #bckcnvs {
   z-index: 0;
 }
 
-body #remoteVideo {
-  position: absolute;
+/* happy 表情時の WebRTC 通話。相手映像を全画面で表示する。 */
+body #callVideo {
+  display: none;
+  position: fixed;
   top: 0;
   left: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: transparent;
-  pointer-events: none;
-  z-index: 1;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  background: #000;
+  z-index: 100;
+}
+body #callVideo.active {
+  display: block;
 }

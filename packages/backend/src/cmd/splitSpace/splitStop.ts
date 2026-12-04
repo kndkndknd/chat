@@ -1,6 +1,6 @@
 import { stringEmit } from "../../socket/ioEmit";
 import { cmdEmit } from "../../socket/ioEmit";
-import { execStop } from "../execStop";
+import { execStopCommand } from "../execStop";
 import { notTargetEmit } from "../notTargetEmit";
 import {
   currentState,
@@ -95,6 +95,6 @@ export const splitStop = (stringArr: string[]) => {
     });
     currentState.sinewave = {};
   } else if (stringArr[1] === "ALL") {
-    execStop("", "ALL");
+    execStopCommand("", "ALL");
   }
 };

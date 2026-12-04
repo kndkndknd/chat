@@ -9,10 +9,9 @@ import {
   isConnectData,
   isFaceDetectData,
   isGainData,
-  isMediaUploadData,
   isIceCandidate,
+  isMediaUploadData,
   isRecord,
-  isRelayRegisterData,
   isResizeData,
   isSdpDescription,
   isStreamReqData,
@@ -38,12 +37,12 @@ import { receiveWholeReq } from "../stream/receiveWholeReq";
 import { gainFromClient, gainReqFromClient } from "../cmd/gainFromClient";
 import { m5Switch } from "../rotate/m5Access";
 import {
-  registerRelay,
-  relayOffer,
-  relayAnswer,
-  relayIce,
-  handleRelayDisconnect,
-} from "../relay";
+  endWebRtcCallFromClient,
+  handleWebRtcDisconnect,
+  relayWebRtcAnswer,
+  relayWebRtcIce,
+  relayWebRtcOffer,
+} from "../webRTC/callSession";
 import { IoFacade } from "./IoFacade";
 import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
 
@@ -270,80 +269,59 @@ export const wsServer = (
             console.log("faceDetect count:", count);
           });
 
-          // 表情ごとに分岐する。現時点では neutral（無表情）のときだけ
-          // シナリオを実行し、他の感情は分岐経路のみ用意して何もしない。
-          switch (data.expression) {
-            case "neutral":
-              await faceDetectScenario(id);
-              break;
-
-            case "happy":
-              break;
-            case "sad":
-              break;
-            case "angry":
-              break;
-            case "fearful":
-              break;
-            case "disgusted":
-              break;
-            case "surprised":
-              break;
-
-            // expression が無い（旧クライアント）／未知の値の場合は何もしない。
-            default:
-              break;
-          }
+          await faceDetectScenario(data.expression, id);
           break;
         }
 
-        // ---- /webrtc 受信映像のリレー (中継) シグナリング ----
-        // 既存ロジックとは分離した relay* 系。chat_sync とは無関係で、
-        // chat_itsuki 内ブラウザ間 (/webrtc sender ←→ /relay receiver) の中継。
-        case "relayRegisterFromClient":
-          if (!isRelayRegisterData(data)) {
-            console.warn("invalid relayRegisterFromClient data:", id);
-            break;
-          }
-          registerRelay(data.role, id);
-          break;
-
-        case "relayOfferFromClient": {
+        // ---- happy 表情時の 1 対 1 WebRTC 通話シグナリング ----
+        case "webRtcOfferFromClient": {
           if (
             !isRecord(data) ||
+            typeof data.callId !== "string" ||
             typeof data.to !== "string" ||
             !isSdpDescription(data.offer)
           ) {
-            console.warn("invalid relayOfferFromClient data:", id);
+            console.warn("invalid webRtcOfferFromClient data:", id);
             break;
           }
-          relayOffer(data.to, data.offer, id);
+          relayWebRtcOffer(id, data.callId, data.to, data.offer);
           break;
         }
 
-        case "relayAnswerFromClient": {
+        case "webRtcAnswerFromClient": {
           if (
             !isRecord(data) ||
+            typeof data.callId !== "string" ||
             typeof data.to !== "string" ||
             !isSdpDescription(data.answer)
           ) {
-            console.warn("invalid relayAnswerFromClient data:", id);
+            console.warn("invalid webRtcAnswerFromClient data:", id);
             break;
           }
-          relayAnswer(data.to, data.answer, id);
+          relayWebRtcAnswer(id, data.callId, data.to, data.answer);
           break;
         }
 
-        case "relayIceFromClient": {
+        case "webRtcIceFromClient": {
           if (
             !isRecord(data) ||
+            typeof data.callId !== "string" ||
             typeof data.to !== "string" ||
             !isIceCandidate(data.candidate)
           ) {
-            console.warn("invalid relayIceFromClient data:", id);
+            console.warn("invalid webRtcIceFromClient data:", id);
             break;
           }
-          relayIce(data.to, data.candidate, id);
+          relayWebRtcIce(id, data.callId, data.to, data.candidate);
+          break;
+        }
+
+        case "webRtcCallEndFromClient": {
+          if (!isRecord(data) || typeof data.callId !== "string") {
+            console.warn("invalid webRtcCallEndFromClient data:", id);
+            break;
+          }
+          endWebRtcCallFromClient(id, data.callId);
           break;
         }
 
@@ -370,7 +348,7 @@ export const wsServer = (
     ws.on("close", () => {
       console.log("disconnect:", id);
       facade.removeClient(id);
-      handleRelayDisconnect(id);
+      handleWebRtcDisconnect(id);
       removeClientState(id);
     });
   });

@@ -4,7 +4,7 @@
 - レビュー日: 2026-11-14
 - 対象: リポジトリ全体（主要モジュール）
 - 方法: 静的レビュー + ビルド / テスト実行
-- 未確認: 実機ブラウザ、Redis / Mongo 実接続、M5Stack / Raspberry Pi、WebRTC 実接続
+- 未確認: 実機ブラウザ、Redis / Mongo 実接続、M5Stack / Raspberry Pi
 
 ## 1. 結論
 
@@ -188,7 +188,6 @@
 - HTTP API / WebSocket に認証がなく、CORS は `*`、WS の Origin 検証もありません。誰でも全操作・録画取得・`/api/voice` の TTS 起動が可能です。
 - `docker/docker-compose.yml:8` の Redis は `6379:6379` で全インターフェースに公開され、認証もありません。`127.0.0.1:6379:6379` へ変更するか、認証を追加してください。
 - `docker/nginx/certs/private_nopass.key` がリポジトリにコミットされています。自己署名証明書とはいえ、秘密鍵は配備時に生成する運用にすべきです。
-- `packages/frontend/src/webRTC/syncConfig.ts:56-57` に TURN の固定資格情報が入っています。公開 TURN サーバーでは悪用リスクがあります。
 - `/api/voice` は認証なしで `say` を起動します。テキスト長とキャッシュ上限はありますが、レート制限はありません。
 - `docker/redis/snapshot_and_flush.sh` は毎日 `FLUSHALL` しますが、Mongo への退避処理は現状無効です。夜間にバッファと状態が失われる設計になっています。
 - プロセス終了時の state flush、Redis / HTTP の graceful shutdown がありません。

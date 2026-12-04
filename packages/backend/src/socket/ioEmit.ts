@@ -2,6 +2,7 @@ import { ioState } from "../state/states/ioState";
 import { cmdState } from "../state";
 import { bpmStreamStateType } from "../../../../types";
 import { videoBufferDataType } from "../media/videoBufferStore";
+import type { IceCandidate, SdpDescription } from "./validateMessage";
 
 export const beatEmit = (option: any, target?: string) => {
   if (target === undefined) {
@@ -174,59 +175,6 @@ export const recordReqEmit = (data: {source: string; timeout: number; index?: nu
   }
 };
 
-export const relayOfferEmit = (to: string, offer: RTCSessionDescriptionInit, fromId: string) => {
-  ioState?.io.to(to).emit("relayOfferFromServer", { from: fromId, offer });
-};
-
-export const relayReceiverJoinedEmit = (receiverId: string, target?: string) => {
-  if (target === undefined) {
-    ioState?.io.emit("relayReceiverJoinedFromServer", { receiverId });
-  } else {
-    ioState?.io.to(target).emit("relayReceiverJoinedFromServer", { receiverId });
-  }
-};
-
-export const relayRoomFullEmit = (target?: string) => {
-  if (target === undefined) {
-    ioState?.io.emit("relayRoomFullFromServer");
-  } else {
-    ioState?.io.to(target).emit("relayRoomFullFromServer");
-  }
-};
-
-
-export const relayAnswerEmit = (
-  to: string,
-  answer: RTCSessionDescriptionInit,
-  fromId: string
-): void => {
-  ioState?.io.to(to).emit("relayAnswerFromServer", { from: fromId, answer });
-};
-
-export const relayIceEmit = (
-  to: string,
-  candidate: RTCIceCandidateInit,
-  fromId: string
-): void => {
-  ioState?.io.to(to).emit("relayIceFromServer", { from: fromId, candidate });
-};
-
-export const relaySenderGoneEmit = (target?: string) => {
-  if (target === undefined) {
-    ioState?.io.emit("relaySenderGoneFromServer");
-  } else {
-    ioState?.io.to(target).emit("relaySenderGoneFromServer");
-  }
-};
-
-export const relayReceiverLeftEmit = (receiverId: string, target?: string) => {
-  if (target === undefined) {
-    ioState?.io.emit("relayReceiverLeftFromServer", { receiverId });
-  } else {
-    ioState?.io.to(target).emit("relayReceiverLeftFromServer", { receiverId });
-  }
-};
-
 export const stopEmit = (data: {fadeOutVal: number, target: string, group?: string}) => {
   // console.log("stopEmit", data);
   if (data.target === "ALL") {
@@ -323,4 +271,43 @@ export const voiceEmit = (text: string, target?: string) => {
       lang: cmdState.voiceLang,
     });
   });
+};
+
+// ---- WebRTC 通話シグナリング ----------------------------------------------
+
+export type WebRtcRole = "offerer" | "answerer";
+
+export const webRtcCallStartEmit = (
+  target: string,
+  data: { callId: string; peerId: string; role: WebRtcRole },
+): void => {
+  ioState?.io.to(target).emit("webRtcCallStartFromServer", data);
+};
+
+export const webRtcOfferEmit = (
+  target: string,
+  data: { callId: string; from: string; offer: SdpDescription },
+): void => {
+  ioState?.io.to(target).emit("webRtcOfferFromServer", data);
+};
+
+export const webRtcAnswerEmit = (
+  target: string,
+  data: { callId: string; from: string; answer: SdpDescription },
+): void => {
+  ioState?.io.to(target).emit("webRtcAnswerFromServer", data);
+};
+
+export const webRtcIceEmit = (
+  target: string,
+  data: { callId: string; from: string; candidate: IceCandidate },
+): void => {
+  ioState?.io.to(target).emit("webRtcIceFromServer", data);
+};
+
+export const webRtcCallEndEmit = (
+  target: string,
+  data: { callId: string; reason: string },
+): void => {
+  ioState?.io.to(target).emit("webRtcCallEndFromServer", data);
 };

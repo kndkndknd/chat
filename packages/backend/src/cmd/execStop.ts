@@ -8,6 +8,7 @@ import {
 } from "../state";
 import { wholeParams } from "../data/list/wholeParams";
 import { clearLoop } from "../stream/loop/clearLoop";
+import { endWebRtcCall } from "../webRTC/callSession";
 
 
 export const execStop = (
@@ -80,4 +81,18 @@ export const execStop = (
   Object.keys(streamState.pa).forEach((element)=> {
     streamState.pa[element] = false;
   })
+};
+
+// STOP コマンド用。通常の停止に加えて WebRTC 通話も終了する。
+// 顔認識シナリオ内部の execStop は通話の発生元を区別するため、この関数を使わない。
+export const execStopCommand = (
+  source: string,
+  target?: "ALL" | "STREAM" | "CMD",
+  client?: string,
+) => {
+  try {
+    execStop(source, target, client);
+  } finally {
+    endWebRtcCall("stop");
+  }
 };

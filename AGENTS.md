@@ -57,8 +57,6 @@ Frontend `snow`/`snowleopard` scripts call webpack with no config/dependency. Us
 - Redis (ioredis) holds live state/buffers (`state:*`). Mongo helpers exist under
   `src/mongo/`, but the night-mode archive/restore path is absent/commented out.
   `docker/docker-compose.yml` runs Redis + an nginx TLS proxy to backend `:8888`.
-- Frontend env lives in `packages/frontend/`; `VITE_CHAT_SYNC_URL` (default
-  `wss://chat.knd.cloud/ws`) is baked at build time for `/webrtc`.
 
 ## Gotchas
 
@@ -75,5 +73,5 @@ Frontend `snow`/`snowleopard` scripts call webpack with no config/dependency. Us
 - Backend `scripts/` are manual (`pnpm -F backend exec tsx scripts/<name>.ts`),
   not package scripts.
 - Deep-dive docs in `document/` (e.g. `backend_test.md`, `frontend_test.md`,
-  `redis.md`, `WebSocket.md`, `WebRTC.md`, `snowleopard.md`, `faceDetect.md`,
+  `redis.md`, `WebSocket.md`, `snowleopard.md`, `faceDetect.md`,
   `videoBuffer.md`); quantize notes in `document/frontend/`.

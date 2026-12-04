@@ -8,7 +8,7 @@ import {
 
 import { cmdList, parameterList, streamList } from "../data";
 
-import { execStop } from "./execStop";
+import { execStopCommand } from "./execStop";
 import { splitSpace } from "./splitSpace";
 import { splitPlus } from "./splitPlus";
 import { voiceEmit } from "../socket/ioEmit";
@@ -70,6 +70,7 @@ export const receiveEnter = async (
     strings === "QUANTIZE" ||
     strings === "SELF" ||
     strings === "FACEDETECT" ||
+    strings === "WEBRTC" ||
     strings === "TORCH" ||
     strings === "BLINK" ||
     Object.keys(parameterList).includes(strings) ||
@@ -87,7 +88,7 @@ export const receiveEnter = async (
     // STOP の読み上げは入力者だけに送る。source に "" を渡すことで
     // execStop 側の voiceEmit を抑止する。
     voiceEmit(strings, id);
-    execStop("", "ALL");
+    execStopCommand("", "ALL");
     // io.emit("quantizeFromServer", quantizeObj[client].stream);
   // } else if (
   //   Object.keys(parameterList).includes(strings) ||

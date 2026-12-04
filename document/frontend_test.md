@@ -6,7 +6,7 @@
 
 - **テストランナー**: vitest 4.1.12（リポジトリルートの devDependency）
 - **対象**: `packages/frontend/src/**` 配下で「値を返す純粋関数」と「値を返す state 依存関数」（純粋に近い計算ロジック）。GAIN UI は最小のDOMスタブで初期化・イベント・送信内容を検証します。
-- **対象外**: 実ブラウザのDOM描画 / Web Audio API / Canvas / WebSocket / WebRTC / face-api.js / vosk-browser / MediaStream など、ブラウザ API に深く結合した関数。これらは戻り値を持たない / `void` の関数も多く、本テストではスコープ外。
+- **対象外**: 実ブラウザのDOM描画 / Web Audio API / Canvas / WebSocket / face-api.js / vosk-browser / MediaStream など、ブラウザ API に深く結合した関数。これらは戻り値を持たない / `void` の関数も多く、本テストではスコープ外。
 - **テスト規模**: 24 ファイル / 129 ケース（すべて合格）
 
 実行コマンド:
@@ -34,7 +34,7 @@ pnpm -F frontend exec vitest run
 |---|---|
 | 純粋関数 | そのまま import してテスト |
 | state 依存関数 | `vi.mock("../../src/state", ...)` などで state を差し替え |
-| ブラウザ API 依存（DOM/Canvas/Web Audio/WebRTC/face-api 等） | テスト対象外 |
+| ブラウザ API 依存（DOM/Canvas/Web Audio/face-api 等） | テスト対象外 |
 | ローカル（非 export）純粋関数 | source 側に `export` を追加して個別テスト |
 | ケース数 | ハッピーパス + 主要なエッジケース 数件 |
 | ファイル単位 | 1 関数 = 1 テストファイル（`<funcName>.test.ts`） |
@@ -131,7 +131,7 @@ beforeEach(async () => {
 - **Web Audio API**: `webaudio/sound/click` / `accelarateOsc` / `gpsOsc` / `webaudio/init/initAudio`（実AudioContext接続）。`bass` / `feedback` / `metronome` / `simulate` / `sinewave` / `whitenoise` / `applyGlobalGain` は state とモックノードで検証済み。
 - **WebSocket / SocketFacade**: `connectWebSocket` / `cmdMessage` / `SocketFacade.{constructor,_connect,emit,connect}`（クラスメソッド）
 - **MediaStream / Recording**: `recording/*` / `scriptProcessor/*` / `stream/init/initAudioStream` / `stream/play/playAudioStream` / `stream/play/streamPlay` / `stream/socketFromServer/*` / `stream/chatReq`
-- **WebRTC / face-api**: `faceApi/index` / `initialize.ts` / `initializeSnowleopard.ts`
+- **face-api**: `faceApi/index` / `initialize.ts` / `initializeSnowleopard.ts`
 - **navigator API**: `gps/index`（Geolocation） / `sensor/index`（DeviceMotionEvent）
 - **その他**: `voice/index`（未使用の speechSynthesis ヘルパー。`voice.ts` 本体は `test/voice/voice.test.ts` でテスト） / `clientMode/clockMode` / `socket.ts` / `cmd/*` / `quantize/quantizePlay` / `quantize/old_setQuantize`
 

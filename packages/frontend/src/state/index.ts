@@ -20,10 +20,6 @@ import { otherNodeState } from "./webAudio/otherNodeState";
 import { filterState } from "./webAudio/filterState";
 import { stereoPannerState } from "./webAudio/stereoPannerState";
 
-// webRTC
-import { webRtcState } from "./webRtcState";
-import { webRtcFrontState } from "./webRTC/webRtcFrontState";
-
 // voice
 import { voiceState } from "./voiceState";
 
@@ -58,8 +54,6 @@ export {
   timelapseState,
   torchState,
   // webAudioState,
-  webRtcFrontState,
-  webRtcState,
   voiceState,
   wholeState,
 };

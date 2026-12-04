@@ -11,7 +11,7 @@ vi.mock("../../src/state/states/ioState", () => ({
   ioState: { io: ioMock },
 }));
 vi.mock("../../src/cmd/receiveEnter", () => ({ receiveEnter: vi.fn() }));
-vi.mock("../../src/cmd/execStop", () => ({ execStop: vi.fn() }));
+vi.mock("../../src/cmd/execStop", () => ({ execStopCommand: vi.fn() }));
 vi.mock("../../src/cmd/metronomeBpmSet", () => ({ metronomeBpmSet: vi.fn() }));
 vi.mock("../../src/socket/ioEmit", () => ({
   stringEmit: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock("../../src/logging/getLogCmd", () => ({
 vi.mock("../../src/logging/cmdLogging", () => ({ cmdLogging: vi.fn() }));
 
 import { charProcess } from "../../src/cmd/charProcess";
-import { execStop } from "../../src/cmd/execStop";
+import { execStopCommand } from "../../src/cmd/execStop";
 import { previousState } from "../../src/state";
 
 describe("charProcess", () => {
@@ -33,6 +33,7 @@ describe("charProcess", () => {
     previousState.text = "";
     ioMock.emit.mockClear();
     ioMock.to.mockClear();
+    vi.mocked(execStopCommand).mockClear();
   });
 
   test("Enter で strings を空文字にして返す", () => {
@@ -52,9 +53,9 @@ describe("charProcess", () => {
     expect(charProcess("ArrowRight", "ABC", "id1")).toBe("");
   });
 
-  test("Escape で空文字、cmdLogging('STOP') 経由 execStop が呼ばれる", () => {
+  test("Escape で空文字、cmdLogging('STOP') 経由 execStopCommand が呼ばれる", () => {
     expect(charProcess("Escape", "X", "id1")).toBe("");
-    expect(execStop).toHaveBeenCalledWith("id1", "ALL");
+    expect(execStopCommand).toHaveBeenCalledWith("id1", "ALL");
   });
 
   test("通常文字は strings に連結される", () => {

@@ -2,7 +2,7 @@ import { execCmd } from "./execCmd";
 import { execSinewave } from "./execSinewave";
 import { chatPreparation } from "../stream/chatPreparation";
 import { execStream } from "../stream/execStream";
-import { execStop } from "./execStop";
+import { execStopCommand } from "./execStop";
 import { clientState, cmdState, currentState, streamState } from "../state";
 import { cmdList, streamList, parameterList } from "../data";
 import { sinewaveChange } from "./sinewaveChange";
@@ -55,7 +55,7 @@ export const splitPlus = (
             : mergeStreamTarget(streamState)[Number(stringArr[0])];
       parameterChange(parameterList[string], { source: target });
     } else if (string === "STOP") {
-      execStop("", "ALL");
+      execStopCommand("", "ALL");
     }
   });
 };

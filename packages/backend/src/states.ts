@@ -14,6 +14,8 @@ export const helpList = {
     "SAMPLERATEまたはRATEのあとに数字でサンプリングレートを指定する、CHATやPLAYBACKの再生速度・ピッチが変わる",
   BPM: "後ろに数字をつけてBPMを指定する。METRONOMEや、CHAT等をGRIDで再生するときにそのBPMで再生される",
   GLITCH: "カメラで拾った画像をグリッチさせる。音声はリバーブ音のみになる",
+  WEBRTC:
+    "入力端末ともう1台の間で WebRTC 通話を開始する。もう一度入力すると終了する。2 WEBRTC のように番号を前に付けると指定端末と通話し、自分の番号ならランダムな相手になる",
   GRID: "CHAT、PLAYBACK等をBPMのグリッドに沿って再生する（マシンパワー等によってはずれる）",
   VOICE: "キーボード入力内容を喋るモードを切り替える",
   MUTE: "全端末の音声出力をミュートする。MUTE OFF または UNMUTE で解除",

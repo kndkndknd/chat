@@ -3,7 +3,7 @@
 `face-api.js` を用いたフロント側のリアルタイム顔検出・正面判定と、それを通知として受け取るバックエンドの共通処理（`faceDetectScenario`）の実装説明。
 
 - 顔検出はクライアント（ブラウザ）側で実行する。**個人識別は行わず**、顔の有無・向き（正面度）・表情ラベルを扱う。
-- 正面判定が `FRONTAL_CONFIRM_MS = 200ms` 継続した時点でサーバーへ通知し、サーバーは `expression` が `neutral` のときだけ、全ストリーム停止・CHAT 開始・10秒録画の要求を行う。実行後20秒間は多重実行をガードし、20秒時点で全停止する。
+- 正面判定が `FRONTAL_CONFIRM_MS = 200ms` 継続した時点でサーバーへ通知し、サーバーは全ストリーム停止・10秒録画の要求を行い、`expression` が `neutral` / `happy` / `surprised` / `sad` / `angry` / `fearful` / `disgusted` のとき CHAT を開始する。`neutral` と負の4表情ではさらに PLAYBACK を開始し、負の4表情では GLITCH.CHAT も有効化してガード終了時に解除する。`happy` と `surprised` ではさらに検出端末とランダムなもう1台の間で WebRTC 通話を開始する。実行後60秒間は多重実行をガードし、60秒時点で全停止・顔認識から開始した WebRTC 通話の終了・GLITCH.CHAT 解除を行う。
 
 ---
 
@@ -29,12 +29,16 @@ faceDetectFromClient <───────────────────�
   │
   ├─ countersRedis.increment("faceDetect")（非同期）
   │
-  ▼ expression === "neutral" のときのみ
-faceDetectScenario(id)
+  ▼ 全表情で実行
+faceDetectScenario(expression, id)
   ├─ 全ストリーム停止（execStop）
-  ├─ CHAT 開始（検出端末へ chatReqEmit / 5秒後に target を全端末へ）
   ├─ recordEmit(id, false)          … 検出端末に10秒間の録画リクエスト
-  └─ 20秒間の多重実行ガード → 20秒後に execStop("all") で全停止し、ガード解除
+  ├─ expression 分岐
+  │    ├─ neutral / sad / angry / fearful / disgusted は CHAT + PLAYBACK 開始
+  │    │    （CHAT: 検出端末へ chatReqEmit / 5秒後に target を全端末へ）
+  │    ├─ sad / angry / fearful / disgusted は GLITCH.CHAT も有効化（PLAYBACK / TIMELAPSE は変更しない）
+  │    └─ happy / surprised は CHAT + WebRTC 通話を開始
+  └─ 60秒間の多重実行ガード → 60秒後に execStop("all")・WebRTC 通話終了・GLITCH.CHAT 解除
 ```
 
 ---
@@ -45,7 +49,7 @@ faceDetectScenario(id)
 
 - `tiny_face_detector_model-*` — 顔検出
 - `face_landmark_68_tiny_model-*` — 68点ランドマーク
-- `face_expression_model-*` — 表情認識（最大確率のラベルで分岐。`neutral` のときのみ既存処理、他の感情は未処理）
+- `face_expression_model-*` — 表情認識（最大確率のラベルで分岐。`neutral` / `sad` / `angry` / `fearful` / `disgusted` は CHAT と PLAYBACK を開始し、負の4表情は GLITCH.CHAT も有効化。`happy` / `surprised` は CHAT と WebRTC 通話を開始）
 
 URI は `MODEL_URL = "/models"`。Vite dev では `public/models`、ビルド後は Express の static 配信（`static/models`）から取得する。
 
@@ -129,8 +133,8 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
     1. `faceDetectFromClient` を `{x, width, height, expression}` で送信（`detection.box` の値。`y` は送らない）
     2. `showCapturedFrame()` でカメラ映像を1フレームだけ全画面に1秒間表示（現在の作業ツリーでは呼び出しをコメントアウト）
     3. `wasFrontal = true`
-  - 現在、フロント側の表情 `switch` はコメントアウトされており、`neutral` 以外の表情でも同じペイロードを送信する。`neutral` 以外をどう扱うかはバックエンドの `switch` で判定する。
-- **neutral 以外の表情**: 送信自体は行われるが、バックエンド側で `faceDetectScenario` は実行されない。`wasFrontal` は true になるため、正面を向いたまま再送されない（顔をそらして戻ると再送）。
+  - 現在、フロント側の表情 `switch` はコメントアウトされており、`neutral` 以外の表情でも同じペイロードを送信する。`neutral` 以外をどう扱うかはバックエンドの `faceDetectScenario` 内の `switch` で判定する。
+- **neutral 以外の表情**: 送信自体は行われ、バックエンドの `faceDetectScenario` も実行される。`neutral` と `sad` / `angry` / `fearful` / `disgusted` は CHAT と PLAYBACK を開始し（負の4表情は GLITCH.CHAT も有効化）、`happy` / `surprised` は CHAT と WebRTC 通話を開始する。`wasFrontal` は true になるため、正面を向いたまま再送されない（顔をそらして戻ると再送）。
 - **正面から外れている**: `wasFrontal = false`、`frontalSince = null`。
 - **顔がない**: `wasFrontal = false`、`frontalSince = null`。
 - **映像が未準備**: 何もせず次のループへ。
@@ -213,17 +217,18 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
 - `connectFromClient` 成功時に `emitClientSettings(id)` を呼ぶ。
 - `faceDetectFromClient` 受信時:
   1. `countersRedis.increment("faceDetect")` でカウンタ加算（ログ出力のみ。完了は待たない）
-  2. `data.expression` で分岐し、`neutral` のときだけ `await faceDetectScenario(id)` を実行
-  3. `happy` / `sad` / `angry` / `fearful` / `disgusted` / `surprised` は分岐経路のみで何もしない
+  2. 表情による分岐はせず、`await faceDetectScenario(data.expression, id)` を全表情で実行
+  3. 表情ごとの処理は `faceDetectScenario` 内の `switch` で行う
 
 ### `scenario/faceDetectScenario.ts`
 
-`faceDetectScenario(detectedClientId)` の処理フロー:
+`faceDetectScenario(expression, detectedClientId?)` の処理フロー:
 
-1. `execStop(pickClientId() ?? "all")` で再生中ストリーム・コマンドを全停止。
-2. CHAT を開始。`detectedClientId` があればその端末に `chatReqEmit(id)`、なければ全体へ。`streamState.target.CHAT` は 5秒後に全クライアントへ戻す。
+1. `guardActive` が true なら早期 return（実行開始から60秒間）。
+2. `execStop(pickClientId() ?? "all")` で再生中ストリーム・コマンドを全停止。
 3. `recordEmit(detectedClientId, false)` で検出端末に録画リクエスト（PLAYBACK / `recordIndex` 採番 / timeout 10秒）。`currentState.RECORD` ガードはコメントアウトされており、毎回実行される。
-4. 実行開始から20秒間は `guardActive` により再実行しない。20秒時点で `execStop("all")` を実行して全停止し、ガードを解除する。
+4. `expression` で分岐する。`neutral` / `sad` / `angry` / `fearful` / `disgusted` のときは CHAT と PLAYBACK を開始する。CHAT は `detectedClientId` があればその端末に `chatReqEmit(id)`、なければ全体へ要求し、`streamState.target.CHAT` は 5秒後に全クライアントへ戻す。PLAYBACK は `execStreamPreparation("PLAYBACK", detectedClientId ?? "all")` で開始する（通常の PLAYBACK コマンドと同じく stream 対応端末全体）。`sad` / `angry` / `fearful` / `disgusted` では CHAT 開始前に `glitchState.glitch.CHAT = true` で GLITCH の CHAT だけを有効化する（PLAYBACK / TIMELAPSE は変更しない）。`happy` / `surprised` のときは CHAT を開始し、さらに `startWebRtcCall(detectedClientId)` で WebRTC 通話を開始する（相手は SnowLeopard / noStream を除く接続端末からランダム）。`expression` がない場合は `switch` 内では何もしない（停止・録画・ガードは `expression` によらず共通で実行される）。
+5. 実行開始から60秒時点で `execStop("all")` を実行して全停止し、顔認識から開始した WebRTC 通話を終了し（`endWebRtcCallIfOrigin("faceDetect", "guard")`）、`glitchState.glitch.CHAT = false` に戻してガードを解除する。`WEBRTC` コマンド由来の通話は終了しない。
 
 以前の実装にあった M5 rotation の点滅、recent/today/yesterday バッファの再生、40秒後の `stopStream()`、顔認識ブロックの通知は削除済み。`faceDetectScenario.json` も削除したため、シナリオステップの実行は行わない。
 
@@ -270,7 +275,7 @@ socketState.socket.on("clientSettingsFromServer", (data) => {
 ```
 
 - 正面が 200ms 継続して認識成立した瞬間に送信（`detection.box` の `{x, width, height, expression}`。`y` は未送信）。`expression` は先頭顔の最大確率の表情ラベル。現在のフロントは全表情で送信する（表情 `switch` はコメントアウト中）。顔をそらして再度正面になると再送される。
-- サーバーはカウンタ加算を開始した後、`expression === "neutral"` のときだけ `faceDetectScenario(id)` を実行する（加算の完了は待たない）。他の感情、および `expression` が無い場合は何もしない。
+- サーバーはカウンタ加算を開始した後、`faceDetectScenario(data.expression, id)` を全表情で実行する（加算の完了は待たない）。`neutral` / `sad` / `angry` / `fearful` / `disgusted` のとき CHAT と PLAYBACK を開始し、負の4表情は CHAT 開始前に GLITCH.CHAT を有効化し、ガード終了時に解除する。`happy` / `surprised` のときは CHAT と WebRTC 通話を開始する。`expression` が無い場合は停止・録画・60秒ガードのみ行う。
 
 ### サーバー → クライアント: `faceDetectBlockFromServer`（現状未使用）
 
@@ -286,12 +291,15 @@ socketState.socket.on("clientSettingsFromServer", (data) => {
 T=0.00s   正面に入る（frontalSince 記録。emit はまだしない）
 T≈0.30s   次の検出でも正面 → 認識成立（最大確率の表情を付けて emit）
           - フロントは全表情で faceDetectFromClient を送信（表情 switch はコメントアウト中）
-          - バックエンドは neutral のときだけ faceDetectScenario を実行
+          - バックエンドは全表情で faceDetectScenario を実行
 T≈0.30s   サーバー: faceDetect カウンタ加算 → faceDetectScenario
-          - 全停止 → CHAT 開始 → 10秒録画リクエスト
-          - 20秒間の多重実行ガード開始
-T≈5.30s   CHAT の送出先を全クライアントへ拡大
-T≈20.30s  execStop("all") で全停止し、ガード解除
+          - 全停止 → 10秒録画リクエスト
+          - sad / angry / fearful / disgusted は GLITCH.CHAT 有効化
+          - neutral と上記4表情は CHAT + PLAYBACK 開始
+          - happy / surprised は CHAT 開始 + WebRTC 通話開始
+          - 60秒間の多重実行ガード開始
+T≈5.30s   CHAT の送出先を全クライアントへ拡大（CHAT 開始時のみ）
+T≈60.30s  execStop("all")・WebRTC 通話終了、GLITCH.CHAT を解除してガード解除
 ```
 
 ---
@@ -299,7 +307,7 @@ T≈20.30s  execStop("all") で全停止し、ガード解除
 ## 既知の挙動・留意点
 
 - **確定タイミング**: 検出周期は「推論・描画時間 + 300ms」で、確認は「正面判定開始から 200ms 以上経過した最初の検出サイクル」で行われる。正面を向いてから成立までは、推論・描画時間を含めて **0.6秒以上**かかることがある（検出周期が推論・描画時間に依存するため）。
-- **表情ラベルは常に送信し、バックエンドで neutral のみ実行**: `withFaceExpressions()` の結果から最大確率のラベルを取得して `faceDetectFromClient` に付与する。現在フロント側の `switch` はコメントアウトされており、全表情で送信する。バックエンドは `neutral` のときだけ `faceDetectScenario` を実行し、他の感情は空分岐で何もしない。`wasFrontal = true` になるため正面継続中は再送されず、顔をそらして戻ると再送される。スナップショット呼び出しは現在コメントアウト。ランドマークは描画に加えて正面判定（顎・鼻先）に使用する。
+- **表情ラベルは常に送信し、バックエンドで分岐**: `withFaceExpressions()` の結果から最大確率のラベルを取得して `faceDetectFromClient` に付与する。現在フロント側の `switch` はコメントアウトされており、全表情で送信する。バックエンドは全表情で `faceDetectScenario` を実行し、`neutral` / `sad` / `angry` / `fearful` / `disgusted` のとき CHAT と PLAYBACK を開始する。負の4表情では CHAT 開始前に `glitchState.glitch.CHAT = true` で GLITCH の CHAT を有効化し、ガード終了時に false へ戻す。`happy` / `surprised` のときは CHAT と WebRTC 通話を開始する。`wasFrontal = true` になるため正面継続中は再送されず、顔をそらして戻ると再送される。スナップショット呼び出しは現在コメントアウト。ランドマークは描画に加えて正面判定（顎・鼻先）に使用する。
 - **`detection.box.y` は未送信**: 縦位置が必要になったら追加する。
 - **顔認識ブロック通知は未使用**: サーバー側の時間計算・送信は削除済み。フロントの `blockFaceDetection` / `faceDetectBlockFromServer` ハンドラは残っているが到達しない。
 - **点滅オーバーレイは削除済み**: 以前の `#faceFlash`（全画面白黒点滅）と `FLASH_DISABLE_MS` は実装から削除した。M5 の点滅・回転シーケンスも削除済み（リレー制御 `m5Switch` / `m5Test` はコマンド用途で `m5Access` に残っている）。
@@ -308,11 +316,14 @@ T≈20.30s  execStop("all") で全停止し、ガード解除
 - **`/1`・`/2` は URL だけでは無効**: `FACEDETECT` コマンドで有効化できる。URL で常時有効にするには `connectFromClient.ts` のコメントアウトされた `facedetection` 行を復活させ、直後の `const facedetection = false;` を削除する。
 - **保存キーの制約**: `faceDetectCommand` は IP アドレス + URL パスで識別する。IP が変わると保存値は引き継がれず、同じ IP・同じパスの複数端末は同じ状態を共有する。
 - **複数顔は先頭のみ**: `resized[0]` だけを使う。
-- **録画ガードなし**: `recordEmit` の `currentState.RECORD` ガードはコメントアウトされている。ただし `faceDetectScenario` の20秒ガードにより、本シナリオからの録画要求は20秒に1回に制限される。
-- **20秒の多重実行ガード**: 実行開始から20秒間は `guardActive` が true のため、再認識・再送があっても `faceDetectScenario` は早期 return する（カウンタ加算とログは wsServer 側で行われる）。20秒時点で `execStop("all")` を実行して全停止し、ガードを解除する。20秒を過ぎると次の認識で再実行できる。
-- **送信元の検証なし**: サーバーは `faceDetectFromClient` の送信元が `facedetection: true` かを確認せず、座標の範囲も検証しない。`x` / `width` / `height` は検証とログ以外に使われず、`expression` は neutral 判定にのみ使われる。
+- **録画ガードなし**: `recordEmit` の `currentState.RECORD` ガードはコメントアウトされている。ただし `faceDetectScenario` の60秒ガードにより、本シナリオからの録画要求は60秒に1回に制限される。
+- **60秒の多重実行ガード**: 実行開始から60秒間は `guardActive` が true のため、再認識・再送があっても `faceDetectScenario` は早期 return する（カウンタ加算とログは wsServer 側で行われる）。60秒時点で `execStop("all")` を実行して全停止し、ガードを解除する。60秒を過ぎると次の認識で再実行できる。ガードは非 neutral の認識でも開始される。
+- **GLITCH は CHAT のみ・ガード終了で解除**: `sad` / `angry` / `fearful` / `disgusted` では `glitchState.glitch.CHAT = true` のみを設定する（PLAYBACK / TIMELAPSE は変更しない）。`glitchState` は Redis に永続化されるが、60秒ガード終了時に `glitchState.glitch.CHAT = false` へ戻す。ガードは全表情で開始されるため、neutral / happy / surprised の実行でも60秒後に GLITCH.CHAT は false になる（元から false なら変化なし）。`glitchChange` を経由しないため `GLITCH: true` の stringEmit は発生しない。
+- **neutral / 負の4表情の PLAYBACK**: `execStreamPreparation("PLAYBACK", detectedClientId ?? "all")` を録画完了前に呼ぶため、開始時点で存在する PLAYBACK バッファを stream 対応端末全体へ送出する。10秒録画の完了を待って新しいバッファを再生する処理は行わない。
+- **happy / surprised の WebRTC 通話**: 検出端末が offerer、SnowLeopard / noStream を除く接続端末からランダムに選んだ1台が answerer。映像・音声は端末間の P2P で、サーバはシグナリングのみ。TURN / STUN は使わない。顔認識由来の通話は60秒ガード終了時に `webRtcCallEndFromServer` で終了する（`WEBRTC` コマンド由来の通話は維持）。相手候補がいない場合は通話しない。詳細は [webRtcCall.md](./webRtcCall.md)。
+- **送信元の検証なし**: サーバーは `faceDetectFromClient` の送信元が `facedetection: true` かを確認せず、座標の範囲も検証しない。`x` / `width` / `height` は検証とログ以外に使われず、`expression` は CHAT / PLAYBACK 開始、GLITCH 有効化、WebRTC 通話開始の判定に使われる（停止・録画・ガードは全表情で実行される）。
 - **検出ループの例外**: `detectAllFaces` が reject すると `detectLoop` に try/catch がなく、次回の `setTimeout` に到達しないため検出が停止する。`initFaceDetection()` は `detectLoop()` を await していないため、呼び出し元の `.catch` でも拾えない。`active` は true のままなので、同じ `facedetection: true` の再送では `initFaceDetection()` が早期 return し、復旧しない。
-- **テスト範囲**: `isFaceDetectData` のバリデーション、`clientSettings`、フロントの `clientSettingsFromServer` ハンドラ、`FACEDETECT` の `receiveEnter` / `execEnter` / 再接続時の復元にはテストがある。`faceApi` / `faceDetectScenario` の自動テストはない。
+- **テスト範囲**: `isFaceDetectData` のバリデーション、`clientSettings`、フロントの `clientSettingsFromServer` ハンドラ、`FACEDETECT` の `receiveEnter` / `execEnter` / 再接続時の復元、`faceDetectScenario` の neutral / 負の感情4表情（CHAT + PLAYBACK、負は GLITCH.CHAT 有効化・ガード終了時解除） / happy と surprised（CHAT + WebRTC 通話開始・ガード終了時終了） / 非対象表情 の分岐と60秒ガード（`test/scenario/faceDetectScenario.test.ts`）、`callSession` の通話開始・中継・終了（`test/webRTC/callSession.test.ts`）にはテストがある。`faceApi` の自動テストはない。
 
 ---
 
@@ -323,8 +334,12 @@ T≈20.30s  execStop("all") で全停止し、ガード解除
 - `FACEDETECT` の状態は `clientState.faceDetectCommand` に保存し、Redis の `state:faceDetectCommand` で再接続・再起動後も復元する。
 - 送信間引きは 30秒クールダウン方式から「正面 200ms 継続の確認 + 連続正面中の再送抑止」に変更。全画面の点滅オーバーレイ（`#faceFlash`）は削除した（`faceDetectBlockFromServer` は未使用）。
 - 検出ループの待ち時間は 100ms → 250ms → 300ms に間引き。
-- 認識時のサーバー処理は「ランダムな過去タイムスタンプの PLAYBACK 再生」を経て、現在は「全停止・CHAT 開始・10秒録画要求」のみに変更。
-- `faceDetectScenario` に20秒の多重実行ガードを追加し、20秒時点で `execStop("all")` による全停止を行うように変更。
+- 認識時のサーバー処理は「ランダムな過去タイムスタンプの PLAYBACK 再生」を経て、現在は「全停止・10秒録画要求・neutral / sad / angry / fearful / disgusted 時の CHAT + PLAYBACK 開始・happy / surprised 時の CHAT + WebRTC 通話開始」に変更。
+- 表情分岐を `wsServer` から `faceDetectScenario` へ移動。全表情で共通処理（全停止・録画・60秒ガード）を実行し、`neutral` と `sad` / `angry` / `fearful` / `disgusted` のとき CHAT と PLAYBACK、`happy` / `surprised` のとき CHAT と WebRTC 通話を開始する。
+- `sad` / `angry` / `fearful` / `disgusted` の認識時に `glitchState.glitch.CHAT` を有効化し、neutral と同じ CHAT + PLAYBACK 開始処理を行うように変更。CHAT のグリッチは60秒ガード終了時に解除する。
+- `happy` / `surprised` の認識時に CHAT を開始し、検出端末とランダムなもう1台の間で WebRTC 通話（双方向の音声+映像、P2P、TURN/STUN なし）を開始し、60秒ガード終了時に通話を終了するように変更。`WEBRTC` コマンドからも同じ通話を開始できるが、コマンド由来の通話はガード終了では終了しない。詳細は [webRtcCall.md](./webRtcCall.md)。
+- `neutral` / `sad` / `angry` / `fearful` / `disgusted` の認識時に CHAT と PLAYBACK を開始するように変更。PLAYBACK は通常の `PLAYBACK` コマンドと同じ経路で stream 対応端末全体へ送出する。
+- `faceDetectScenario` に多重実行ガードを追加し、60秒時点で `execStop("all")` による全停止を行うように変更（当初は20秒）。
 
 ---
 
@@ -338,12 +353,15 @@ T≈20.30s  execStop("all") で全停止し、ガード解除
 - `packages/backend/src/state/states/clientState.ts` — `faceDetectCommand` の永続化
 - `packages/backend/src/clientSetting/connectFromClient.ts` — 接続時の `client.facedetection` 決定
 - `packages/backend/src/clientSetting/clientSettingsEmit.ts` — `clientSettingsFromServer` の送信（接続時 / `FACEDETECT`）
-- `packages/backend/src/socket/wsServer.ts` — 接続時送信、`faceDetectFromClient` 受信処理
-- `packages/backend/src/scenario/faceDetectScenario.ts` — 認識後の共通処理（全停止・CHAT 開始・録画要求）
+- `packages/backend/src/socket/wsServer.ts` — 接続時送信、`faceDetectFromClient` 受信処理、WebRTC シグナリング中継
+- `packages/backend/src/scenario/faceDetectScenario.ts` — 認識後の共通処理（全停止・CHAT/PLAYBACK 開始・録画要求・happy/surprised 時の CHAT/通話開始・終了）
+- `packages/backend/src/cmd/execStreamPreparation.ts` — neutral / 負の4表情時の PLAYBACK 開始
+- `packages/backend/src/webRTC/callSession.ts` — 通話セッションと offer/answer/ICE の中継
 - `packages/backend/static/models/` — face-api.js モデルファイル
 
 ### フロントエンド
 
 - `packages/frontend/src/faceApi/index.ts` — 顔検出・正面判定・スナップショットの実装本体
-- `packages/frontend/src/socket.ts` — `clientSettingsFromServer` / `faceDetectBlockFromServer` ハンドラ
+- `packages/frontend/src/socket.ts` — `clientSettingsFromServer` / `faceDetectBlockFromServer` ハンドラ、WebRTC 通話クライアント初期化
+- `packages/frontend/src/webRTC/callClient.ts` — 通話の offer/answer/ICE 処理と全画面映像表示
 - `packages/frontend/public/models/` — face-api.js モデルファイル

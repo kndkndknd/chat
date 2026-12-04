@@ -114,15 +114,21 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 | `connectFromClient` | `{ clientMode, urlPathName, width, height, isMobile }` | `connectFromClient()` でクライアント状態を初期化、成功時 `debugFromServer` を返す |
 | `resizeFromClient` | `{ width, height }` | `updateClientSize()` で既存クライアントの position を更新（登録は行わない） |
 | `charFromClient` | `string` | `charProcess()` でコマンド文字を蓄積・解析 |
+| `clearStringFromClient` | なし | 入力途中の文字列を破棄し、`erasePrintEmit()` で表示を消す |
 | `chatFromClient` | `buffStateType` | `chatReceive()` でバッファをRedisにプッシュし、配信先に転送 |
 | `streamReqFromClient` | `string` (source名) | `streamEmit()` でストリームバッファを該当クライアントに送信 |
 | `workletBufferFromClient` | `{ video, audio: ArrayBuffer, source, bufferSize }` | `workletBufferFromClient()` でAudioWorkletバッファをRedisに保存 |
 | `mediaUploadFromClient` | `{ container, mimeType, blob: ArrayBuffer }` | `mediaUploadFromClient()` で Redis の `videoBuffer:<container>` に保存（`VIDEOBUFFER`） |
 | `videoBufferReqFromClient` | なし | `getVideoBuffer()` の保持録画を `mediaRecFromServer` で要求元へ返す（`PLAYVIDEOBUFFER`） |
-| `bufferRecFromClient` | `ArrayBuffer` | 録音WebMデータ受信（現状ログのみ） |
-| `bufferFromClient` | `ArrayBuffer` | `feedWebMChunk()` でweriftのWebRTCパイプラインに渡す |
 | `wholeReqFromClient` | `{ audio, video, source, bufferSize } \| undefined` | `receiveWholeReq()` でWHOLEストリーム処理 |
-| `faceDetectFromClient` | `{ x, width, height }` | 顔検出カウンタをインクリメント、PAYBACKバッファをタイムスタンプ検索して送信 |
+| `gainFromClient` | `gainStateType` | `gainFromClient()` でゲイン設定を反映 |
+| `gainReqFromClient` | なし | `gainReqFromClient()` で現在のゲイン設定を返す |
+| `rotateReqFromClient` | `boolean` | `m5Switch("rotation", data)` で M5Stack の回転を制御 |
+| `faceDetectFromClient` | `{ x, width, height, expression? }` | 顔検出カウンタをインクリメントし、`faceDetectScenario(expression, id)` を実行（全停止・録画・60秒ガード、`neutral` と `sad` / `angry` / `fearful` / `disgusted` は CHAT + PLAYBACK 開始、負の4表情は GLITCH.CHAT を有効化しガード終了時に解除、`happy` / `surprised` は CHAT + WebRTC 通話を開始） |
+| `webRtcOfferFromClient` | `{ callId, to, offer }` | 通話相手へ offer を転送（offerer のみ） |
+| `webRtcAnswerFromClient` | `{ callId, to, answer }` | offerer へ answer を転送（answerer のみ） |
+| `webRtcIceFromClient` | `{ callId, to, candidate }` | 通話相手へ ICE candidate を転送 |
+| `webRtcCallEndFromClient` | `{ callId }` | 通話を終了し、両端末へ `webRtcCallEndFromServer` を送信 |
 
 受信データは `packages/backend/src/socket/validateMessage.ts` で検証し、不正なデータは処理しない。`workletBufferFromClient` / `chatFromClient` の `source` は `CHAT` または `streamList` に含まれる値だけを許可する。WebSocket の `maxPayload` は 48MB。
 
@@ -131,7 +137,6 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 ws.on("close")
   ↓
 facade.removeClient(id)
-handleRelayDisconnect(id)
 removeClientState(id)
   ├ clientState.client / cmdClient / streamClient / pa* / sinewaveClient
   ├ bpmState / arduinoClient
@@ -140,7 +145,10 @@ removeClientState(id)
 ```
 
 **`deserialize` (内部関数):**  
-受信 JSON を `JSON.parse` のカスタム reviver でパースし、`__type: "ArrayBuffer"` を検出したら `Buffer.from(base64, "base64").buffer` で `ArrayBuffer` に復元する。
+受信 JSON を `JSON.parse` のカスタム reviver でパースし、`__type: "ArrayBuffer"` を検出したら
+base64 を Buffer に戻し、`byteOffset` / `byteLength` の範囲だけを切り出した `ArrayBuffer` を返す。
+`buf.buffer` をそのまま返すと Node の Buffer プール全体（8192 バイト）が露出し、先頭に
+別バッファの残骸が混入するための対策。
 
 ---
 
@@ -302,11 +310,14 @@ socketState.socket.on("connected", (data) => {
 | `timelapseFromServer` | タイムラプスモード切替 |
 | `gpsFlagFromServer` | GPS取得フラグ切替 |
 | `accelarateFlagFromServer` | 加速度センサーフラグ切替 |
-| `bufferRecReqFromServer` | チャンク録画開始 |
-| `bufferFromServer` | WebM動画データを受信して再生 |
 | `mediaRecFromServer` | 保持した録画（`VIDEOBUFFER`）を受信して `playRecording` で再生 |
 | `wholeCmdFromServer` | WHOLEコマンド処理 |
 | `personDetectFromServer` | フリッカリング演出 |
+| `webRtcCallStartFromServer` | `{ callId, peerId, role }` で通話開始。`role` は `offerer` / `answerer` |
+| `webRtcOfferFromServer` | `{ callId, from, offer }` を受信して answer を作成 |
+| `webRtcAnswerFromServer` | `{ callId, from, answer }` を offerer が適用 |
+| `webRtcIceFromServer` | `{ callId, from, candidate }` を RTCPeerConnection に追加 |
+| `webRtcCallEndFromServer` | `{ callId, reason }` で通話終了（ガード終了・相手切断・終了要求） |
 | `disconnect` | 1秒後に `connect()` で再接続 |
 
 ---

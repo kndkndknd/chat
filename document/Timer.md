@@ -36,9 +36,9 @@
 
 ### 2.2 顔検出シナリオ
 - `faceDetectScenario` のステップ遅延・スナップショット協調遅延・顔検出ブロック時間の算出は削除済み。
-- 現在は全ストリーム停止・CHAT 開始・10秒録画要求のみを行う。
-- 実行後20秒間は多重実行をガードし、20秒時点で `execStop("all")` を実行して全停止・ガード解除する。
-- 5秒後に CHAT の宛先を全クライアントへ広げる `setTimeout` がある。
+- 現在は全ストリーム停止・10秒録画要求を全表情で行い、`neutral` と `sad` / `angry` / `fearful` / `disgusted` のとき CHAT と PLAYBACK を開始する。負の4表情は GLITCH.CHAT を有効化し、60秒ガード終了時に解除する。`happy` / `surprised` は CHAT と WebRTC 通話を開始する。
+- 実行後60秒間は多重実行をガードし、60秒時点で `execStop("all")`・WebRTC 通話終了・GLITCH.CHAT 解除を行ってガード解除する。
+- CHAT 開始時は5秒後に CHAT の宛先を全クライアントへ広げる `setTimeout` がある。
 
 ---
 
@@ -67,236 +67,181 @@
 
 ---
 
-## 4. バックエンド — WebRTC / メディアストリーミング
+## 4. バックエンド — ストリーム / 録音 / グリッド量子化
 
-### 4.1 chat_sync 再接続バックオフ（weriftClient）
-- **ファイル**: `backend/src/webRTC/weriftClient.ts`
-- **値**: 基準 1,000ms × 2^attempt、上限 30,000ms（指数バックオフ）
-- **契機**: WebSocket クローズ / 接続失敗
-- **動作**: `reconnectAttempt` を増やし `delay = min(1000 * 2^attempt, 30000)` 後に `connectToChatSync()`。`stopRequested` 時は再接続せず。接続成功で attempt リセット。
-
-### 4.2 送信側 RTP 統計ログ
-- **ファイル**: `backend/src/webRTC/weriftClient.ts`
-- **値**: 2,000ms インターバル
-- **契機**: ピア接続が "connected" 到達
-- **動作**: 2秒ごとに送信 RTP 統計（packets/bytes/SSRC）を収集・ログ。接続クローズ/失敗で `clearInterval`。
-
-### 4.3 キーフレーム要求（PLI）バースト + 周期
-- **ファイル**: `backend/src/webRTC/weriftClient.ts`
-- **値**:
-  - バースト: 500ms × 5回 = 計 2.5秒
-  - その後周期: 2,000ms
-- **契機**: リモートピアから映像トラック受信時
-- **動作**: 接続直後 500ms ごとに PLI を5回送信 → 以降 2秒周期で PLI 送信。新規デコーダ初期化のためキーフレーム生成を促す。
-  > 関連メモ: werift 送信側はキーフレームを自前生成できず、新規ピア参加時は MediaRecorder 再起動が必須（`webrtc-keyframe-copy-relay`）。
-
-### 4.4 カメラ送信元セレクタ（旧カメラローテーション）
-- **ファイル**: `backend/src/webRTC/cameraRotator.ts`
-- **重要**: 以前は 20 秒ごとに全クライアントを巡回していたが、**現在は巡回しない**。送信元を `urlPathName` に `"pi"` を含むクライアント（`/pi`、Raspberry Pi）に**一度だけ固定**する実装。`ROTATE_INTERVAL_MS` / フォールバックタイマー等は存在しない（`document/WebRTC.md` の「20秒ごとに切り替える」記述は旧仕様で古い）。
-- **実在する定数**:
-  | 定数 | 値 | 用途 |
-  |---|---|---|
-  | `PI_POLL_INTERVAL_MS` | 2,000ms | `/pi` クライアント探索周期 |
-  | `ACTIVATE_DELAY_MS` | 200ms | ffmpeg 再起動後 MediaRecorder 起動までの猶予 |
-  | `REC_REQ_RETRY_INTERVAL_MS` | 1,500ms | 録画要求リトライ周期 |
-  | `REC_REQ_RETRY_MAX` | 20回 | 録画要求リトライ上限 |
-- **動作（`startCameraRotation`）**:
-  1. ピア接続時フック `setOnPeerConnected(refreshCurrentSource)` を登録。
-  2. `/pi` を含む path のクライアントが既にいれば `switchTo(pi)` で**固定**し、`startRecReqRetry(pi)` を開始。巡回タイマーは張らない。
-  3. いなければ 2秒ごと（`piPollTimer`）に `findPiTarget()` で探索。見つかったら**その場で `clearInterval` し1回だけ切替**、以降探索しない。
-- **`switchTo`**: 旧 sender に `recorderSwitchStopFromServer` → `setActiveSourceClientId(null)`（過渡期チャンク遮断）→ `restartFfmpegSubprocess()` → `bufferRecReqFromServer` 送信 → **200ms 待機** → `setActiveSourceClientId(next)`。`rotating` フラグで多重防止。
-- **`startRecReqRetry`**: `bufferRecReqFromServer` を **1.5秒ごとに再送**。`getActiveChunkCount() > 0`（クライアント送出開始）、対象 ID 変更、または **20回到達**で停止。
-- **`refreshCurrentSource`**（イベント駆動・タイマーなし）: 新規ピア接続時に現送信元へ `switchTo` し直してキーフレーム付き EBML を流し直す（後発ピアの黒画面防止。werift は copy 中継でキーフレーム生成不可）。
-
----
-
-## 5. バックエンド — ストリーム / 録音 / グリッド量子化
-
-### 5.1 録音タイムアウト（サーバ側）
+### 4.1 録音タイムアウト（サーバ側）
 - **ファイル**: `backend/src/stream/recordEmit.ts`
 - **値**: 10,000ms（`RECORD_TIMEOUT_MS`）
 - **動作**: `recordEmit()` / `recordAsOtherEmit()` で `currentState.RECORD = true`、`recordReqFromServer { timeout: 10000 }` を emit。10秒後に `RECORD = false`。クライアント側の不達時に録画状態が残り続けるのを防ぐ保険。
 
-### 5.2 BPM タップ検出ウィンドウ
+### 4.2 BPM タップ検出ウィンドウ
 - **ファイル**: `backend/src/cmd/metronomeBpmSet.ts`
 - **値**: 10,000ms
 - **動作**: タップ時刻を `metronomeArr` に蓄積。10秒以内に規定回数のタップが揃わなければ配列リセット。揃えばタップ間隔から BPM 算出。
 
-### 5.3 グリッド遅延値の算出
+### 4.3 グリッド遅延値の算出
 - **ファイル**: `backend/src/stream/gridTimeoutVal.ts`
 - **値**: `(Math.random() * 16 * millisecondsPerBeat(bpm)) / 4`（ビート長の 0〜4倍のランダムジッター）
 - **用途**: 後述の stream/chat 遅延に渡す遅延量（タイマー本体ではなく値の計算）。
 
-### 5.4 グリッドベースのストリーム遅延
+### 4.4 グリッドベースのストリーム遅延
 - **ファイル**: `backend/src/stream/streamEmit.ts`
 - **値**: `gridTimeoutVal()` の結果
 - **動作**: `gridFlag` 有効時、`setTimeout` で `ioEmitStreamFromServer()` を次グリッドビートまで遅延。発火前に `currentState.stream[source]` の存在を確認。
 
-### 5.5 グリッドベースのチャット遅延
+### 4.5 グリッドベースのチャット遅延
 - **ファイル**: `backend/src/stream/chatReceive.ts`
 - **値**: `gridTimeoutVal("CHAT", targetId)` の結果
-- **動作**: CHAT チャンネルに対し 5.4 と同様のグリッド量子化遅延。
+- **動作**: CHAT チャンネルに対し 4.4 と同様のグリッド量子化遅延。
 
 ---
 
-## 6. バックエンド — その他
+## 5. バックエンド — その他
 
-### 6.1 debounce ヘルパ
+### 5.1 debounce ヘルパ
 - **ファイル**: `backend/src/redis/stateRedis.ts`
 - **値**: 引数 `ms`（呼び出し側指定）
 - **動作**: 呼ぶたびに前回 `clearTimeout` → 新規 `setTimeout`。最後の呼び出しから `ms` 経過後に1回実行。主に Redis への状態保存のデバウンスに使用。
 
-### 6.2 M5Stack 通信タイムアウト
+### 5.2 M5Stack 通信タイムアウト
 - **ファイル**: `backend/src/rotate/m5Access.ts`
 - **値**: 5,000ms（`M5_FETCH_TIMEOUT_MS`）
 - **動作**: `m5Fetch()` ごとに `AbortController` + `setTimeout` で5秒応答なしなら `abort()`。`finally` でタイマー解除。
 
-### 6.3 Mongo 挿入バッチ遅延
+### 5.3 Mongo 挿入バッチ遅延
 - **ファイル**: `backend/src/mongoAccess/insertStream.ts`
 - **値**: 1,000ms（バッファ1件ごと）
 - **動作**: Redis バッファを順に取り出し、各挿入を1秒間隔で実行（DB 過負荷防止）。
 
 ---
 
-## 7. フロントエンド — 接続 / 再接続
+## 6. フロントエンド — 接続 / 再接続
 
-### 7.1 WebSocket 再接続バックオフ（SocketFacade）
+### 6.1 WebSocket 再接続バックオフ（SocketFacade）
 - **ファイル**: `frontend/src/socket/SocketFacade.ts`
 - **値**: 基準 1,000ms × 2^attempt、上限 30,000ms
 - **契機**: WebSocket クローズ
 - **動作**: `delay = min(1000 * 2^attempt, 30000)` 後に再接続。接続成功で `reconnectAttempt = 0`。`close()` 内で `clearTimeout` 可能。
 
-### 7.2 旧 WebSocket 再接続フォールバック
+### 6.2 旧 WebSocket 再接続フォールバック
 - **ファイル**: `frontend/src/webSocket/connectWebSocket.ts`
 - **値**: 3,000ms
 - **動作**: クローズ時に3秒後 `connectWebSocket()` を再帰呼び出し。
 
 ---
 
-## 8. フロントエンド — センサーポーリング
+## 7. フロントエンド — センサーポーリング
 
-### 8.1 加速度センサ / GPS ポーリング
+### 7.1 加速度センサ / GPS ポーリング
 - **ファイル**: `frontend/src/initialize.ts`（Snowleopard 版: `initializeSnowleopard.ts`）
 - **値**: 500ms インターバル
 - **契機**: `sensorState.isMobile || flagState.counterbalanceFlag`
 - **動作**: 加速度(x,y,z)と GPS を500msごとに取得。RMS 計算（カウンターバランス）、GPS ベースの周波数オシレータ（20〜440Hz）を算出し `sensorState` に格納。`sensorState.sensorTimeIntervalId` で `clearInterval` 可能。
 
-### 8.2 加速度センサ初期化タイムアウト
+### 7.2 加速度センサ初期化タイムアウト
 - **ファイル**: `frontend/src/sensor/index.ts`
 - **値**: 5,000ms
 - **動作**: `getAcceleration()` 呼び出しから5秒以内に `devicemotion` が来なければ Promise を reject。
 
 ---
 
-## 9. フロントエンド — メトロノーム / 量子化
+## 8. フロントエンド — メトロノーム / 量子化
 
-### 9.1 メトロノーム・クリック
+### 8.1 メトロノーム・クリック
 - **ファイル**: `frontend/src/webaudio/sound/metronome.ts`
 - **値**: 可変 `latency`（ビートあたり ms）
 - **動作**: `setInterval` で `latency` ごとにクリック音。flag 変化で旧 interval を `clearInterval` し再生成、`flag=false` で停止。
 
-### 9.2 量子化グリッド tick
+### 8.2 量子化グリッド tick
 - **ファイル**: `frontend/src/quantize/quantizeFromServer.ts`
 - **値**: `bar`（BPM から算出した1小節 ms）
 - **動作**: 自己再スケジュール型の `setTimeout`（`scheduleQuantizeTick` → `quantizeTick`）で `bar` ごとに `streamFlagState`/`streamChunk` を確認し `quantizePlay()`。`quantizeState.interval` で管理。BPM 変化時（`reset=true`）は経過時間を差し引いて位相を保ったまま再アーム。QUANTIZE ON 直後の初回チャンクは `playPendingQuantizeChunk` が即再生（1小節の無音回避）。
 
-### 9.3 量子化ビート遅延
+### 8.3 量子化ビート遅延
 - **ファイル**: `frontend/src/quantize/quantizePlay.ts`
 - **値**: ビート i ごとに `(quantizeState.bar / beat) * i`
 - **動作**: 各ビート（1〜64）を小節内オフセットで `setTimeout` 再生。未指定ならビート数をランダム化。全ビート予約後にストリーム要求を emit。
 
 ---
 
-## 10. フロントエンド — 顔検出
+## 9. フロントエンド — 顔検出
 
-### 10.1 顔検出ループ
+### 9.1 顔検出ループ
 - **ファイル**: `frontend/src/faceApi/index.ts`
 - **値**: 300ms（`DETECT_INTERVAL_MS`。実際の周期は推論・描画時間 + 300ms）
 - **動作**: `detectAllFaces()` を実行し、正面 200ms 継続で認識成立。最大確率の表情ラベルを付けて `faceDetectFromClient` を emit する。現在フロント側の表情 `switch` はコメントアウトされており全表情で送信し、バックエンドが `neutral` のときだけシナリオを実行する。`faceDetectBlockedUntil` の期間中は推論・emit を抑止するが、`faceDetectBlockFromServer` は現在送信されないため通常は発動しない。
 
-### 10.2 スナップショット表示
+### 9.2 スナップショット表示
 - **ファイル**: `frontend/src/faceApi/index.ts`
 - **値**: 1,000ms（`SNAPSHOT_DURATION_MS`）
 - **動作**: 認識成立時に現フレームをキャンバスに表示し、1秒後に非表示。前タイマーは解除してから再スケジュール。`showCapturedFrame()` の呼び出しは現在コメントアウトされている。
 
-### 10.3 顔検出ブロックウィンドウ
+### 9.3 顔検出ブロックウィンドウ
 - **ファイル**: `frontend/src/faceApi/index.ts`
 - **値**: `faceDetectBlockFromServer` の `durationMs`
 - **動作**: `faceDetectBlockedUntil = Date.now() + durationMs` を設定し、その期間は検出・emit を抑止する。`setTimeout` ではなく `Date.now()` 比較。サーバー側の送信実装は削除済みのため、通常は発動しない。
 
 ---
 
-## 11. フロントエンド — タイムラプス / 録音 / ストリーム
+## 10. フロントエンド — タイムラプス / 録音 / ストリーム
 
-### 11.1 タイムラプス・フラグ周期トグル
+### 10.1 タイムラプス・フラグ周期トグル
 - **ファイル**: `frontend/src/initialize.ts`（Snowleopard 版: `initializeSnowleopard.ts`）
 - **値**: 60,000ms（1分）
 - **契機**: `flagState.start = true` の間
 - **動作**: 60秒ごとに `audioWorkletState.chat.flag.TIMELAPSE = true` にして1チャンク録音させる。`timelapseState.setIntervalId` で管理。
 
-### 11.2 タイムラプス GET モード一時フラグ
+### 10.2 タイムラプス GET モード一時フラグ
 - **ファイル**: `frontend/src/socket.ts`
 - **値**: 5,000ms
 - **契機**: サーバから `timelapseFromServer { cmd: "GET" }`
 - **動作**: `TIMELAPSE = true` で1チャンク取得、5秒後に false へ戻す。
 
-### 11.3 録音タイムアウト（クライアント側）
+### 10.3 録音タイムアウト（クライアント側）
 - **ファイル**: `frontend/src/stream/socketFromServer/recordReqFromServer.ts`
 - **値**: サーバ指定 `recordReq.timeout`（通常 10,000ms）
 - **動作**: `flag[source] = true`（録音開始）、`timeout` ms 後に false（停止）。
 
-### 11.4 ストリーム再生レイテンシ遅延
+### 10.4 ストリーム再生レイテンシ遅延
 - **ファイル**: `frontend/src/stream/play/streamPlay.ts`
 - **値**: `(stream.bufferSize / stream.sampleRate) * 1000` ms
 - **契機**: `recLatency` フラグ有効時
 - **動作**: 即再生後、バッファ長分待って次チャンクの `streamReqFromClient` を emit。
 
-### 11.5 バッファ録画要求リトライ（ストリーム初期化待ち）
-- **ファイル**: `frontend/src/socket.ts`
-- **値**: 250ms × 最大40回（計10秒）
-- **契機**: ストリーム準備前に `bufferRecReqFromServer` 受信
-- **動作**: `streamState.stream` の存在を再帰確認。40回（10秒）で諦めて警告。
-
 ---
 
-## 12. フロントエンド — テキスト表示 / 時計 / フリッカー / コマンド
+## 11. フロントエンド — テキスト表示 / 時計 / フリッカー / コマンド
 
-### 12.1 テキスト自動消去
+### 11.1 テキスト自動消去
 - **ファイル**: `frontend/src/canvasEvent/textEvent.ts`
 - **値**: 500ms（既定）または指定 `timeoutDuration`
 - **動作**: `textPrint(..., timeout: true)` で描画後、遅延後に `eraseText()`。
 
-### 12.2 黒白フリッカー
+### 11.2 黒白フリッカー
 - **ファイル**: `frontend/src/canvasEvent/flickering.ts`
 - **値**: 500ms/回、合計 3,000ms
 - **動作**: 500msごとに `isBlack` トグルで再描画。3秒経過で停止（再帰 `setTimeout`）。
 
-### 12.3 時計モード
+### 11.3 時計モード
 - **ファイル**: `frontend/src/clientMode/clockMode.ts`
 - **値**: 引数 `latency`
 - **動作**: `setInterval` で現在時刻を `textPrint`。`clockModeId` で解除。
 
-### 12.4 wholeCmd 継続時間タイムアウト
+### 11.4 wholeCmd 継続時間タイムアウト
 - **ファイル**: `frontend/src/cmd/wholeCmd.ts`
 - **値**: `option.duration`
 - **動作**: sinewave/stream/other を `duration` ms 実行後に停止し、stream は `wholeReqFromClient` を emit。
 
 ---
 
-## 13. 定数一覧（抜粋）
+## 12. 定数一覧（抜粋）
 
 | 定数 / 値 | 値 | ファイル | 用途 |
 |---|---|---|---|
 | `INTERVAL_MS` | 1,500,000ms(25分) | scenarioItsuki.ts | シナリオ周期 |
-| `GUARD_MS` | 20,000ms | faceDetectScenario.ts | 多重実行ガード / 20秒後全停止 |
+| `GUARD_MS` | 60,000ms | faceDetectScenario.ts | 多重実行ガード / 60秒後全停止 |
 | 絶対時刻上限 | 10,800,000ms(3時間) | splitTimerCmd.ts | スケジュール絶対/相対分岐 |
-| 再接続基準/上限 | 1,000 / 30,000ms | weriftClient.ts, SocketFacade.ts | 指数バックオフ |
-| 旧WS再接続 | 3,000ms | connectWebSocket.ts | 単純リトライ |
-| RTP統計 | 2,000ms | weriftClient.ts | 送信統計ログ |
-| PLIバースト/周期 | 500ms×5 / 2,000ms | weriftClient.ts | キーフレーム要求 |
-| `PI_POLL_INTERVAL_MS` | 2,000ms | cameraRotator.ts | /pi 探索（巡回なし・固定） |
-| `REC_REQ_RETRY_INTERVAL_MS` | 1,500ms ×20 | cameraRotator.ts | 録画要求リトライ |
-| `ACTIVATE_DELAY_MS` | 200ms | cameraRotator.ts | ffmpeg 再起動待機 |
+| 再接続基準/上限 | 1,000 / 30,000ms | SocketFacade.ts | 指数バックオフ（現行） |
 | `RECORD_TIMEOUT_MS` | 10,000ms | recordEmit.ts | 録音時間 |
 | BPMタップ窓 | 10,000ms | metronomeBpmSet.ts | タップ検出 |
 | `M5_FETCH_TIMEOUT_MS` | 5,000ms | m5Access.ts | M5 HTTP |
@@ -305,7 +250,6 @@
 | センサ初期化TO | 5,000ms | sensor/index.ts | devicemotion 待ち |
 | タイムラプス周期 | 60,000ms | initialize.ts | チャンク録音 |
 | タイムラプスGET | 5,000ms | socket.ts | 手動取得 |
-| バッファ録画リトライ | 250ms ×40 | socket.ts | ストリーム初期化待ち |
 | 顔検出ループ | 300ms | faceApi/index.ts | フレーム間隔 |
 | フラッシュ点滅 | 500ms | faceApi/index.ts | 非正面1Hz |
 | `SNAPSHOT_DURATION_MS` | 1,000ms | faceApi/index.ts | スナップ表示 |
@@ -314,13 +258,13 @@
 
 ---
 
-## 14. 設計パターンの要点
+## 13. 設計パターンの要点
 
-1. **指数バックオフ**: WebSocket（フロント）と WebRTC（バックエンド）はいずれも基準1秒×2^attempt・上限30秒。
+1. **指数バックオフ**: WebSocket（フロント）は基準1秒×2^attempt・上限30秒。
 2. **時刻予約**: `src/schedule/` が `HH:MM(:SS)` 指定やログ JSON からの予約実行を担当する。
 3. **周期実行**: シナリオ25分、センサ500ms、顔検出300ms など階層的な周期。
 4. **グリッド/量子化**: 音楽系遅延はすべて BPM 由来またはグリッド整列（ヒューマナイズのためのランダムジッター含む）。
 5. **フロント/バック協調**: スナップショット表示(1秒)などを socket イベントで同期。顔検出ブロックの通知は削除済み。
 6. **レート制限**: 録画要求リトライ、Mongo挿入間隔。
-7. **リトライと上限**: 録画要求(1.5秒×20)・バッファ録画(250ms×40)・/pi探索(2秒)+10分フォールバックなど、上限・諦め条件を必ず持つ。
+7. **リトライと上限**: WebSocket 再接続や録画要求など、再試行には上限・諦め条件を設ける。
 8. **タイムアウト保険**: サーバ側録音タイムアウト(10秒)で、クライアント側の不達時に録画状態が残り続けるのを防ぐ。
