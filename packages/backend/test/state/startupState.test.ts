@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { currentState, previousState } from "../../src/state";
+import {
+  currentState,
+  faceDetectRandomRateState,
+  previousState,
+  sampleRateState,
+} from "../../src/state";
 import { resetRuntimeStreamState } from "../../src/state/startupState";
 
 describe("resetRuntimeStreamState", () => {
@@ -19,6 +24,8 @@ describe("resetRuntimeStreamState", () => {
       UPLOAD: true,
     };
     previousState.RECORD = true;
+    sampleRateState.randomrate.CHAT = false;
+    faceDetectRandomRateState.CHAT = false;
   });
 
   test("currentState の再生フラグと RECORD / WHOLE を初期化する", () => {
@@ -44,5 +51,25 @@ describe("resetRuntimeStreamState", () => {
       UPLOAD: false,
     });
     expect(previousState.RECORD).toBe(false);
+  });
+
+  test("顔認識シナリオ由来の CHAT randomrate が残っていたら解除する", () => {
+    faceDetectRandomRateState.CHAT = true;
+    sampleRateState.randomrate.CHAT = true;
+
+    resetRuntimeStreamState();
+
+    expect(sampleRateState.randomrate.CHAT).toBe(false);
+    expect(faceDetectRandomRateState.CHAT).toBe(false);
+  });
+
+  test("操作者が有効化した CHAT randomrate は維持する", () => {
+    faceDetectRandomRateState.CHAT = false;
+    sampleRateState.randomrate.CHAT = true;
+
+    resetRuntimeStreamState();
+
+    expect(sampleRateState.randomrate.CHAT).toBe(true);
+    expect(faceDetectRandomRateState.CHAT).toBe(false);
   });
 });

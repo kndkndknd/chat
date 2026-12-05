@@ -76,7 +76,7 @@ pnpm -F frontend exec vitest run
 | `test/stream/loop/loopPlay.test.ts` | `loopPlay` | `src/stream/loop/loopPlay.ts` | 対象でも flag=false なら再生しない / flag=true なら streamPlay |
 | `test/stream/socketFromServer/recordReqFromServer.test.ts` | `recordReqFromServer` | `src/stream/socketFromServer/recordReqFromServer.ts` | 古いタイマーが新しい録画を落とさない / 不正 timeout は無視 |
 | `test/webaudio/mute.test.ts` | `mute` | `src/webaudio/mute.ts` | muteGain を 0 へ / 1 へ戻す / 初期化前でも状態更新 |
-| `test/webRTC/callClient.test.ts` | `initWebRtcCall` / シグナリング状態 | `src/webRTC/callClient.ts` | RTCPeerConnection / MediaStream / DOM をモック。置換中の古い answer・offer が新しい通話を壊さない / disconnected の猶予終了と connected 復帰 / 自動再生失敗時の再生ボタン / 通話開始・終了時のコントロール表示 / PC 生成失敗時の終了通知 / init の重複登録防止 |
+| `test/webRTC/callClient.test.ts` | `initWebRtcCall` / シグナリング状態 | `src/webRTC/callClient.ts` | RTCPeerConnection / MediaStream / DOM をモック。置換中の古い answer・offer が新しい通話を壊さない / disconnected の猶予終了と connected 復帰 / 自動再生失敗時の警告 / 通話終了時の映像クリア / PC 生成失敗時の終了通知 / init の重複登録防止 |
 | `test/webaudio/params/applyGlobalGain.test.ts` | `applyGlobalGain` ほか | `src/webaudio/params/applyGlobalGain.ts` | ミックスバスへの即時適用 / クランプ / 非数値スキップ / 個別キー / METRONOME / 未初期化時 |
 | `test/state/muteState.test.ts` | `onMuteChange` / `emitMuteChange` | `src/state/muteState.ts` | 通知 / 複数リスナー / 解除後の非通知 |
 | `test/quantize/quantizeStream.test.ts` | `ensureQuantizeStream` | `src/quantize/quantizeStream.ts` | 未知 stream の flag=false 登録 / beat 指定 / 既存参照を返す |

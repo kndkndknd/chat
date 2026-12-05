@@ -5,7 +5,7 @@
 //
 // 通話は faceDetectScenario の happy / surprised と WEBRTC コマンドから開始する。
 // 相手はランダム選択のほか、startWebRtcCall の targetId で指定できる。
-// 顔認識由来の通話は 60 秒ガード終了時に endWebRtcCallIfOrigin("faceDetect", "guard")
+// 顔認識由来の通話は 20 秒ガード終了時に endWebRtcCallIfOrigin("faceDetect", "guard")
 // で終了する。相手端末が切断した場合も終了する。
 
 import { randomUUID } from "crypto";
@@ -27,7 +27,7 @@ export type WebRtcCallOrigin = webRtcCallOriginType;
 
 export type WebRtcCall = webRtcCallType;
 
-// answer が返らないまま通話を保持しない。顔認識由来は60秒ガード、
+// answer が返らないまま通話を保持しない。顔認識由来は20秒ガード、
 // コマンド由来は明示終了まで残るため、シグナリング段階のタイムアウトを設ける。
 export const WEBRTC_ANSWER_TIMEOUT_MS = 15_000;
 
@@ -104,7 +104,7 @@ export const startWebRtcCall = (
     return null;
   }
 
-  // 通常は 60 秒ガードで 1 通話ずつだが、残っている場合は先に閉じる。
+  // 通常は 20 秒ガードで 1 通話ずつだが、残っている場合は先に閉じる。
   if (activeCall) endWebRtcCall("replaced");
 
   const call: WebRtcCall = {
@@ -143,7 +143,7 @@ export const endWebRtcCall = (reason = "ended"): void => {
   console.log(`[webRtcCall] end ${call.callId}: ${reason}`);
 };
 
-// 特定の発生元（顔認識の60秒ガードなど）の通話だけを終了する。
+// 特定の発生元（顔認識の20秒ガードなど）の通話だけを終了する。
 export const endWebRtcCallIfOrigin = (
   origin: WebRtcCallOrigin,
   reason = "ended",

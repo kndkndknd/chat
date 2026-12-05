@@ -38,9 +38,6 @@ const offerResolvers: Array<(value: any) => void> = [];
 
 let callClient: CallClientModule;
 let video: any;
-let endButton: any;
-let playButton: any;
-let body: any;
 
 const flushMicrotasks = async (): Promise<void> => {
   await Promise.resolve();
@@ -111,26 +108,12 @@ describe("webRTC/callClient", () => {
       play: vi.fn(() => Promise.resolve()),
       classList: { add: vi.fn(), remove: vi.fn() },
     };
-    endButton = {
-      addEventListener: vi.fn(),
-      classList: { add: vi.fn(), remove: vi.fn() },
-    };
-    playButton = {
-      addEventListener: vi.fn(),
-      classList: { add: vi.fn(), remove: vi.fn() },
-    };
-    body = {
-      classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() },
-    };
 
     (globalThis as any).MediaStream = FakeMediaStream;
     (globalThis as any).RTCPeerConnection = FakePeerConnection;
     (globalThis as any).document = {
-      body,
       getElementById: vi.fn((id: string) => {
         if (id === "callVideo") return video;
-        if (id === "callEndButton") return endButton;
-        if (id === "callPlayButton") return playButton;
         return null;
       }),
     };
@@ -255,11 +238,9 @@ describe("webRTC/callClient", () => {
     );
   });
 
-  it("自動再生に失敗したら再生ボタンを表示し、クリックで再試行する", async () => {
-    video.play = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("blocked"))
-      .mockResolvedValueOnce(undefined);
+  it("自動再生に失敗しても通話状態を維持し、警告をログする", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    video.play = vi.fn().mockRejectedValueOnce(new Error("blocked"));
 
     triggerStart({ callId: "call-a", peerId: "peer-a", role: "answerer" });
     const pcA = pcs[0];
@@ -268,36 +249,35 @@ describe("webRTC/callClient", () => {
     await flushMicrotasks();
 
     expect(video.srcObject).not.toBeNull();
-    expect(playButton.classList.add).toHaveBeenCalledWith("active");
-
-    const clickHandler = playButton.addEventListener.mock.calls.find(
-      ([event]: [string, unknown]) => event === "click",
-    )?.[1] as ((event: any) => void) | undefined;
-    expect(clickHandler).toBeDefined();
-
-    clickHandler?.({ stopPropagation: vi.fn() });
-    await flushMicrotasks();
-
-    expect(video.play).toHaveBeenCalledTimes(2);
-    expect(playButton.classList.remove).toHaveBeenCalledWith("active");
+    expect(video.play).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      "[webRtcCall] remote video play failed:",
+      expect.any(Error),
+    );
+    warn.mockRestore();
   });
 
-  it("通話開始で終了ボタンを表示し、終了で隠す", () => {
+  it("通話終了で映像をクリアする", () => {
     triggerStart({ callId: "call-a", peerId: "peer-a", role: "answerer" });
-    expect(body.classList.toggle).toHaveBeenCalledWith("call-active", true);
+    const pcA = pcs[0];
+
+    pcA.ontrack?.({ track: { kind: "video" } });
+    expect(video.srcObject).not.toBeNull();
 
     mocks.handlers.get(WEBRTC_SERVER_TO_CLIENT.CALL_END)?.({
       callId: "call-a",
       reason: "server-ended",
     });
-    expect(body.classList.toggle).toHaveBeenCalledWith("call-active", false);
+
+    expect(video.srcObject).toBeNull();
+    expect(video.classList.remove).toHaveBeenCalledWith("active");
   });
 
-  it("initWebRtcCall を複数回呼んでもハンドラとボタンリスナーを重複登録しない", () => {
+  it("initWebRtcCall を複数回呼んでもハンドラを重複登録しない", () => {
     const onCalls = mocks.socket.on.mock.calls.length;
     callClient.initWebRtcCall();
 
     expect(mocks.socket.on).toHaveBeenCalledTimes(onCalls);
-    expect(endButton.addEventListener).toHaveBeenCalledTimes(1);
+    expect(mocks.onMuteChange).toHaveBeenCalledTimes(1);
   });
 });

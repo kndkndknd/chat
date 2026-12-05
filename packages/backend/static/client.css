@@ -26,7 +26,7 @@ body #bckcnvs {
   z-index: 0;
 }
 
-/* happy 表情時の WebRTC 通話。相手映像を全画面で表示する。 */
+/* happy 表情時の WebRTC 通話。相手映像をキャンバス群の最背面に敷く。 */
 body #callVideo {
   display: none;
   position: fixed;
@@ -36,45 +36,11 @@ body #callVideo {
   height: 100vh;
   object-fit: cover;
   background: #000;
-  z-index: 100;
-  /* 通話終了ボタンを操作できるよう、全画面映像はクリックを通す。 */
+  /* #bckcnvs(0) / #videoBufferCnvs(1) / #cnvs(2) / #faceCanvas(3) より背面。 */
+  z-index: -1;
+  /* 映像はクリックを通す。 */
   pointer-events: none;
 }
 body #callVideo.active {
   display: block;
-}
-
-/* 通話中の終了ボタン。映像の直後に置き、active のときだけ表示する。 */
-body #callControls {
-  display: none;
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 101;
-  gap: 8px;
-  pointer-events: none;
-}
-body.call-active #callControls {
-  display: flex;
-}
-body #callControls button {
-  pointer-events: auto;
-  appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  font-size: 14px;
-  line-height: 1.2;
-  padding: 8px 12px;
-  cursor: pointer;
-}
-body #callControls button:hover {
-  background: rgba(0, 0, 0, 0.85);
-}
-body #callPlayButton {
-  display: none;
-}
-body #callPlayButton.active {
-  display: inline-flex;
 }

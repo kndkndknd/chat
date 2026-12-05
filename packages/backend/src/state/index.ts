@@ -6,6 +6,7 @@ import { bpmState, bpmStateDefault } from "./states/bpmState";
 import { clientState } from "./states/clientState";
 import { currentState } from "./states/currentState";
 import { flagState } from "./states/flagState";
+import { faceDetectRandomRateState } from "./states/faceDetectRandomRateState";
 import { glitchState } from "./states/glitchState";
 import { itsukiState } from "./states/itsukiState";
 import { previousState } from "./states/previousState";
@@ -21,6 +22,7 @@ export {
   clientState,
   currentState,
   defaultFilterState,
+  faceDetectRandomRateState,
   flagState,
   glitchState,
   itsukiState,

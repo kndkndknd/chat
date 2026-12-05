@@ -1,5 +1,7 @@
 import { currentState } from "./states/currentState";
+import { faceDetectRandomRateState } from "./states/faceDetectRandomRateState";
 import { previousState } from "./states/previousState";
+import { sampleRateState } from "./states/sampleRateState";
 
 /**
  * 再起動直後に、前回プロセスの再生状態を引き継がないようにする。
@@ -20,4 +22,11 @@ export const resetRuntimeStreamState = (): void => {
     previousState.stream[stream] = false;
   }
   previousState.RECORD = false;
+
+  // 顔認識シナリオが有効化した CHAT randomrate が再起動で残らないようにする。
+  // 操作者が有効化した randomrate はマーカーが false のため変更しない。
+  if (faceDetectRandomRateState.CHAT) {
+    sampleRateState.randomrate.CHAT = false;
+    faceDetectRandomRateState.CHAT = false;
+  }
 };

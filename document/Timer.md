@@ -36,8 +36,8 @@
 
 ### 2.2 顔検出シナリオ
 - `faceDetectScenario` のステップ遅延・スナップショット協調遅延・顔検出ブロック時間の算出は削除済み。
-- 現在は全ストリーム停止・10秒録画要求を全表情で行い、`neutral` と `sad` / `angry` / `fearful` / `disgusted` のとき CHAT と PLAYBACK を開始する。負の4表情は GLITCH.CHAT を有効化し、60秒ガード終了時に解除する。`happy` / `surprised` は CHAT と WebRTC 通話を開始する。
-- 実行後60秒間は多重実行をガードし、60秒時点で `execStop("all")`・WebRTC 通話終了・GLITCH.CHAT 解除を行ってガード解除する。
+- 現在は10秒録画要求を全表情で行い、認識時はストリームを停止しない（停止は20秒ガード終了時）。`neutral` と `sad` / `angry` / `fearful` / `disgusted` のときは CHAT と PLAYBACK を即時開始する。負の4表情は GLITCH.CHAT を有効化し、20秒ガード終了時に解除する。`neutral` / `surprised` は CHAT の randomrate も20秒間だけ有効化する（事前に有効な場合は維持）。`happy` / `surprised` は WebRTC 通話を即時開始し、5秒後に CHAT を開始する。
+- 実行後20秒間は多重実行をガードし、20秒時点で `execStop("all")`・WebRTC 通話終了・このシナリオが有効化した GLITCH.CHAT / CHAT randomrate の解除を行ってガード解除する。
 - CHAT 開始時は5秒後に CHAT の宛先を全クライアントへ広げる `setTimeout` がある。
 
 ---
@@ -239,7 +239,7 @@
 | 定数 / 値 | 値 | ファイル | 用途 |
 |---|---|---|---|
 | `INTERVAL_MS` | 1,500,000ms(25分) | scenarioItsuki.ts | シナリオ周期 |
-| `GUARD_MS` | 60,000ms | faceDetectScenario.ts | 多重実行ガード / 60秒後全停止 |
+| `GUARD_MS` | 20,000ms | faceDetectScenario.ts | 多重実行ガード / 20秒後全停止 |
 | 絶対時刻上限 | 10,800,000ms(3時間) | splitTimerCmd.ts | スケジュール絶対/相対分岐 |
 | 再接続基準/上限 | 1,000 / 30,000ms | SocketFacade.ts | 指数バックオフ（現行） |
 | `RECORD_TIMEOUT_MS` | 10,000ms | recordEmit.ts | 録音時間 |

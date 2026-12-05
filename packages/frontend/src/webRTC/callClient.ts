@@ -1,12 +1,12 @@
 // happy 表情時の 1 対 1 WebRTC 通話（クライアント側）。
 //
 // サーバは offer / answer / ICE を転送するだけで、メディアは端末間の P2P。
-// TURN / STUN は使わない（同一 LAN 前提）。通話はサーバの 60 秒ガード終了時に
+// TURN / STUN は使わない（同一 LAN 前提）。通話はサーバの 20 秒ガード終了時に
 // webRtcCallEndFromServer で終了する。
 //
-// 映像は #callVideo を全画面オーバーレイとして表示する。音声はグローバル
+// 映像は #callVideo をキャンバス群の最背面に敷く。音声はグローバル
 // ミュート（flagState.mute）に追従する。自動再生が拒否された場合は
-// #callPlayButton を表示し、ユーザー操作で再生を再試行する。
+// 警告をログするだけで、通話状態は維持する。
 //
 // 非同期処理（createOffer / setRemoteDescription など）の途中で通話が
 // 置換・終了されることがあるため、await の後は必ず接続と callId を
@@ -48,8 +48,6 @@ let role: WebRtcRole | null = null;
 let pendingCandidates: RTCIceCandidateInit[] = [];
 let remoteStream: MediaStream | null = null;
 let remoteVideo: HTMLVideoElement | null = null;
-let endButton: HTMLButtonElement | null = null;
-let playButton: HTMLButtonElement | null = null;
 let disconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 const getRemoteVideo = (): HTMLVideoElement | null => {
@@ -58,27 +56,6 @@ const getRemoteVideo = (): HTMLVideoElement | null => {
     remoteVideo = document.getElementById("callVideo") as HTMLVideoElement | null;
   }
   return remoteVideo;
-};
-
-const getEndButton = (): HTMLButtonElement | null => {
-  if (typeof document === "undefined") return null;
-  if (!endButton) {
-    endButton = document.getElementById("callEndButton") as HTMLButtonElement | null;
-  }
-  return endButton;
-};
-
-const getPlayButton = (): HTMLButtonElement | null => {
-  if (typeof document === "undefined") return null;
-  if (!playButton) {
-    playButton = document.getElementById("callPlayButton") as HTMLButtonElement | null;
-  }
-  return playButton;
-};
-
-const setCallControlsVisible = (visible: boolean): void => {
-  if (typeof document === "undefined" || !document.body) return;
-  document.body.classList.toggle("call-active", visible);
 };
 
 const emit = (event: webRtcClientToServerEventType, data: unknown): void => {
@@ -117,8 +94,6 @@ const teardown = (reason?: string): void => {
   pendingCandidates = [];
   remoteStream = null;
 
-  hidePlayPrompt();
-  setCallControlsVisible(false);
   const video = getRemoteVideo();
   if (video) {
     video.srcObject = null;
@@ -149,37 +124,18 @@ const showOverlay = (): void => {
   video.muted = flagState.mute;
 };
 
-const showPlayPrompt = (): void => {
-  const button = getPlayButton();
-  if (!button) return;
-  button.classList.add("active");
-};
-
-function hidePlayPrompt(): void {
-  const button = getPlayButton();
-  if (!button) return;
-  button.classList.remove("active");
-}
-
 const playRemoteVideo = (): void => {
   const video = getRemoteVideo();
   if (!video) return;
-  const activeCallId = callId;
-  hidePlayPrompt();
   try {
     const result = video.play();
     if (result && typeof result.catch === "function") {
       result.catch((error) => {
-        // 通話が終了・置換された後の失敗ではプロンプトを出さない。
-        if (!pc || callId !== activeCallId) return;
         console.warn("[webRtcCall] remote video play failed:", error);
-        showPlayPrompt();
       });
     }
   } catch (error) {
-    if (!pc || callId !== activeCallId) return;
     console.warn("[webRtcCall] remote video play failed:", error);
-    showPlayPrompt();
   }
 };
 
@@ -379,9 +335,6 @@ const startCall = async (data: CallStart): Promise<void> => {
     return;
   }
 
-  // メディアが届く前でも通話を終了できるよう、シグナリング開始時点で
-  // 終了ボタンを表示する。
-  setCallControlsVisible(true);
   log(`start as ${assignedRole} (peer: ${activePeerId})`);
 
   if (assignedRole === "offerer") {
@@ -439,14 +392,6 @@ export const initWebRtcCall = (): void => {
     teardown("socket-disconnected");
   });
 
-  getEndButton()?.addEventListener("click", (event) => {
-    event.stopPropagation();
-    hangup("user-hangup");
-  });
-  getPlayButton()?.addEventListener("click", (event) => {
-    event.stopPropagation();
-    playRemoteVideo();
-  });
   onMuteChange((muted) => {
     const video = getRemoteVideo();
     if (video && video.srcObject) {

@@ -1,6 +1,6 @@
 # RANDOM RATE（サンプルレートのランダマイズ）
 
-> 最終更新: 2026-11-24
+> 最終更新: 2026-12-05
 > 対象: `RANDOM RATE ...` コマンドと `sampleRateState`
 
 ## 概要
@@ -33,6 +33,16 @@
 起動時は Redis の `state:sampleRateState` を読み込み、ソース上の初期値へ上書きマージします。
 そのため、既存の Redis 状態がある場合は上記の初期値は適用されません。
 初期値に戻したい場合はサーバ停止中に `state:sampleRateState` を削除してから再起動してください。
+
+### 顔認識シナリオによる一時的な有効化
+
+`faceDetectScenario` は `neutral` / `surprised` の顔認識時に、CHAT の `randomrate` を20秒間だけ有効化します。
+
+- 対象は `CHAT` のみ。`PLAYBACK` / `TIMELAPSE` / `EMPTY` は変更しません。
+- 事前に `randomrate.CHAT` が true の場合は変更せず、ガード終了時も解除しません。
+- このシナリオが false から true にした場合だけ、20秒ガード終了時に false に戻します。
+- 再起動時に true が残らないよう、所有権マーカー `state:faceDetectRandomRate` を保存します。起動時の `resetRuntimeStreamState()` は、マーカーが true なら `randomrate.CHAT` を false に戻します。
+- `RANDOM RATE CHAT ...` コマンドで操作した値は、マーカーが false の限り起動時にも維持されます。
 
 ## コマンド一覧
 

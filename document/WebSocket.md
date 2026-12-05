@@ -127,7 +127,7 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 | `gainFromClient` | `gainStateType` | `gainFromClient()` でゲイン設定を反映 |
 | `gainReqFromClient` | なし | `gainReqFromClient()` で現在のゲイン設定を返す |
 | `rotateReqFromClient` | `boolean` | `m5Switch("rotation", data)` で M5Stack の回転を制御 |
-| `faceDetectFromClient` | `{ x, width, height, expression? }` | 顔検出カウンタをインクリメントし、`faceDetectScenario(expression, id)` を実行（全停止・録画・60秒ガード、`neutral` と `sad` / `angry` / `fearful` / `disgusted` は CHAT + PLAYBACK 開始、負の4表情は GLITCH.CHAT を有効化しガード終了時に解除、`happy` / `surprised` は CHAT + WebRTC 通話を開始） |
+| `faceDetectFromClient` | `{ x, width, height, expression? }` | 顔検出カウンタをインクリメントし、`faceDetectScenario(expression, id)` を実行（録画・20秒ガード。認識時は停止せず、停止はガード終了時。`neutral` と `sad` / `angry` / `fearful` / `disgusted` は CHAT + PLAYBACK を即時開始、`neutral` / `surprised` は CHAT randomrate を20秒間有効化、負の4表情は GLITCH.CHAT を有効化しガード終了時に解除、`happy` / `surprised` は WebRTC 通話を即時開始し5秒後に CHAT を開始） |
 | `webRtcOfferFromClient` | `{ callId, to, offer }` | 通話相手へ offer を転送（offerer のみ） |
 | `webRtcAnswerFromClient` | `{ callId, to, answer }` | offerer へ answer を転送（answerer のみ） |
 | `webRtcIceFromClient` | `{ callId, to, candidate }` | 通話相手へ ICE candidate を転送 |
