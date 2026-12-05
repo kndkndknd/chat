@@ -3,7 +3,7 @@ import * as Https from "https";
 import * as Http from "http";
 
 import { buffStateType, gainStateType } from "../../../../types";
-import { currentState, flagState } from "../state";
+import { currentState, clientState, flagState } from "../state";
 import {
   isChatData,
   isConnectData,
@@ -42,6 +42,7 @@ import {
 } from "./heartbeat";
 import { handleWebRtcSignalMessage } from "./webRtcMessage";
 import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
+import { checkFaceDetectSender } from "./faceDetectGuard";
 
 let strings = "";
 
@@ -78,6 +79,8 @@ export const wsServer = (
     const ipAddress = rawAddress.includes("::ffff:")
       ? rawAddress.split("::ffff:")[1]
       : rawAddress;
+    // 接続単位の faceDetectFromClient レート制限（最終受信時刻）。
+    let lastFaceDetectAt = 0;
 
     facade.addClient(id, ws);
     // WebSocket の死活監視。pong が返らない接続は heartbeat 側で terminate する。
@@ -269,10 +272,27 @@ export const wsServer = (
             console.warn("invalid faceDetectFromClient data:", id);
             break;
           }
+          // 顔検出を有効にしている登録済みクライアントだけを受け付ける。
+          const now = Date.now();
+          const guard = checkFaceDetectSender(
+            clientState.client[id],
+            now,
+            lastFaceDetectAt,
+          );
+          if (guard !== "ok") {
+            console.warn(`faceDetectFromClient rejected (${guard}):`, id);
+            break;
+          }
+          lastFaceDetectAt = now;
           console.log("faceDetectFromClient", data);
-          countersRedis.increment("faceDetect").then((count) => {
-            console.log("faceDetect count:", count);
-          });
+          void countersRedis
+            .increment("faceDetect")
+            .then((count) => {
+              console.log("faceDetect count:", count);
+            })
+            .catch((error) => {
+              console.error("[ws] faceDetect counter failed:", error);
+            });
 
           await faceDetectScenario(data.expression, id);
           break;

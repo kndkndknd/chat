@@ -25,7 +25,12 @@ import { chatReq, recordReqFromServer, streamPlay, playAudioStream } from "./str
 import { setGainUI } from "./ui/gainUI";
 import { applyGlobalGain } from "./webaudio/params/applyGlobalGain";
 import { wholeCmd } from "./cmd/wholeCmd";
-import { initFaceDetection, stopFaceDetection, blockFaceDetection } from "./faceApi";
+import {
+  initFaceDetection,
+  stopFaceDetection,
+  blockFaceDetection,
+  resetFaceDetectionTracking,
+} from "./faceApi";
 import { recordAll, uploadRecording, playRecording } from "./mediaRecorder";
 import { bpmFromServer } from "./quantize/bpmFromServer";
 import {
@@ -42,6 +47,9 @@ export const socket = (): void => {
 
   // 再接続時も最新のグローバルゲインを取得する。
   socketState.socket.on("connected", () => {
+    // 切断中に正面確認済みになっていると、再接続後も再送されない。
+    // 接続のたびに解除し、次の正面確認で新しい接続 ID へ送れるようにする。
+    resetFaceDetectionTracking();
     socketState.socket.emit("gainReqFromClient");
   });
 

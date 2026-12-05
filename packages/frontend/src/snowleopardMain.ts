@@ -1,4 +1,5 @@
 import { SocketFacade } from "./socket/SocketFacade";
+import { getDeviceId } from "./clientId";
 
 const wsUrl = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`;
 socketState.socket = new SocketFacade(wsUrl);
@@ -15,6 +16,7 @@ socketState.socket.on("connected", (data) => {
       width: window.innerWidth,
       height: window.innerHeight,
       isMobile: flagState.isMobile,
+      deviceId: getDeviceId(),
     });
   }
 });

@@ -104,6 +104,8 @@ export type clientStateType = {
     [key: string]: {
       ipAddress: string;
       urlPathName: string;
+      // FACEDETECT の保存キーに使う端末識別子。未対応クライアントでは未設定。
+      deviceId?: string;
       projection: boolean;
       stream: boolean;
       mobile: boolean;
@@ -128,7 +130,8 @@ export type clientStateType = {
   sinewaveClient: string[];
   paCmdClient: string[];
   paStreamClient: string[];
-  // FACEDETECT コマンドで切り替えた状態。キーは IP + URL パス。
+  // FACEDETECT コマンドで切り替えた状態。キーは端末ID + URL パス
+  // （端末ID未対応のクライアントは従来どおり IP + URL パス）。
   faceDetectCommand: Record<string, boolean>;
 };
 

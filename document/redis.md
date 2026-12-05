@@ -125,7 +125,7 @@ redis.on("error", (err) => {
 | `state:previousState` | `previousState.ts` | 直前の text / cmd / sinewave / stream 状態 |
 | `state:sampleRateState` | `sampleRateState.ts` | sampleRate, randomrate*, randomraterange |
 | `state:webState` | `webState.ts` | flag / type / url (websocket URL) |
-| `state:faceDetectCommand` | `clientState.ts` | `clientState.faceDetectCommand`（IP + URL パス → FACEDETECT ON/OFF） |
+| `state:faceDetectCommand` | `clientState.ts` | `clientState.faceDetectCommand`（端末ID + URL パス → FACEDETECT ON/OFF。端末ID未対応時は IP + URL パス） |
 
 `bpmState`, `clientState`（ただし `clientState.faceDetectCommand` は除く）, `ioState`, `personDetectState` は (`state/index.ts` から見ても) `createPersistedState` を経由しておらず in-memory のみで保持される。
 

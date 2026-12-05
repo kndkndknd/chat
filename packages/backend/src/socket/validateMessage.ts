@@ -4,8 +4,10 @@ import type {
 } from "../../../../types";
 import { streamList } from "../data";
 import { GAIN_MAX, GAIN_MIN, isGainKey } from "../cmd/gainValue";
+import { isFaceExpression, type FaceExpression } from "../faceExpression";
 
 const MAX_SOURCE_LENGTH = 128;
+const MAX_DEVICE_ID_LENGTH = 128;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const MAX_VIDEO_CHARS = 2 * 1024 * 1024;
 const MAX_BUFFER_SIZE = 1 << 20;
@@ -41,6 +43,8 @@ export type ConnectData = {
   width?: number;
   height?: number;
   isMobile?: boolean;
+  // FACEDETECT の保存キーに使う端末識別子。未対応クライアントでは未指定。
+  deviceId?: string;
 };
 
 export const isConnectData = (value: unknown): value is ConnectData =>
@@ -49,7 +53,11 @@ export const isConnectData = (value: unknown): value is ConnectData =>
   (value.clientMode === undefined || typeof value.clientMode === "string") &&
   isOptionalNumber(value.width) &&
   isOptionalNumber(value.height) &&
-  (value.isMobile === undefined || typeof value.isMobile === "boolean");
+  (value.isMobile === undefined || typeof value.isMobile === "boolean") &&
+  (value.deviceId === undefined ||
+    (typeof value.deviceId === "string" &&
+      value.deviceId.length > 0 &&
+      value.deviceId.length <= MAX_DEVICE_ID_LENGTH));
 
 export type ChatData = {
   source: string;
@@ -146,7 +154,7 @@ export type FaceDetectData = {
   x: number;
   width: number;
   height: number;
-  expression?: string;
+  expression?: FaceExpression;
 };
 
 export const isFaceDetectData = (value: unknown): value is FaceDetectData =>
@@ -154,7 +162,7 @@ export const isFaceDetectData = (value: unknown): value is FaceDetectData =>
   isFiniteNumber(value.x) &&
   isFiniteNumber(value.width) &&
   isFiniteNumber(value.height) &&
-  (value.expression === undefined || typeof value.expression === "string");
+  (value.expression === undefined || isFaceExpression(value.expression));
 
 // ---- WebRTC 通話シグナリング ----------------------------------------------
 

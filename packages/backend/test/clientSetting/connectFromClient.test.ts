@@ -240,6 +240,81 @@ describe("connectFromClient", () => {
     expect(clientState.streamClient).toEqual(["idRepeatClient"]);
   });
 
+  test("deviceId を client に保存する", () => {
+    connectFromClient(
+      {
+        urlPathName: "/1",
+        isMobile: false,
+        width: 100,
+        height: 200,
+        deviceId: "device-a",
+      },
+      "idDevice",
+      "10.0.0.1",
+    );
+
+    expect((clientState.client as any).idDevice.deviceId).toBe("device-a");
+  });
+
+  test("同じ IP / URL パスでも deviceId が違えば FACEDETECT を共有しない", () => {
+    clientState.faceDetectCommand[
+      faceDetectKey("10.0.0.1", "/1", "device-a")
+    ] = true;
+    clientState.faceDetectCommand[
+      faceDetectKey("10.0.0.1", "/1", "device-b")
+    ] = false;
+
+    const data = {
+      urlPathName: "/1",
+      isMobile: false,
+      width: 100,
+      height: 200,
+    };
+    connectFromClient({ ...data, deviceId: "device-a" }, "idDa", "10.0.0.1");
+    connectFromClient({ ...data, deviceId: "device-b" }, "idDb", "10.0.0.1");
+
+    expect((clientState.client as any).idDa.facedetection).toBe(true);
+    expect((clientState.client as any).idDb.facedetection).toBe(false);
+  });
+
+  test("deviceId が同じなら IP が変わっても FACEDETECT を復元する", () => {
+    clientState.faceDetectCommand[
+      faceDetectKey("10.0.0.1", "/1", "device-a")
+    ] = true;
+
+    connectFromClient(
+      {
+        urlPathName: "/1",
+        isMobile: false,
+        width: 100,
+        height: 200,
+        deviceId: "device-a",
+      },
+      "idMoved",
+      "10.0.0.2",
+    );
+
+    expect((clientState.client as any).idMoved.facedetection).toBe(true);
+  });
+
+  test("deviceId があっても旧 IP + パスキーの保存値を移行する", () => {
+    clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")] = true;
+
+    connectFromClient(
+      {
+        urlPathName: "/1",
+        isMobile: false,
+        width: 100,
+        height: 200,
+        deviceId: "device-a",
+      },
+      "idLegacy",
+      "10.0.0.1",
+    );
+
+    expect((clientState.client as any).idLegacy.facedetection).toBe(true);
+  });
+
   test("updateClientSize は登録済みクライアントの position を更新する", () => {
     connectFromClient(
       {

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   initFaceDetection: vi.fn(),
   stopFaceDetection: vi.fn(),
   blockFaceDetection: vi.fn(),
+  resetFaceDetectionTracking: vi.fn(),
   recordAll: vi.fn(),
   uploadRecording: vi.fn(),
   playRecording: vi.fn(),
@@ -69,6 +70,7 @@ vi.mock("../../src/faceApi", () => ({
   initFaceDetection: mocks.initFaceDetection,
   stopFaceDetection: mocks.stopFaceDetection,
   blockFaceDetection: mocks.blockFaceDetection,
+  resetFaceDetectionTracking: mocks.resetFaceDetectionTracking,
 }));
 vi.mock("../../src/mediaRecorder", () => ({
   recordAll: mocks.recordAll,
@@ -140,9 +142,10 @@ describe("socket handler wiring", () => {
     );
   });
 
-  it("connected で gainReqFromClient を送る", () => {
+  it("connected で正面確認をリセットし gainReqFromClient を送る", () => {
     fire("connected");
 
+    expect(mocks.resetFaceDetectionTracking).toHaveBeenCalledTimes(1);
     expect(fakeSocket.emit).toHaveBeenCalledWith("gainReqFromClient");
   });
 

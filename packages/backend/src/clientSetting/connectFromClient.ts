@@ -69,15 +69,18 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
 
     // /1, /2 のルーティングでは URL から顔検出を有効化しない。
     // FACEDETECT コマンドで保存された値があれば、それだけを反映する。
+    const deviceId = data.deviceId ?? existing?.deviceId;
     const facedetection = getPersistedFacedetection(
       ipAddress,
       data.urlPathName,
       false,
+      deviceId,
     );
     const hanged = data.urlPathName === "/3";
 
     clientState.client[id] = {
       ipAddress,
+      deviceId,
       stream: true,
       urlPathName: data.urlPathName,
       projection: false,
@@ -158,10 +161,12 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
         ipAddress,
         data.urlPathName,
         data.urlPathName.includes("face"),
+        data.deviceId,
       );
       if (data.urlPathName.includes("project")) {
         clientState.client[sockId] = {
           ipAddress,
+          deviceId: data.deviceId,
           stream: true,
           urlPathName: data.urlPathName,
           projection: true,
@@ -189,6 +194,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
 
         clientState.client[sockId] = {
           ipAddress,
+          deviceId: data.deviceId,
           stream: true,
           urlPathName: data.urlPathName,
           projection: false,
@@ -265,10 +271,12 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
     console.log(sockId + " is noStream Client");
     const existing = clientState.client[sockId];
     const position = existing?.position ?? floatingPosition(sockId);
+    const deviceId = data.deviceId ?? existing?.deviceId;
 
     clientState.client[sockId] = {
       ...existing,
       ipAddress,
+      deviceId,
       stream: false,
       urlPathName: data.urlPathName,
       projection: false,
@@ -281,6 +289,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
         ipAddress,
         data.urlPathName,
         false,
+        deviceId,
       ),
       hanged: false,
     };

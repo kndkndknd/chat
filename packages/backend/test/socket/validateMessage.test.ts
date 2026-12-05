@@ -37,6 +37,11 @@ describe("validateMessage", () => {
     ).toBe(true);
     expect(isConnectData({ width: 100 })).toBe(false);
     expect(isConnectData({ urlPathName: "/1", width: "100" })).toBe(false);
+    expect(isConnectData({ urlPathName: "/1", deviceId: "device-1" })).toBe(
+      true,
+    );
+    expect(isConnectData({ urlPathName: "/1", deviceId: "" })).toBe(false);
+    expect(isConnectData({ urlPathName: "/1", deviceId: 1 })).toBe(false);
   });
 
   test("chatFromClient の audio / source を検証する", () => {
@@ -133,6 +138,14 @@ describe("validateMessage", () => {
     ).toBe(true);
     expect(
       isFaceDetectData({ x: 1, width: 100, height: 100, expression: 1 }),
+    ).toBe(false);
+    expect(
+      isFaceDetectData({
+        x: 1,
+        width: 100,
+        height: 100,
+        expression: "unknown",
+      }),
     ).toBe(false);
     expect(isFaceDetectData({ x: 1 })).toBe(false);
   });

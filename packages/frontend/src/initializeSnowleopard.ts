@@ -1,4 +1,5 @@
 import { SocketFacade } from "./socket/SocketFacade";
+import { getDeviceId } from "./clientId";
 import {
   flagState,
   sensorState,
@@ -85,6 +86,7 @@ export const initializeSnowleopard = async (
     width: window.innerWidth,
     height: window.innerHeight,
     isMobile: sensorState.isMobile,
+    deviceId: getDeviceId(),
   });
 
   if (sensorState.isMobile) {

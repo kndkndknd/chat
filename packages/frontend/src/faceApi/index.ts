@@ -1,6 +1,10 @@
 import * as faceapi from "face-api.js";
 import { canvasElement } from "../canvasEvent/canvasElement";
 import { socketState } from "../state";
+import {
+  pickPrimaryFace,
+  selectExpression,
+} from "./faceSelection";
 
 const MODEL_URL = "/models";
 // 顔の向きの許容範囲。鼻先が顔の中心からこの割合以内なら「正面に近い」とみなす（正面±40%）。
@@ -14,16 +18,6 @@ const FRONTAL_CONFIRM_MS = 200;
 // メインスレッド/GPU を専有するため、同居する描画・消去ペイント等が遅れる。
 // /1,/2 端末の表示終了の即時性を上げるため間引いている（以前は 100ms → 250ms）。
 const DETECT_INTERVAL_MS = 300;
-
-// face-api.js が返す表情ラベル（FaceExpressions の 7 クラス）。
-type FaceExpression =
-  | "neutral"
-  | "happy"
-  | "sad"
-  | "angry"
-  | "fearful"
-  | "disgusted"
-  | "surprised";
 
 let overlayCanvas: HTMLCanvasElement | null = null;
 let active = false;
@@ -122,10 +116,16 @@ export async function initFaceDetection(): Promise<void> {
   detectLoop();
 }
 
-export function stopFaceDetection(): void {
-  active = false;
+// 正面確認の状態だけを破棄する。検出ループ自体は止めない。
+// WebSocket 再接続時に呼び、切断中に取りこぼした認識イベントを再送できるようにする。
+export function resetFaceDetectionTracking(): void {
   wasFrontal = false;
   frontalSince = null;
+}
+
+export function stopFaceDetection(): void {
+  active = false;
+  resetFaceDetectionTracking();
   hideCapturedFrame();
   if (overlayCanvas) {
     const ctx = overlayCanvas.getContext("2d");
@@ -181,14 +181,15 @@ async function detectOnce(canvas: HTMLCanvasElement): Promise<void> {
     const ctx = canvas.getContext("2d")!;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    if (detections.length > 0) {
+    const primary = pickPrimaryFace(resized);
+    if (primary) {
       faceapi.draw.drawFaceLandmarks(canvas, resized);
-      const { x, width, height } = resized[0].detection.box;
+      const { x, width, height } = primary.detection.box;
 
       // 68点ランドマークから顔の向きを推定する。
       // 左右の顎輪郭の中点（顔の中心）に対する鼻先の水平オフセットを、
       // 顔の半幅で正規化した値で正面度を測る（中央=0、真横=±1）。
-      const positions = resized[0].landmarks.positions;
+      const positions = primary.landmarks.positions;
       const leftJaw = positions[0];
       const rightJaw = positions[16];
       const noseTip = positions[30];
@@ -204,9 +205,10 @@ async function detectOnce(canvas: HTMLCanvasElement): Promise<void> {
             frontalSince = Date.now();
           } else if (Date.now() - frontalSince >= FRONTAL_CONFIRM_MS) {
             // 正面が FRONTAL_CONFIRM_MS 以上継続したので、認識成立のタイミングで
-            // 先頭の顔の表情（最大確率）により分岐する。7 クラスの確率の合計は 1。
-            const expression = resized[0].expressions.asSortedArray()[0]
-              .expression as FaceExpression;
+            // 主顔の表情（確信度を考慮）により分岐する。
+            const expression = selectExpression(
+              primary.expressions.asSortedArray(),
+            );
 
             // switch (expression) {
             //   // 特に感情のない表情（無表情）のときだけ、既存の処理を実行する。

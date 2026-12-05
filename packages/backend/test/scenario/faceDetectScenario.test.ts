@@ -69,6 +69,7 @@ describe("faceDetectScenario", () => {
     await faceDetectScenario("neutral", "c1");
 
     expect(mocks.execStop).toHaveBeenCalledTimes(1);
+    expect(mocks.execStop).toHaveBeenNthCalledWith(1, "all");
     expect(mocks.chatReqEmit).toHaveBeenCalledWith("c1");
     expect(mocks.recordEmit).toHaveBeenCalledWith("c1", false);
     expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
@@ -161,6 +162,7 @@ describe("faceDetectScenario", () => {
         TIMELAPSE: false,
       });
       expect(mocks.execStop).toHaveBeenCalledTimes(1);
+      expect(mocks.execStop).toHaveBeenNthCalledWith(1, "all");
       expect(mocks.recordEmit).toHaveBeenCalledWith("c1", false);
       expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
       expect(mocks.execStreamPreparation).toHaveBeenCalledWith(
@@ -183,8 +185,38 @@ describe("faceDetectScenario", () => {
     },
   );
 
+  it("事前に GLITCH.CHAT が有効な場合、負の表情のガード終了後も維持する", async () => {
+    mocks.glitchState.glitch.CHAT = true;
+
+    await faceDetectScenario("sad", "c1");
+
+    expect(mocks.glitchState.glitch.CHAT).toBe(true);
+    vi.advanceTimersByTime(GUARD_MS);
+    expect(mocks.glitchState.glitch.CHAT).toBe(true);
+  });
+
+  it("neutral は事前に有効な GLITCH.CHAT を変更しない", async () => {
+    mocks.glitchState.glitch.CHAT = true;
+
+    await faceDetectScenario("neutral", "c1");
+
+    expect(mocks.glitchState.glitch.CHAT).toBe(true);
+    vi.advanceTimersByTime(GUARD_MS);
+    expect(mocks.glitchState.glitch.CHAT).toBe(true);
+  });
+
+  it("負の表情のガード中に GLITCH.CHAT を無効化した場合、ガード終了時に再度有効化しない", async () => {
+    await faceDetectScenario("sad", "c1");
+    expect(mocks.glitchState.glitch.CHAT).toBe(true);
+
+    mocks.glitchState.glitch.CHAT = false;
+    vi.advanceTimersByTime(GUARD_MS);
+
+    expect(mocks.glitchState.glitch.CHAT).toBe(false);
+  });
+
   it("expression が無い場合は neutral 以外と同じ扱いになる", async () => {
-    await faceDetectScenario(undefined as unknown as string, "c1");
+    await faceDetectScenario(undefined, "c1");
 
     expect(mocks.execStop).toHaveBeenCalledTimes(1);
     expect(mocks.recordEmit).toHaveBeenCalledWith("c1", false);
