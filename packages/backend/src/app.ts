@@ -32,6 +32,12 @@ import {
 } from "./scenario/scenarioItsuki";
 import { synthesizeVoice } from "./voice/synthesizeVoice";
 import { faceMaskHandler } from "./removeFaceImage/faceMaskRoute";
+import {
+  disableNightMode,
+  enableNightMode,
+  isNightModeActive,
+} from "./nightMode/nightMode";
+import { startNightModeSchedule } from "./nightMode/nightModeSchedule";
 
 // import { cors } from "cors";
 // const corsOptions = {
@@ -237,6 +243,30 @@ app.post("/api/scenario", async function (req, res) {
 });
 
 
+// ナイトモードの ON/OFF を切り替える。
+// value:true で全端末の顔認識停止 + scenarioItsuki 停止 + 全端末 BLACK + ミュート。
+// value:false でナイトモードを解除する（顔認識を元の設定に復元し、BLACK とミュートを解除）。
+app.post("/api/nightmode", function (req, res) {
+  const value = req.body?.value;
+  if (typeof value !== "boolean") {
+    res
+      .status(400)
+      .json({ success: false, message: "value must be a boolean" });
+    return;
+  }
+  try {
+    if (value) {
+      enableNightMode();
+    } else {
+      disableNightMode();
+    }
+    res.json({ success: true, nightmode: isNightModeActive() });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ success: false, message: "Something went wrong" });
+  }
+});
+
 // CLEAR BUFFER 相当の処理を HTTP から実行する。
 // body.stream を省略すると全ストリームのバッファをクリア（CHAT/EMPTY/KICK/SNARE/HAT は除外）、
 // 指定すると該当ストリームのバッファのみクリアする。
@@ -352,5 +382,9 @@ loadAllStates()
     muteReqEmit(flagState.mute);
   })
   .then(() => initStreams())
+  .then(() => {
+    // 起動時点で夜間ウィンドウ内なら即 ON。以降 1 分ごとに境界を判定する。
+    startNightModeSchedule();
+  })
   .catch((err) => console.error("Redis init error:", err));
 cmdLogging("START");

@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   randomStreamOrder: vi.fn(),
   voiceChange: vi.fn(),
   setMute: vi.fn(),
+  enableNightMode: vi.fn(),
+  disableNightMode: vi.fn(),
+  isNightModeActive: vi.fn(),
   loopToggle: vi.fn(),
   sinewaveChange: vi.fn(),
   m5Switch: vi.fn(),
@@ -69,6 +72,11 @@ vi.mock("../../src/parameterChange/voiceChange", () => ({
   voiceChange: mocks.voiceChange,
 }));
 vi.mock("../../src/cmd/mute", () => ({ setMute: mocks.setMute }));
+vi.mock("../../src/nightMode/nightMode", () => ({
+  enableNightMode: mocks.enableNightMode,
+  disableNightMode: mocks.disableNightMode,
+  isNightModeActive: mocks.isNightModeActive,
+}));
 vi.mock("../../src/stream/loop/loopToggle", () => ({
   loopToggle: mocks.loopToggle,
 }));
@@ -104,6 +112,7 @@ describe("execEnter", () => {
     });
     mocks.getActiveWebRtcCall.mockReturnValue(null);
     mocks.startWebRtcCall.mockReturnValue(null);
+    mocks.isNightModeActive.mockReturnValue(false);
     vi.spyOn(Math, "random").mockReturnValue(0);
   });
 
@@ -159,6 +168,14 @@ describe("execEnter", () => {
 
     await execEnter("UNMUTE", "c1");
     expect(mocks.setMute).toHaveBeenCalledWith(false);
+  });
+
+  it("NIGHTMODE / MORNINGMODE はナイトモードを切り替える", async () => {
+    await execEnter("NIGHTMODE", "c1");
+    expect(mocks.enableNightMode).toHaveBeenCalledTimes(1);
+
+    await execEnter("MORNINGMODE", "c1");
+    expect(mocks.disableNightMode).toHaveBeenCalledTimes(1);
   });
 
   it("PREVIOUS は cmdList 経由で execCmd へ渡す", async () => {
@@ -232,6 +249,34 @@ describe("execEnter", () => {
       "missing",
     );
     expect(mocks.clientSettingEmit).not.toHaveBeenCalled();
+  });
+
+  it("ナイトモード中の FACEDETECT は強制OFFのままで保存しない", async () => {
+    clientState.client.c1 = {
+      index: 1,
+      self: false,
+      facedetection: true,
+      hanged: false,
+      ipAddress: "10.0.0.1",
+      urlPathName: "/1",
+    } as any;
+    mocks.isNightModeActive.mockReturnValue(true);
+
+    await execEnter("FACEDETECT", "c1");
+
+    expect(clientState.client.c1.facedetection).toBe(false);
+    expect(
+      clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")],
+    ).toBeUndefined();
+    expect(mocks.clientSettingEmit).toHaveBeenCalledWith(
+      { facedetection: false, hanged: false },
+      "c1",
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT false (night mode)",
+      true,
+      "c1",
+    );
   });
 
   it("NUMBER は各クライアントの index を表示する", async () => {

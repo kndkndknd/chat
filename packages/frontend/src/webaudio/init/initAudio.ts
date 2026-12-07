@@ -36,13 +36,21 @@ export const initAudio = async (
   // 最終出力だけを 0 にできるよう、masterPanner の後段に置く。
   gainState.muteGain = contextState.audioContext.createGain();
   gainState.muteGain.gain.setValueAtTime(flagState.mute ? 0 : 1, 0);
+  // ナイトモード専用の最終出力ゲイン。通常の MUTE や MASTER 音量設定とは
+  // 独立して 0 にできるよう、masterPanner と muteGain の間に置く。
+  gainState.nightModeGain = contextState.audioContext.createGain();
+  gainState.nightModeGain.gain.setValueAtTime(
+    flagState.nightMode ? 0 : 1,
+    0,
+  );
   stereoPannerState.masterPanner = contextState.audioContext.createStereoPanner();
   stereoPannerState.masterPanner.pan.setValueAtTime(
     stereoPannerState.masterPannerParam,
     0,
   );
   gainState.masterGain.connect(stereoPannerState.masterPanner);
-  stereoPannerState.masterPanner.connect(gainState.muteGain);
+  stereoPannerState.masterPanner.connect(gainState.nightModeGain);
+  gainState.nightModeGain.connect(gainState.muteGain);
   gainState.muteGain.connect(contextState.audioContext.destination);
   // console.log(gainState.masterGain.gain.maxValue);
 

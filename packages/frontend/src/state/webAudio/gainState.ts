@@ -1,6 +1,7 @@
 export const gainState = {
   masterGain: null as GainNode | null,
   muteGain: null as GainNode | null,
+  nightModeGain: null as GainNode | null,
   chatGain: null as GainNode | null,
   sinewaveMixGain: null as GainNode | null,
   feedbackMixGain: null as GainNode | null,

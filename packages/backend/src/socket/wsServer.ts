@@ -43,6 +43,7 @@ import {
 import { handleWebRtcSignalMessage } from "./webRtcMessage";
 import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
 import { checkFaceDetectSender } from "./faceDetectGuard";
+import { applyNightModeToClient } from "../nightMode/nightMode";
 
 let strings = "";
 
@@ -119,6 +120,9 @@ export const wsServer = (
           const result = connectFromClient(data, id, ipAddress);
           if (result) {
             ws.send(JSON.stringify({ type: "debugFromServer" }));
+            // ナイトモード作動中なら、この端末も顔認識OFF＋BLACK＋ミュートに合わせる。
+            // emitClientSettings の前に facedetection を false にしておく。
+            applyNightModeToClient(id);
             emitClientSettings(id);
             // 接続直後の同期を取りこぼしても、初期化完了後の登録時に再送する。
             muteReqEmit(flagState.mute, id);

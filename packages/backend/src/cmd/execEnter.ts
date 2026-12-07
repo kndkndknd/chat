@@ -12,6 +12,11 @@ import { stringEmit, emojiEmit, torchCmdEmit, voiceEmit } from "../socket/ioEmit
 import { setMute } from "./mute";
 import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
 import { persistFacedetection } from "../clientSetting/faceDetectPersistence";
+import {
+  enableNightMode,
+  disableNightMode,
+  isNightModeActive,
+} from "../nightMode/nightMode";
 
 import { parameterList } from "../data";
 import { sinewaveChange } from "./sinewaveChange";
@@ -152,6 +157,10 @@ export const execEnter = async (
     loopToggle();
   } else if (strings === "MUTE" || strings === "UNMUTE") {
     setMute(strings === "MUTE");
+  } else if (strings === "NIGHTMODE") {
+    enableNightMode();
+  } else if (strings === "MORNINGMODE") {
+    disableNightMode();
   } else if (strings === "NO" || strings === "NUMBER") {
     Object.keys(clientState.client).forEach((id) => {
       console.log(id);
@@ -186,6 +195,14 @@ export const execEnter = async (
     const client = clientState.client[id];
     if (!client) {
       stringEmit("FACEDETECT: client is not registered", true, id);
+      return;
+    }
+    // ナイトモード中は顔認識を強制OFFにする。ONにはできず、保存値も変更しない
+    // （解除時に保存済みの設定へ戻せるようにするため）。
+    if (isNightModeActive()) {
+      client.facedetection = false;
+      emitClientSettings(id);
+      stringEmit("FACEDETECT false (night mode)", true, id);
       return;
     }
     client.facedetection = !client.facedetection;

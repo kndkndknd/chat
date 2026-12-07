@@ -52,6 +52,14 @@ describe("receiveEnter", () => {
     expect(execEnter).toHaveBeenCalledWith("WEBRTC", "c1");
   });
 
+  it("NIGHTMODE / MORNINGMODE を execEnter へ渡す", async () => {
+    await receiveEnter("NIGHTMODE", "c1");
+    expect(execEnter).toHaveBeenCalledWith("NIGHTMODE", "c1");
+
+    await receiveEnter("MORNINGMODE", "c1");
+    expect(execEnter).toHaveBeenCalledWith("MORNINGMODE", "c1");
+  });
+
   it("CHAT を execStreamPreparation へ渡す", async () => {
     await receiveEnter("CHAT", "c1");
 

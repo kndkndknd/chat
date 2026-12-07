@@ -151,6 +151,26 @@ export const muteReqEmit = (flag: boolean, target?: string) => {
   }
 };
 
+// ナイトモード用の全画面 BLACK 切り替え。
+export const blackModeEmit = (flag: boolean, target?: string) => {
+  const event = flag ? "blackFromServer" : "blackOffFromServer";
+  if (target === undefined) {
+    ioState?.io.emit(event);
+  } else {
+    ioState?.io.to(target).emit(event);
+  }
+};
+
+// ナイトモード用の音声ミュート切り替え。通常の MUTE/UNMUTE とは独立している。
+export const masterMuteEmit = (flag: boolean, target?: string) => {
+  const event = flag ? "masterMuteFromServer" : "masterUnmuteFromServer";
+  if (target === undefined) {
+    ioState?.io.emit(event);
+  } else {
+    ioState?.io.to(target).emit(event);
+  }
+};
+
 // PLAYVIDEOBUFFER: バックエンドが保持した録画を対象クライアントへ送り返す。
 // フロントは mediaRecFromServer 受信時に playRecording で再生する。
 export const videoBufferEmit = (

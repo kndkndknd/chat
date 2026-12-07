@@ -1,5 +1,6 @@
 import { contextState, flagState, gainState, stereoPannerState } from "./state";
 import { onMuteChange } from "./state/muteState";
+import { onNightModeChange } from "./nightAudio";
 
 type VoiceData = { text: string; lang: string; volume?: number };
 
@@ -27,6 +28,18 @@ if (
 onMuteChange((flag) => {
   if (
     flag &&
+    typeof speechSynthesis !== "undefined" &&
+    typeof speechSynthesis.cancel === "function"
+  ) {
+    speechSynthesis.cancel();
+  }
+});
+
+// ナイトモード中も speechSynthesis は Web Audio の nightModeGain を通らないため、
+// 新しい発話を止め、再生中の発話もキャンセルする。
+onNightModeChange((active) => {
+  if (
+    active &&
     typeof speechSynthesis !== "undefined" &&
     typeof speechSynthesis.cancel === "function"
   ) {
@@ -131,8 +144,9 @@ const createUtterance = (
 
 const speakWithSpeechSynthesis = (data: VoiceData): void => {
   // 中央パスの speechSynthesis は Web Audio の muteGain を通らない。
-  // MUTE 中は新しい発話を開始しない（再生中の停止は onMuteChange 側で行う）。
-  if (flagState.mute) return;
+  // MUTE / ナイトモード中は新しい発話を開始しない
+  // （再生中の停止は onMuteChange / onNightModeChange 側で行う）。
+  if (flagState.mute || flagState.nightMode) return;
   if (
     typeof speechSynthesis === "undefined" ||
     typeof SpeechSynthesisUtterance === "undefined"

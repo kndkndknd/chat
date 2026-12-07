@@ -80,7 +80,9 @@ export const receiveEnter = async (
     strings === "EMOJI" ||
     strings === "LOOP" ||
     strings === "MUTE" ||
-    strings === "UNMUTE"
+    strings === "UNMUTE" ||
+    strings === "NIGHTMODE" ||
+    strings === "MORNINGMODE"
   ) {
     execEnter(strings, id);
   } else if (strings === "STOP") {

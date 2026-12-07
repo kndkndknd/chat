@@ -9,6 +9,7 @@ export const flagState = {
   timelapse: false,
   emoji: false,
   mute: false,
+  nightMode: false,
   socketId: "",
   gpsFlag: false,
   accelarateFlag: false,

@@ -41,6 +41,8 @@ import { streamReq } from "./stream/streamReq";
 import { voice } from "./voice";
 import { mute } from "./webaudio";
 import { initWebRtcCall } from "./webRTC/callClient";
+import { enableBlackMode, disableBlackMode } from "./blackMode";
+import { setNightModeAudio } from "./nightAudio";
 
 export const socket = (): void => {
   initWebRtcCall();
@@ -51,6 +53,26 @@ export const socket = (): void => {
     // 接続のたびに解除し、次の正面確認で新しい接続 ID へ送れるようにする。
     resetFaceDetectionTracking();
     socketState.socket.emit("gainReqFromClient");
+  });
+
+  // ナイトモード: 全画面暗転。
+  socketState.socket.on("blackFromServer", () => {
+    enableBlackMode();
+  });
+
+  // ナイトモード解除時: 全画面暗転を解除する。
+  socketState.socket.on("blackOffFromServer", () => {
+    disableBlackMode();
+  });
+
+  // ナイトモード移行時: 最終出力をミュートする。
+  socketState.socket.on("masterMuteFromServer", () => {
+    setNightModeAudio(true);
+  });
+
+  // ナイトモード解除時: 最終出力のミュートを解除する。
+  socketState.socket.on("masterUnmuteFromServer", () => {
+    setNightModeAudio(false);
   });
 
   socketState.socket.on("accelarateFlagFromServer", () => {

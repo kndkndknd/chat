@@ -24,6 +24,7 @@ import type {
 } from "../../../../types";
 import { flagState, socketState, streamState } from "../state";
 import { onMuteChange } from "../state/muteState";
+import { onNightModeChange } from "../nightAudio";
 import { WEBRTC_CLIENT_TO_SERVER, WEBRTC_SERVER_TO_CLIENT } from "./events";
 
 type WebRtcRole = webRtcRoleType;
@@ -121,7 +122,7 @@ const showOverlay = (): void => {
     return;
   }
   video.classList.add("active");
-  video.muted = flagState.mute;
+  video.muted = flagState.mute || flagState.nightMode;
 };
 
 const playRemoteVideo = (): void => {
@@ -144,7 +145,7 @@ const attachRemoteStream = (): void => {
   if (!video || !remoteStream) return;
   showOverlay();
   video.srcObject = remoteStream;
-  video.muted = flagState.mute;
+  video.muted = flagState.mute || flagState.nightMode;
   playRemoteVideo();
 };
 
@@ -395,7 +396,14 @@ export const initWebRtcCall = (): void => {
   onMuteChange((muted) => {
     const video = getRemoteVideo();
     if (video && video.srcObject) {
-      video.muted = muted;
+      video.muted = muted || flagState.nightMode;
+    }
+  });
+
+  onNightModeChange((active) => {
+    const video = getRemoteVideo();
+    if (video && video.srcObject) {
+      video.muted = flagState.mute || active;
     }
   });
 };
