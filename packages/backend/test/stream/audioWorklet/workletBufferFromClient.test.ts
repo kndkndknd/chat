@@ -24,6 +24,7 @@ vi.mock("../../../src/state", () => ({
 }));
 
 import { workletBufferFromClient } from "../../../src/stream/audioWorklet/workletBufferFromClient";
+import { streamsRedis } from "../../../src/data";
 
 describe("workletBufferFromClient", () => {
   beforeEach(() => {
@@ -57,5 +58,20 @@ describe("workletBufferFromClient", () => {
     );
 
     expect(chatReceiveMock).not.toHaveBeenCalled();
+  });
+
+  test("TIMELAPSE は記録しない", async () => {
+    await workletBufferFromClient(
+      {
+        video: "",
+        audio: new Float32Array(8192).buffer,
+        source: "TIMELAPSE",
+        bufferSize: 8192,
+      },
+      "client-1",
+    );
+
+    expect(streamsRedis.push).not.toHaveBeenCalled();
+    expect(streamsRedis.incrementIndex).not.toHaveBeenCalled();
   });
 });

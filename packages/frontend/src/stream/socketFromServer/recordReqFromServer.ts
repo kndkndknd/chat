@@ -1,42 +1,60 @@
 import { audioWorkletState } from "../../state";
 
-type Timer = ReturnType<typeof setTimeout> | null;
+type RecordChunkState = {
+  remaining: number;
+};
 
-const recordTimers: Record<string, Timer> = {};
-const recordGenerations: Record<string, number> = {};
+const recordChunkStates: Record<string, RecordChunkState> = {};
 
-// 同じ source の録画リクエストが重なった場合、古いタイマーが新しい録画の
-// フラグを落とさないよう、世代番号で最新のタイマーだけを有効にする。
-const startRecord = (source: string, timeout: number): void => {
-  const generation = (recordGenerations[source] ?? 0) + 1;
-  recordGenerations[source] = generation;
-
-  const previous = recordTimers[source];
-  if (previous !== null && previous !== undefined) {
-    clearTimeout(previous);
-  }
-
+// 録画要求を受けたら、録画終了までの送信チャンク数を source ごとに保持する。
+const startRecord = (source: string, chunkCount: number): void => {
+  recordChunkStates[source] = { remaining: chunkCount };
   audioWorkletState.chat.flag[source] = true;
-  recordTimers[source] = setTimeout(() => {
-    if (recordGenerations[source] !== generation) return;
-    audioWorkletState.chat.flag[source] = false;
-    recordTimers[source] = null;
-    console.log(`stop record as ${source}`);
-  }, timeout);
+};
+
+export const clearRecordChunkStates = (): void => {
+  for (const source of Object.keys(recordChunkStates)) {
+    delete recordChunkStates[source];
+  }
+};
+
+// 録画チャンクを送信するたびに呼ぶ。規定数に達したらその source の録画を止める。
+export const recordChunkSent = (source: string): void => {
+  const state = recordChunkStates[source];
+  if (state === undefined) return;
+
+  state.remaining -= 1;
+  if (state.remaining > 0) return;
+
+  delete recordChunkStates[source];
+  audioWorkletState.chat.flag[source] = false;
+  console.log(`stop record as ${source}`);
 };
 
 export const recordReqFromServer = (recordReq: {
   source: string;
-  timeout: number;
+  chunkCount: number;
   index?: number;
 }) => {
   console.log("recordReq", recordReq);
   if (
     typeof recordReq?.source !== "string" ||
-    !Number.isFinite(recordReq.timeout) ||
-    recordReq.timeout <= 0
+    !Number.isFinite(recordReq.chunkCount) ||
+    recordReq.chunkCount <= 0
   ) {
     console.warn("invalid recordReqFromServer data:", recordReq);
+    return;
+  }
+
+  const chunkCount = Math.floor(recordReq.chunkCount);
+  if (chunkCount <= 0) {
+    console.warn("invalid recordReqFromServer data:", recordReq);
+    return;
+  }
+
+  // TIMELAPSE は新規記録しない。既存バッファの再生のみサポートする。
+  if (recordReq.source === "TIMELAPSE") {
+    console.warn("TIMELAPSE is not recorded");
     return;
   }
 
@@ -45,10 +63,10 @@ export const recordReqFromServer = (recordReq: {
       audioWorkletState.chat.recordIndex.PLAYBACK = recordReq.index;
     }
     console.log(`start record as ${recordReq.source}`);
-    startRecord(recordReq.source, recordReq.timeout);
+    startRecord(recordReq.source, chunkCount);
     return;
   }
 
   console.log("other");
-  startRecord(recordReq.source, recordReq.timeout);
+  startRecord(recordReq.source, chunkCount);
 };

@@ -8,6 +8,7 @@ import {
   loopChunk,
   streamState,
 } from "../state";
+import { clearRecordChunkStates } from "../stream/socketFromServer/recordReqFromServer";
 
 export const stopCmd = (fade: number, except?: string) => {
   const currentTime = contextState.audioContext.currentTime;
@@ -37,6 +38,7 @@ export const stopCmd = (fade: number, except?: string) => {
   for (const key in audioWorkletState.chat.flag) {
     audioWorkletState.chat.flag[key] = false;
   }
+  clearRecordChunkStates();
   for (const key of Object.keys(streamState.loop)) {
     streamState.loop[key] = [];
   }

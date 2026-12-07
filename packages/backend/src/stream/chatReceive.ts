@@ -43,10 +43,7 @@ export const chatReceive = async (
         await streamsRedis.push("PLAYBACK", buffer);
         break;
       case "TIMELAPSE":
-        await streamsRedis.push("TIMELAPSE", buffer);
-        console.log(
-          "TIMELAPSE.length:" + String(await streamsRedis.getLength("TIMELAPSE"))
-        );
+        // TIMELAPSE は新規記録しない。既存バッファの再生のみサポートする。
         break;
       default:
         if (!(await streamsRedis.hasKey(buffer.source))) {

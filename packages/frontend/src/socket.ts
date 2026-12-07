@@ -241,15 +241,19 @@ export const socket = (): void => {
 
   socketState.socket.on(
     "recordReqFromServer",
-    (data: { source: string; timeout: number, index?: number, textPrint?: boolean }) => {
+    (data: { source: string; chunkCount: number, index?: number, textPrint?: boolean }) => {
       console.log("recordReqFromServer debug", data);
       recordReqFromServer(data);
       if(data.textPrint === undefined || data.textPrint) {
-        textPrint("RECORD", { timeout: true, timeoutDuration: data.timeout });
+        // 表示時間は従来の見た目に合わせ、1チャンクあたり約500msとして換算する。
+        textPrint("RECORD", {
+          timeout: true,
+          timeoutDuration:
+            Number.isFinite(data.chunkCount) && data.chunkCount > 0
+              ? data.chunkCount * 500
+              : 500,
+        });
       }
-      // setTimeout(() => {
-      //   erasePrint();
-      // }, data.timeout);
     },
   );
 
@@ -337,19 +341,15 @@ export const socket = (): void => {
 
   socketState.socket.on("timelapseFromServer", (data) => {
     console.log("timelapseFromServer", data);
+    // TIMELAPSE は新規記録しない。TRUE/FALSE は状態フラグだけを更新し、
+    // 録画用の audioWorkletState.chat.flag.TIMELAPSE は操作しない。
     if (data.cmd === "FALSE") {
       timelapseState.flag = false;
     } else if (data.cmd === "TRUE") {
       timelapseState.flag = true;
     } else if (data.cmd === "GET") {
+      // TIMELAPSE は新規記録しないため、1チャンク取得は行わない。
       // timelapseState.trriger = true;
-      audioWorkletState.chat.flag.TIMELAPSE = true;
-      if (!timelapseState.flag) {
-        timelapseState.flag = true;
-        setTimeout(() => {
-          timelapseState.flag = false;
-        }, 5000);
-      }
     }
     textPrint(`TIMELAPSE ${data.cmd}`, { timeout: true });
   });

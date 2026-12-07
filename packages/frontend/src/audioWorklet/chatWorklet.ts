@@ -3,6 +3,7 @@ import { SocketFacade } from "../socket/SocketFacade";
 import { toBase64 } from "../canvasEvent/toBase64";
 import { bufferSizeState, wholeState } from "../state";
 import { hasLoop, loopPlay } from "../stream/loop/loopPlay";
+import { recordChunkSent } from "../stream/socketFromServer/recordReqFromServer";
 
 let messageCount = 0; // CHAT/TIMELAPSE 以外の送信を間引くためのカウンタ
 // 8192 frames × 2 ≒ 371ms。旧 2048 frames × 8 と同じ間隔を維持する。
@@ -90,7 +91,8 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
               ? { index: audioWorkletState.chat.recordIndex.PLAYBACK }
               : {}),
           });
-            
+          recordChunkSent(streamSource);
+
           console.log("audio buffer sent for source:", streamSource);
           if (streamSource === "CHAT" || streamSource === "TIMELAPSE") {
             // CHAT と TIMELAPSE は送信後にフラグを下ろす

@@ -3,9 +3,7 @@ import { getDeviceId } from "./clientId";
 import {
   flagState,
   sensorState,
-  timelapseState,
   torchState,
-  audioWorkletState,
   streamState,
 } from "./state";
 import { initAudio } from "./webaudio";
@@ -220,14 +218,7 @@ export const initialize = async (
     }
 
     flagState.start = true;
-    timelapseState.flag = true;
-    // timelapseState.trriger = false;
-    audioWorkletState.chat.flag.TIMELAPSE = false;
-    timelapseState.setIntervalId = window.setInterval(() => {
-      if (timelapseState.flag) {
-        audioWorkletState.chat.flag.TIMELAPSE = true;
-      }
-    }, 60000);
+    // TIMELAPSE は新規記録しない。既存バッファの再生のみサポートする。
     // await toggleRecording(stream);
 
 

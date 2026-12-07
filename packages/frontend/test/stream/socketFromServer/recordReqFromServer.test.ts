@@ -1,47 +1,72 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 
-import { recordReqFromServer } from "../../../src/stream/socketFromServer/recordReqFromServer";
+import {
+  recordChunkSent,
+  recordReqFromServer,
+} from "../../../src/stream/socketFromServer/recordReqFromServer";
 import { audioWorkletState } from "../../../src/state";
 
 describe("recordReqFromServer", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
     audioWorkletState.chat.flag.PLAYBACK = false;
+    audioWorkletState.chat.flag.TIMELAPSE = false;
     audioWorkletState.chat.recordIndex.PLAYBACK = 0;
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  test("古い録画タイマーが新しい録画フラグを落とさない", () => {
+  test("録画はタイマーではなくチャンク数で終了する", () => {
     recordReqFromServer({
       source: "PLAYBACK",
-      timeout: 1000,
+      chunkCount: 30,
       index: 1,
     });
     expect(audioWorkletState.chat.flag.PLAYBACK).toBe(true);
     expect(audioWorkletState.chat.recordIndex.PLAYBACK).toBe(1);
 
-    vi.advanceTimersByTime(600);
-    recordReqFromServer({
-      source: "PLAYBACK",
-      timeout: 1000,
-      index: 2,
-    });
-
-    // 1回目のタイマーが発火する時刻を過ぎても、2回目の録画は継続する。
-    vi.advanceTimersByTime(600);
+    for (let i = 0; i < 29; i++) {
+      recordChunkSent("PLAYBACK");
+    }
     expect(audioWorkletState.chat.flag.PLAYBACK).toBe(true);
-    expect(audioWorkletState.chat.recordIndex.PLAYBACK).toBe(2);
 
-    vi.advanceTimersByTime(400);
+    recordChunkSent("PLAYBACK");
     expect(audioWorkletState.chat.flag.PLAYBACK).toBe(false);
   });
 
-  test("不正な timeout は無視する", () => {
-    recordReqFromServer({ source: "PLAYBACK", timeout: 0 });
+  test("新しい録画要求はチャンク数のカウントをリセットする", () => {
+    recordReqFromServer({
+      source: "PLAYBACK",
+      chunkCount: 30,
+      index: 1,
+    });
+    for (let i = 0; i < 10; i++) {
+      recordChunkSent("PLAYBACK");
+    }
+
+    recordReqFromServer({
+      source: "PLAYBACK",
+      chunkCount: 30,
+      index: 2,
+    });
+    expect(audioWorkletState.chat.flag.PLAYBACK).toBe(true);
+    expect(audioWorkletState.chat.recordIndex.PLAYBACK).toBe(2);
+
+    for (let i = 0; i < 29; i++) {
+      recordChunkSent("PLAYBACK");
+    }
+    expect(audioWorkletState.chat.flag.PLAYBACK).toBe(true);
+
+    recordChunkSent("PLAYBACK");
+    expect(audioWorkletState.chat.flag.PLAYBACK).toBe(false);
+  });
+
+  test("不正な chunkCount は無視する", () => {
+    recordReqFromServer({ source: "PLAYBACK", chunkCount: 0 });
 
     expect(audioWorkletState.chat.flag.PLAYBACK).toBe(false);
+  });
+
+  test("TIMELAPSE の録画要求は無視する", () => {
+    recordReqFromServer({ source: "TIMELAPSE", chunkCount: 30 });
+
+    expect(audioWorkletState.chat.flag.TIMELAPSE).toBe(false);
   });
 });

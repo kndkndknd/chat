@@ -24,31 +24,51 @@ export const initRecordIndex = async (): Promise<void> => {
   }
 };
 
-const RECORD_TIMEOUT_MS = 10000;
+// 録画は時間ではなく、クライアントが送信する録画チャンク数で区切る。
+export const RECORD_CHUNK_COUNT = 30;
 
-// 複数の録画リクエストが重なった場合、古いタイマーが新しい録画の
-// RECORD フラグを落とさないよう、世代番号で最新のタイマーだけを有効にする。
-let recordTimer: NodeJS.Timeout | null = null;
-let recordGeneration = 0;
-
-const scheduleRecordEnd = (): void => {
-  const generation = ++recordGeneration;
-  if (recordTimer !== null) {
-    clearTimeout(recordTimer);
-  }
-  recordTimer = setTimeout(() => {
-    if (recordGeneration !== generation) return;
-    recordTimer = null;
-    currentState.RECORD = false;
-  }, RECORD_TIMEOUT_MS);
+type RecordWindow = {
+  source: string;
+  index?: number;
+  chunkCount: number;
+  // クライアントごとの受信チャンク数。全端末へ録画要求しても合算で
+  // 早く終わらないよう、端末単位で数える。いずれかの端末が規定数に
+  // 達した時点で録画ウィンドウを閉じる（各端末は自分で 30 個で止まる）。
+  received: Map<string, number>;
 };
 
-export const cancelRecordTimer = (): void => {
-  if (recordTimer !== null) {
-    clearTimeout(recordTimer);
-    recordTimer = null;
-  }
-  recordGeneration++;
+let recordWindow: RecordWindow | null = null;
+
+const startRecordWindow = (source: string, index?: number): void => {
+  recordWindow = {
+    source,
+    index,
+    chunkCount: RECORD_CHUNK_COUNT,
+    received: new Map(),
+  };
+};
+
+export const cancelRecordWindow = (): void => {
+  recordWindow = null;
+  currentState.RECORD = false;
+};
+
+// クライアントから届いた録画チャンクを数え、規定数に達したら RECORD を戻す。
+export const recordChunkReceived = (
+  clientId: string,
+  source: string,
+  index?: number,
+): void => {
+  const window = recordWindow;
+  if (window === null || window.source !== source) return;
+  // index 付きの録画要求（PLAYBACK）は、古い index のチャンクを数えない。
+  if (window.index !== undefined && window.index !== index) return;
+
+  const count = (window.received.get(clientId) ?? 0) + 1;
+  window.received.set(clientId, count);
+  if (count < window.chunkCount) return;
+
+  recordWindow = null;
   currentState.RECORD = false;
 };
 
@@ -57,29 +77,23 @@ export const recordEmit = (target?: string, textPrint?: boolean) => {
   // if (!currentState.RECORD) {
   currentState.RECORD = true;
   const index = recordIndex;
+  startRecordWindow("PLAYBACK", index);
   if (target && target !== undefined) {
     console.log(`target: ${target}`);
-    recordReqEmit({source: "PLAYBACK", timeout: RECORD_TIMEOUT_MS, index: index, textPrint: textPrint ?? true}, target);
+    recordReqEmit({source: "PLAYBACK", chunkCount: RECORD_CHUNK_COUNT, index: index, textPrint: textPrint ?? true}, target);
   } else {
     console.log("all");
-    recordReqEmit({source: "PLAYBACK", timeout: RECORD_TIMEOUT_MS, index: index});
+    recordReqEmit({source: "PLAYBACK", chunkCount: RECORD_CHUNK_COUNT, index: index});
   }
   recordIndex++;
-  // クライアントは timeout で録画を止めるので、同じタイミングで RECORD を戻す。
-  // 連続リクエスト時は古いタイマーを破棄し、最新の録画終了時だけ戻す。
-  scheduleRecordEnd();
+  // クライアントは受信したチャンク数で録画を止める。サーバ側も同じ数を
+  // 受信した時点で RECORD を戻す（古い index のチャンクは数えない）。
   if (cmdState.VOICE.length > 0) {
     cmdState.VOICE.forEach((element) => {
       //          io.to(element).emit('voiceFromServer', 'RECORD')
       voiceEmit("RECORD", element);
     });
   }
-  //     setTimeout(() => {
-  //       currentState.RECORD = false;
-  //     }, 10000);
-  //   } else {
-  //     currentState.RECORD = false;
-  //   }
 };
 
 export const recordAsOtherEmit = (
@@ -87,18 +101,24 @@ export const recordAsOtherEmit = (
   source: string,
   target?: string,
 ) => {
+  // TIMELAPSE は新規記録しない。既存バッファの再生のみサポートする。
+  if (source === "TIMELAPSE") {
+    console.warn("TIMELAPSE is not recorded");
+    return;
+  }
+
   console.log("target", target);
   if (!currentState.RECORD) {
     console.log(`start record as ${source}`);
     currentState.RECORD = true;
-    scheduleRecordEnd();
+    startRecordWindow(source);
     pushStateStream(source);
     if (target && target !== undefined) {
       console.log(`target: ${target}`);
-      recordReqEmit({source: source, timeout: 10000}, target);
+      recordReqEmit({source: source, chunkCount: RECORD_CHUNK_COUNT}, target);
     } else {
       console.log("all");
-      recordReqEmit({source: source, timeout: 10000});
+      recordReqEmit({source: source, chunkCount: RECORD_CHUNK_COUNT});
     }
     if (cmdState.VOICE.length > 0) {
       cmdState.VOICE.forEach((element) => {
@@ -108,6 +128,6 @@ export const recordAsOtherEmit = (
     }
   } else {
     console.log(`stop record as ${source}`);
-    cancelRecordTimer();
+    cancelRecordWindow();
   }
 };

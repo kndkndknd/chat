@@ -2,6 +2,7 @@ import { contextState, audioWorkletState } from "../state";
 import { SocketFacade } from "../socket/SocketFacade";
 import { toBase64 } from "../canvasEvent/toBase64";
 import { bufferSizeState, wholeState } from "../state";
+import { recordChunkSent } from "../stream/socketFromServer/recordReqFromServer";
 
 export async function chatScriptProcessor(
   stream: MediaStream,
@@ -43,6 +44,7 @@ export async function chatScriptProcessor(
             ? { index: audioWorkletState.chat.recordIndex.PLAYBACK }
             : {}),
         });
+        recordChunkSent(streamSource);
         if (streamSource === "CHAT" || streamSource === "TIMELAPSE") {
           audioWorkletState.chat.flag[streamSource] = false;
         }

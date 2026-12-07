@@ -10,6 +10,7 @@ import { parameterChange } from "../parameterChange";
 import { getTypeArr } from "./splitSpace/getTypeArr";
 import { mergeStreamTarget } from "../stream/mergeStreamTarget";
 import { recordReqEmit, voiceEmit } from "../socket/ioEmit";
+import { RECORD_CHUNK_COUNT } from "../stream/recordEmit";
 
 export const splitPlus = (
   stringArr: Array<string>,
@@ -24,7 +25,7 @@ export const splitPlus = (
     } else if (string === "RECORD" || string === "REC") {
       if (!currentState.RECORD) {
         currentState.RECORD = true;
-        recordReqEmit({ source: "PLAYBACK", timeout: 10000 });
+        recordReqEmit({ source: "PLAYBACK", chunkCount: RECORD_CHUNK_COUNT });
         // if (cmdState.VOICE.length > 0) {
         //   cmdState.VOICE.forEach((element) => {
         //     voiceEmit(false, cmdState.voiceLang, element);

@@ -3,6 +3,7 @@ import { chatReceive } from "../chatReceive";
 import { buffStateType } from "../../../../../types";
 import { pushStateStream } from "../pushStateStream";
 import { streamState } from "../../state";
+import { recordChunkReceived } from "../recordEmit";
 
 export const workletBufferFromClient = async (
   data: {
@@ -19,6 +20,13 @@ export const workletBufferFromClient = async (
     return;
   }
 
+  // TIMELAPSE は新規記録しない。既存バッファの再生のみサポートする。
+  // 旧クライアントが送ってきても Redis へは保存しない。
+  if (data.source === "TIMELAPSE") return;
+
+  // 録画リクエスト中のチャンク数を数え、規定数で RECORD を戻す。
+  recordChunkReceived(id, data.source, data.index);
+
   if (data.source === "CHAT") {
     // ArrayBuffer の byteLength ではなく Float32 の frames 数で扱う。
     const bufferSize = data.audio.byteLength / Float32Array.BYTES_PER_ELEMENT;
@@ -31,17 +39,6 @@ export const workletBufferFromClient = async (
     };
     console.log("debug: Received buffer from client for CHAT");
     chatReceive(buff);
-  } else if (data.source === "TIMELAPSE") {
-    const bufferSize = data.bufferSize || streamState.basisBufferSize;
-    await streamsRedis.push("TIMELAPSE", {
-      source: "TIMELAPSE",
-      audio: data.audio,
-      video: data.video,
-      bufferSize,
-      duration: bufferSize / 44100,
-    });
-    const idx = await streamsRedis.incrementIndex("TIMELAPSE");
-    console.log("TIMELAPSE length: " + idx);
   } else if (data.source === "PLAYBACK") {
     const bufferSize = data.bufferSize || streamState.basisBufferSize;
     await streamsRedis.push("PLAYBACK", {

@@ -3,8 +3,6 @@ import { getDeviceId } from "./clientId";
 import {
   flagState,
   sensorState,
-  timelapseState,
-  audioWorkletState,
 } from "./state";
 import { initAudio } from "./webaudio";
 import {
@@ -150,13 +148,7 @@ export const initializeSnowleopard = async (
   }
 
   flagState.start = true;
-  timelapseState.flag = true;
-  audioWorkletState.chat.flag.TIMELAPSE = false;
-  timelapseState.setIntervalId = window.setInterval(() => {
-    if (timelapseState.flag) {
-      audioWorkletState.chat.flag.TIMELAPSE = true;
-    }
-  }, 60000);
+  // TIMELAPSE は新規記録しない。既存バッファの再生のみサポートする。
 
   return stream;
 };

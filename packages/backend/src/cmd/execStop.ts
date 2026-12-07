@@ -9,6 +9,7 @@ import {
 import { wholeParams } from "../data/list/wholeParams";
 import { clearLoop } from "../stream/loop/clearLoop";
 import { endWebRtcCall } from "../webRTC/callSession";
+import { cancelRecordWindow } from "../stream/recordEmit";
 
 
 export const execStop = (
@@ -74,6 +75,8 @@ export const execStop = (
     previousState.stream[stream] = currentState.stream[stream];
     currentState.stream[stream] = false;
   }
+  // 録画チャンクが 30 個に達する前に停止した場合も、録画ウィンドウを閉じる。
+  cancelRecordWindow();
   clearLoop();
   Object.keys(streamState.target).forEach((element) => {
     streamState.target[element] = [];
