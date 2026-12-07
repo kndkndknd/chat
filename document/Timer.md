@@ -12,7 +12,8 @@
 
 ## 1. バックエンド — 周期スケジューラ系
 
-> 注: 過去仕様にあったナイトモード / クワイエットスケジューラ（`nightMode/`、`scenario/nightSchedule.ts`）は、現行チェックアウトに実装が存在しないため本ドキュメントでは扱わない。
+> 注: ナイトモード（`nightMode/`）は 1.2 で扱う。旧・クワイエットスケジューラ
+> （`scenario/nightSchedule.ts`）は現行チェックアウトに実装が存在しないため扱わない。
 
 ### 1.1 シナリオ周期実行（scenarioItsuki）
 - **ファイル**: `backend/src/scenario/scenarioItsuki.ts`
@@ -25,6 +26,18 @@
 - **多重起動防止**: `itsukiTimer !== null` ならスキップ。
 - **状態取得/停止**: `isScenarioItsukiActive()` / `stopScenarioItsuki()`。
 
+### 1.2 ナイトモード自動スケジューラ
+- **ファイル**: `backend/src/nightMode/nightModeSchedule.ts`
+- **インターバル**: 60,000ms（1分）
+- **ON ウィンドウ**: 19:00〜翌11:00（`isNightWindow()`）
+- **動作**:
+  - 毎分 `tickNightModeSchedule(new Date())` を実行。
+  - 夜間ウィンドウに「入った」境界で `enableNightMode()`、ウィンドウから「出た」境界で `disableNightMode()` を**1回だけ**発火（`scheduledNightOn` フラグで境界検出）。
+  - 月曜（`getDay() === 1`）は境界を発火せず状態を据え置く。日曜19:00の ON は月曜中維持され、火曜11:00に初めて OFF になる。
+  - 起動時にすでに夜間ウィンドウ内（または月曜）なら即 `enableNightMode()`。
+- **起動/停止**: `startNightModeSchedule()` / `stopNightModeSchedule()`（後者で `clearInterval`）。`app.ts` の起動時に `startNightModeSchedule()` を呼ぶ。
+- **詳細**: [nightMode.md](./nightMode.md)
+
 ---
 
 ## 2. バックエンド — シナリオ / 顔検出のタイマー
@@ -36,9 +49,9 @@
 
 ### 2.2 顔検出シナリオ
 - `faceDetectScenario` のステップ遅延・スナップショット協調遅延・顔検出ブロック時間の算出は削除済み。
-- 現在は10秒録画要求を全表情で行い、認識時はストリームを停止しない（停止は20秒ガード終了時）。`neutral` と `sad` / `angry` / `fearful` / `disgusted` のときは CHAT と PLAYBACK を即時開始する。負の4表情は GLITCH.CHAT を有効化し、20秒ガード終了時に解除する。`neutral` / `surprised` は CHAT の randomrate も20秒間だけ有効化する（事前に有効な場合は維持）。`happy` / `surprised` は WebRTC 通話を即時開始し、5秒後に CHAT を開始する。
-- 実行後20秒間は多重実行をガードし、20秒時点で `execStop("all")`・WebRTC 通話終了・このシナリオが有効化した GLITCH.CHAT / CHAT randomrate の解除を行ってガード解除する。
-- CHAT 開始時は5秒後に CHAT の宛先を全クライアントへ広げる `setTimeout` がある。
+- 現在は30チャンク録画要求を全表情で行い、認識時はストリームを停止しない（停止は検出停止の5秒後）。`neutral` と `sad` / `angry` / `fearful` / `disgusted` のときは CHAT と PLAYBACK を即時開始する。負の4表情は GLITCH.CHAT を有効化し、停止時に解除する。`neutral` / `surprised` は CHAT の randomrate も停止まで有効化する（事前に有効な場合は維持）。`happy` / `surprised` は WebRTC 通話を即時開始し、5秒後に CHAT を開始する。
+- 実行中は検出ループごとの成功／失敗通知を受け取り、成功で連続失敗回数をリセットする。失敗が2回連続するか、成功通知が `SILENCE_TIMEOUT_MS = 10秒` 途絶すると「検出停止」と判定し、`STOP_DELAY_MS = 5秒` 後に `execStop("all")`・WebRTC 通話終了・このシナリオが有効化した GLITCH.CHAT / CHAT randomrate の解除を行う。5秒待機中の再検出でも停止はキャンセルしない。
+- CHAT 開始時は5秒後に CHAT の宛先を全クライアントへ広げる `setTimeout` がある。停止待ち・停止済み・次シナリオ開始済みの場合は何もしない。
 
 ---
 
@@ -69,10 +82,11 @@
 
 ## 4. バックエンド — ストリーム / 録音 / グリッド量子化
 
-### 4.1 録音タイムアウト（サーバ側）
+### 4.1 録音チャンク数（サーバ側）
 - **ファイル**: `backend/src/stream/recordEmit.ts`
-- **値**: 10,000ms（`RECORD_TIMEOUT_MS`）
-- **動作**: `recordEmit()` / `recordAsOtherEmit()` で `currentState.RECORD = true`、`recordReqFromServer { timeout: 10000 }` を emit。10秒後に `RECORD = false`。クライアント側の不達時に録画状態が残り続けるのを防ぐ保険。
+- **値**: 30 チャンク（`RECORD_CHUNK_COUNT`）
+- **動作**: `recordEmit()` / `recordAsOtherEmit()` で `currentState.RECORD = true`、`recordReqFromServer { chunkCount: 30 }` を emit。クライアントは録画チャンクを 30 個送信した時点で録画を止め、サーバ側も同じ数の受信で `RECORD = false` に戻す（時間ベースのタイマーは使わない）。
+- **詳細**: [recordEmit.md](./recordEmit.md)
 
 ### 4.2 BPM タップ検出ウィンドウ
 - **ファイル**: `backend/src/cmd/metronomeBpmSet.ts`
@@ -185,22 +199,18 @@
 
 ## 10. フロントエンド — タイムラプス / 録音 / ストリーム
 
-### 10.1 タイムラプス・フラグ周期トグル
+### 10.1 タイムラプス定期記録（廃止）
 - **ファイル**: `frontend/src/initialize.ts`（Snowleopard 版: `initializeSnowleopard.ts`）
-- **値**: 60,000ms（1分）
-- **契機**: `flagState.start = true` の間
-- **動作**: 60秒ごとに `audioWorkletState.chat.flag.TIMELAPSE = true` にして1チャンク録音させる。`timelapseState.setIntervalId` で管理。
+- **動作**: TIMELAPSE は新規記録しない。以前の 60 秒間隔でフラグを立てる処理は削除済み。既存バッファの再生のみサポートする。
 
-### 10.2 タイムラプス GET モード一時フラグ
+### 10.2 タイムラプス GET モード（廃止）
 - **ファイル**: `frontend/src/socket.ts`
-- **値**: 5,000ms
-- **契機**: サーバから `timelapseFromServer { cmd: "GET" }`
-- **動作**: `TIMELAPSE = true` で1チャンク取得、5秒後に false へ戻す。
+- **動作**: サーバから `timelapseFromServer { cmd: "GET" }` を受けても、記録用フラグは立てない。
 
-### 10.3 録音タイムアウト（クライアント側）
+### 10.3 録音チャンク数（クライアント側）
 - **ファイル**: `frontend/src/stream/socketFromServer/recordReqFromServer.ts`
-- **値**: サーバ指定 `recordReq.timeout`（通常 10,000ms）
-- **動作**: `flag[source] = true`（録音開始）、`timeout` ms 後に false（停止）。
+- **値**: サーバ指定 `recordReq.chunkCount`（通常 30）
+- **動作**: `flag[source] = true`（録音開始）。録画チャンクを送信するたびに `recordChunkSent()` で残数を減らし、0 になった時点で false（停止）。
 
 ### 10.4 ストリーム再生レイテンシ遅延
 - **ファイル**: `frontend/src/stream/play/streamPlay.ts`
@@ -239,17 +249,20 @@
 | 定数 / 値 | 値 | ファイル | 用途 |
 |---|---|---|---|
 | `INTERVAL_MS` | 1,500,000ms(25分) | scenarioItsuki.ts | シナリオ周期 |
-| `GUARD_MS` | 20,000ms | faceDetectScenario.ts | 多重実行ガード / 20秒後全停止 |
+| ナイトモード判定 | 60,000ms | nightModeSchedule.ts | 19:00 ON / 11:00 OFF（月曜を除く） |
+| `STOP_DELAY_MS` | 5,000ms | faceDetectScenario.ts | 検出停止判定から全停止までの猶予 |
+| `SILENCE_TIMEOUT_MS` | 10,000ms | faceDetectScenario.ts | 検出通知が途絶えた場合の停止判定 |
+| `FACE_DETECT_MIN_INTERVAL_MS` | 250ms | faceDetectGuard.ts | 検出成功／失敗通知のレート制限 |
 | 絶対時刻上限 | 10,800,000ms(3時間) | splitTimerCmd.ts | スケジュール絶対/相対分岐 |
 | 再接続基準/上限 | 1,000 / 30,000ms | SocketFacade.ts | 指数バックオフ（現行） |
-| `RECORD_TIMEOUT_MS` | 10,000ms | recordEmit.ts | 録音時間 |
+| `RECORD_CHUNK_COUNT` | 30チャンク | recordEmit.ts | 録画終了チャンク数 |
 | BPMタップ窓 | 10,000ms | metronomeBpmSet.ts | タップ検出 |
 | `M5_FETCH_TIMEOUT_MS` | 5,000ms | m5Access.ts | M5 HTTP |
 | Mongo挿入間隔 | 1,000ms | insertStream.ts | DB レート制限 |
 | センサポーリング | 500ms | initialize.ts | 加速度/GPS |
 | センサ初期化TO | 5,000ms | sensor/index.ts | devicemotion 待ち |
-| タイムラプス周期 | 60,000ms | initialize.ts | チャンク録音 |
-| タイムラプスGET | 5,000ms | socket.ts | 手動取得 |
+| タイムラプス記録 | - | initialize.ts | 廃止（新規記録しない） |
+| タイムラプスGET | - | socket.ts | 廃止（no-op） |
 | 顔検出ループ | 300ms | faceApi/index.ts | フレーム間隔 |
 | フラッシュ点滅 | 500ms | faceApi/index.ts | 非正面1Hz |
 | `SNAPSHOT_DURATION_MS` | 1,000ms | faceApi/index.ts | スナップ表示 |

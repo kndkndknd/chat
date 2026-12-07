@@ -51,11 +51,13 @@ Frontend `snow`/`snowleopard` scripts call webpack with no config/dependency. Us
 - `app.ts` loads `.env` from the repo root: `DB_HOST`, `LOCAL_SERVER_PORT`
   (default 8888). Other env: `REDIS_URL` (default `redis://localhost:6379`),
   `MONGO_URL`, `MONGO_DB`. `SCENARIO` is read but currently unused. HTTP control
-  endpoints: `POST /api/scenario`, `/api/clear-buffer`, `/api/parameter/reset`.
+  endpoints: `POST /api/scenario`, `/api/nightmode`, `/api/clear-buffer`,
+  `/api/parameter/reset`.
 - TLS keys are read from `<repo>/../keys/chat/` (`private.key` + `selfsigned.crt`,
   passphrase `chat`). Missing certs crash startup; they are outside the repo.
 - Redis (ioredis) holds live state/buffers (`state:*`). Mongo helpers exist under
-  `src/mongo/`, but the night-mode archive/restore path is absent/commented out.
+  `src/mongo/`, but the old quiet-schedule archive/restore path is absent/commented
+  out. The UI night mode itself lives in `src/nightMode/` (see `document/nightMode.md`).
   `docker/docker-compose.yml` runs Redis + an nginx TLS proxy to backend `:8888`.
 
 ## Gotchas

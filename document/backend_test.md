@@ -100,8 +100,11 @@ pnpm -F backend exec vitest run
 | `test/clientSetting/connectFromClient.test.ts` | `connectFromClient` | `src/clientSetting/connectFromClient.ts` | /nosound 早期 return / /1 で facedetection client 登録 / /3 で hanged / clientMode='client' /project / clientMode='noStream' / clientMode='arduinoClient' / urlPathName 'pi' で arduinoState.host 設定 |
 | `test/clientSetting/floatingPosition.test.ts` | `floatingPosition` | `src/clientSetting/floatingPosition.ts` | 既存 client は自分の position / projection 0 件 default / 非 projection 1 件 case 1 / projection あり時の基準 |
 | `test/cmd/charProcess.test.ts` | `charProcess` | `src/cmd/charProcess.ts` | Enter で空文字 / ArrowUp で getLogCmd 戻り値 / Backspace で末尾削除 / Tab・ArrowRight で空文字 / Escape / 通常文字連結 / BASS で previousState 更新 / Shift で変化なし |
-| `test/cmd/execEnter.test.ts` | `execEnter` | `src/cmd/execEnter.ts` | `SOLFEGGIO` / cmdList→`execCmd` / パラメータ / FILTER / FUSEJI・EMOJI / MUTE・UNMUTE / PREVIOUS / TWICE・HALF / SELF / NUMBER |
-| `test/cmd/receiveEnter.test.ts` | `receiveEnter` | `src/cmd/receiveEnter.ts` | `SOLFEGGIO` / CHAT / STOP / START / FLOATING |
+| `test/cmd/execEnter.test.ts` | `execEnter` | `src/cmd/execEnter.ts` | `SOLFEGGIO` / cmdList→`execCmd` / パラメータ / FILTER / FUSEJI・EMOJI / MUTE・UNMUTE / NIGHTMODE・MORNINGMODE / PREVIOUS / TWICE・HALF / SELF / NUMBER |
+| `test/cmd/receiveEnter.test.ts` | `receiveEnter` | `src/cmd/receiveEnter.ts` | `SOLFEGGIO` / CHAT / STOP / START / FLOATING / NIGHTMODE・MORNINGMODE |
+| `test/nightMode/nightMode.test.ts` | `enableNightMode` / `disableNightMode` / `applyNightModeToClient` | `src/nightMode/nightMode.ts` | 顔認識の保存・復元 / シナリオ・タイムラプス停止 / 暗転・ミュート / 二重有効化 / 新規接続端末への適用 |
+| `test/nightMode/nightModeSchedule.test.ts` | `isNightWindow` / `isScheduleActiveDay` / `tickNightModeSchedule` / `startNightModeSchedule` | `src/nightMode/nightModeSchedule.ts` | 19:00〜11:00 判定 / 月曜スキップ / 境界で1回だけ発火 / 起動時判定 |
+| `test/socket/ioEmit/nightModeEmit.test.ts` | `blackModeEmit` / `masterMuteEmit` | `src/socket/ioEmit.ts` | 全端末・target 指定のイベント送信 |
 | `test/cmd/metronomeBpmSet.test.ts` | `metronomeBpmSet` | `src/cmd/metronomeBpmSet.ts` | 4タップの平均からBPM算出 / 不均一な間隔 / 未登録クライアントは無視 |
 | `test/cmd/sinewaveChange.test.ts` | `sinewaveChange` | `src/cmd/sinewaveChange.ts` | TWICE / HALF / id 指定 / 対象外コマンド |
 | `test/cmd/splitSpace/fadeCmd.test.ts` | `fadeCmd` | `src/cmd/splitSpace/fadeCmd.ts` | 再生中は flag=false / 停止中は flag=true / fadeSec / FADE IN・OUT トグル / 秒数指定 / OFF / 対象外 |

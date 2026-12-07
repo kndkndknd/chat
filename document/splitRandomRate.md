@@ -36,11 +36,11 @@
 
 ### 顔認識シナリオによる一時的な有効化
 
-`faceDetectScenario` は `neutral` / `surprised` の顔認識時に、CHAT の `randomrate` を20秒間だけ有効化します。
+`receiveFaceDetectResult` は `neutral` / `surprised` の顔認識時に、CHAT の `randomrate` を検出停止（2回連続失敗または通知途絶の5秒後）まで有効化します。
 
 - 対象は `CHAT` のみ。`PLAYBACK` / `TIMELAPSE` / `EMPTY` は変更しません。
-- 事前に `randomrate.CHAT` が true の場合は変更せず、ガード終了時も解除しません。
-- このシナリオが false から true にした場合だけ、20秒ガード終了時に false に戻します。
+- 事前に `randomrate.CHAT` が true の場合は変更せず、停止時も解除しません。
+- このシナリオが false から true にした場合だけ、停止時に false に戻します。
 - 再起動時に true が残らないよう、所有権マーカー `state:faceDetectRandomRate` を保存します。起動時の `resetRuntimeStreamState()` は、マーカーが true なら `randomrate.CHAT` を false に戻します。
 - `RANDOM RATE CHAT ...` コマンドで操作した値は、マーカーが false の限り起動時にも維持されます。
 

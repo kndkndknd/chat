@@ -127,7 +127,7 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 | `gainFromClient` | `gainStateType` | `gainFromClient()` でゲイン設定を反映 |
 | `gainReqFromClient` | なし | `gainReqFromClient()` で現在のゲイン設定を返す |
 | `rotateReqFromClient` | `boolean` | `m5Switch("rotation", data)` で M5Stack の回転を制御 |
-| `faceDetectFromClient` | `{ x, width, height, expression? }` | 顔検出カウンタをインクリメントし、`faceDetectScenario(expression, id)` を実行（録画・20秒ガード。認識時は停止せず、停止はガード終了時。`neutral` と `sad` / `angry` / `fearful` / `disgusted` は CHAT + PLAYBACK を即時開始、`neutral` / `surprised` は CHAT randomrate を20秒間有効化、負の4表情は GLITCH.CHAT を有効化しガード終了時に解除、`happy` / `surprised` は WebRTC 通話を即時開始し5秒後に CHAT を開始） |
+| `faceDetectFromClient` | `{ detected: true, x, width, height, expression? }` / `{ detected: false }` | 検出ループごとの成功／失敗通知。`receiveFaceDetectResult` がシナリオ開始・継続を判定し、失敗2回連続（または通知途絶）から5秒後に停止する。シナリオ開始時だけカウンタをインクリメント。`neutral` と `sad` / `angry` / `fearful` / `disgusted` は CHAT + PLAYBACK を即時開始、`neutral` / `surprised` は CHAT randomrate を停止まで有効化、負の4表情は GLITCH.CHAT を有効化し停止時に解除、`happy` / `surprised` は WebRTC 通話を即時開始し5秒後に CHAT を開始 |
 | `webRtcOfferFromClient` | `{ callId, to, offer }` | 通話相手へ offer を転送（offerer のみ） |
 | `webRtcAnswerFromClient` | `{ callId, to, answer }` | offerer へ answer を転送（answerer のみ） |
 | `webRtcIceFromClient` | `{ callId, to, candidate }` | 通話相手へ ICE candidate を転送 |
@@ -318,7 +318,7 @@ socketState.socket.on("connected", (data) => {
 | `loopToggleFromServer` | 対象ストリームの LOOP 状態を切り替える |
 | `loopClearFromServer` | STOP 時に LOOP を明示的に解除する（トグルしない） |
 | `chatReqFromServer` | 次のCHATバッファを要求 (`chatReq`) |
-| `recordReqFromServer` | 録音開始 |
+| `recordReqFromServer` | 録音開始（30チャンク。詳細は [recordEmit.md](./recordEmit.md)） |
 | `chatFromServer` | 音声+映像チャンクを受信して再生 |
 | `streamFromServer` | CHAT以外のストリームを受信して再生 |
 | `workletBufferFromServer` | 旧 AudioWorklet バッファ再生ハンドラ（現在バックエンドから送信されない） |
@@ -328,7 +328,9 @@ socketState.socket.on("connected", (data) => {
 | `voiceFromServer` | 音声読み上げ（中央パスは SpeechSynthesis、left/right パスは `/api/voice` の WAV を Web Audio で再生。詳細は [voice.md](./voice.md)） |
 | `emojiFromServer` | 絵文字表示 |
 | `bpmFromServer` | BPM・拍子情報を更新 |
-| `timelapseFromServer` | タイムラプスモード切替 |
+| `timelapseFromServer` | 旧タイムラプス収集制御。TIMELAPSE は記録しないため実質 no-op |
+| `blackFromServer` / `blackOffFromServer` | ナイトモードの全画面暗転 ON/OFF |
+| `masterMuteFromServer` / `masterUnmuteFromServer` | ナイトモードの最終出力ミュート ON/OFF |
 | `gpsFlagFromServer` | GPS取得フラグ切替 |
 | `accelarateFlagFromServer` | 加速度センサーフラグ切替 |
 | `mediaRecFromServer` | 保持した録画（`VIDEOBUFFER`）を受信して `playRecording` で再生 |

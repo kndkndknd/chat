@@ -161,13 +161,15 @@ PLAYBACK バッファだけが持つ、`recordEmit` の呼び出し単位を識�
   を emit する際に payload へ `index` を載せて送信、emit 直後に `recordIndex++` する (プロセス起動から
   単調増加)。
 - フロント (`audioWorkletState.chat.recordIndex.PLAYBACK`) は `recordReqFromServer` 受信時にこの値を
-  保持し、録音ウィンドウ (`timeout`) 中に発生する `workletBufferFromClient` チャンクへ常に同じ
-  `index` を添付する。
+  保持し、録音ウィンドウ (`chunkCount` = 30 チャンク) 中に発生する `workletBufferFromClient`
+  チャンクへ常に同じ `index` を添付する。
 - バックエンドの `workletBufferFromClient` は PLAYBACK 分岐で `index` が来たら `buffStateType.recordIndex`
   として `streamsRedis.push("PLAYBACK", ...)` に渡す。
 - 結果として「1 回の `recordEmit` = 1 個の `recordIndex` = それに紐づく PLAYBACK バッファ群」が成立し、
   後段の MongoDB 退避 / `YESTERDAY` 復元で同一録音セッションを切り出すキーとして使う。
 - `recordAsOtherEmit` (PLAYBACK 以外) には `recordIndex` を付与しない。
+
+録画要求とチャンク数管理の詳細は [recordEmit.md](./recordEmit.md) を参照。
 
 ### 主な API
 
@@ -193,7 +195,8 @@ PLAYBACK バッファだけが持つ、`recordEmit` の呼び出し単位を識�
 `execStream` の timestamp 指定経路から呼ばれるが、現在の呼び出し元は `timestamp` を渡していないため実質未使用。
 
 ### 主な書き込み箇所
-- `src/stream/chatReceive.ts`: 受信した `buffStateType` を source に応じて `chatsRedis.push` / `streamsRedis.push("PLAYBACK")` / `streamsRedis.push("TIMELAPSE")` / `streamsRedis.push(source)` に振り分ける。
+- `TIMELAPSE` は新規記録しない方針のため、`chatReceive` / `workletBufferFromClient` は TIMELAPSE チャンクを保存しない。既存バッファの再生のみサポートする。
+- `src/stream/chatReceive.ts`: 受信した `buffStateType` を source に応じて `chatsRedis.push` / `streamsRedis.push("PLAYBACK")` / `streamsRedis.push(source)` に振り分ける。
 - `src/stream/audioWorklet/workletBufferFromClient.ts`: クライアントの AudioWorklet から届いた音声/映像チャンクを上記同様に振り分け、`incrementIndex` で再生位置を進める。
 - `src/stream/uploadModule/uploadAudio.ts` / `uploadVideo.ts`: アップロードされたメディアを PCM/画像化したのち `clear → pushBatch` でストリームを丸ごと差し替える。
 - `src/stream/getLiveStream.ts`: 外部 API (`http://127.0.0.1:8088/liveStream` または `streamApiUrl`) から取得した動画チャンクを `pushBatch` で投入する。
