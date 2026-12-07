@@ -4,6 +4,7 @@ import { socketState } from "../state";
 import {
   pickPrimaryFace,
   selectExpression,
+  type FaceExpression,
 } from "./faceSelection";
 
 const MODEL_URL = "/models";
@@ -22,9 +23,15 @@ const DETECT_INTERVAL_MS = 300;
 let overlayCanvas: HTMLCanvasElement | null = null;
 let active = false;
 let modelsLoaded = false;
+// モデルのロードは複数回の init で共有する。
+let modelsPromise: Promise<void> | null = null;
+// stopFaceDetection() 後にロード待ちの init が検出を開始しないための世代番号。
+let sessionId = 0;
 let wasFrontal = false;
 // 正面と判定され始めた時刻。正面が継続確認されるまで保持する。
 let frontalSince: number | null = null;
+// 正面から連続で外れた回数。1回の取りこぼしでは wasFrontal を落とさない。
+let frontalMisses = 0;
 
 // 顔認識が成立した瞬間に、カメラ映像を1フレームだけ静止画としてキャプチャし、
 // 全画面に1秒間だけ表示するためのオーバーレイ。
@@ -33,6 +40,39 @@ let snapshotTimer: ReturnType<typeof setTimeout> | null = null;
 
 // キャプチャした1フレームを表示し続ける時間。
 const SNAPSHOT_DURATION_MS = 1000;
+
+// 顔を見失ってから失敗通知を送り続ける時間。サーバーは連続2回の失敗で
+// 停止判定に入り、さらに5秒後に停止するため、その期間を十分にカバーする。
+const FAILURE_REPORT_WINDOW_MS = 10 * 1000;
+
+// 最後に顔を検出した時刻。顔を見失ってから一定時間が経ったら、
+// 失敗通知を送り続けないようにするために使う。
+let lastDetectedAt = 0;
+
+// 顔検出の成功・失敗をサーバーへ通知する。成功は検出ループごとに送り、
+// サーバー側で「2回に1回成功していれば継続」を判定できるようにする。
+function reportFaceDetection(
+  detected: boolean,
+  box?: { x: number; width: number; height: number },
+  expression?: FaceExpression,
+): void {
+  const now = Date.now();
+  if (detected) {
+    lastDetectedAt = now;
+  } else if (now - lastDetectedAt > FAILURE_REPORT_WINDOW_MS) {
+    return;
+  }
+
+  if (detected && box) {
+    socketState.socket?.emit("faceDetectFromClient", {
+      detected: true,
+      ...box,
+      expression,
+    });
+  } else {
+    socketState.socket?.emit("faceDetectFromClient", { detected: false });
+  }
+}
 
 // 顔認識成立の瞬間のカメラ映像を1フレームだけ取り込み、1秒間だけ全画面表示する。
 // drawImage を一度だけ行うため、表示されるのは更新されない静止画（=1フレーム）。
@@ -95,14 +135,27 @@ export function blockFaceDetection(durationMs: number): void {
 
 export async function initFaceDetection(): Promise<void> {
   if (active) return;
+  const session = ++sessionId;
   if (!modelsLoaded) {
-    await Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-      faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
-      faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL),
-    ]);
-    modelsLoaded = true;
+    if (!modelsPromise) {
+      modelsPromise = Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+        faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL),
+      ])
+        .then(() => {
+          modelsLoaded = true;
+        })
+        .catch((error) => {
+          modelsPromise = null;
+          throw error;
+        });
+    }
+    await modelsPromise;
   }
+
+  // ロード中に stopFaceDetection() された場合は開始しない。
+  if (session !== sessionId) return;
 
   if (!overlayCanvas) {
     overlayCanvas = document.createElement("canvas");
@@ -121,10 +174,14 @@ export async function initFaceDetection(): Promise<void> {
 export function resetFaceDetectionTracking(): void {
   wasFrontal = false;
   frontalSince = null;
+  frontalMisses = 0;
 }
 
 export function stopFaceDetection(): void {
+  // ロード待ちの init があっても、この stop より後に検出を開始させない。
+  sessionId++;
   active = false;
+  lastDetectedAt = 0;
   resetFaceDetectionTracking();
   hideCapturedFrame();
   if (overlayCanvas) {
@@ -136,24 +193,28 @@ export function stopFaceDetection(): void {
 async function detectLoop(): Promise<void> {
   if (!active || !overlayCanvas) return;
   const canvas = overlayCanvas;
+  const session = sessionId;
 
   try {
-    await detectOnce(canvas);
+    await detectOnce(canvas, session);
   } catch (error) {
     // 1回の推論・描画失敗でループを止めない。次周期で再試行する。
     // 失敗をまたいで「正面が継続した」と誤確定しないよう、確認開始時刻は破棄する。
-    frontalSince = null;
+    if (session === sessionId) frontalSince = null;
     console.error("[faceApi] detect loop failed:", error);
   } finally {
-    // stopFaceDetection() 後に余分なタイマーを残さない。
-    if (active) {
+    // stopFaceDetection() 後や再 init 後の古いループは次周期を張らない。
+    if (active && session === sessionId) {
       setTimeout(() => detectLoop(), DETECT_INTERVAL_MS);
     }
   }
 }
 
 // 1周期分の検出・描画・判定。例外は detectLoop 側で処理する。
-async function detectOnce(canvas: HTMLCanvasElement): Promise<void> {
+async function detectOnce(
+  canvas: HTMLCanvasElement,
+  session: number,
+): Promise<void> {
   // faceDetectScenario 実行中〜終了後の一定時間は顔認識をブロックする。
   // 認識処理（detectAllFaces）も emit も行わず、次のループまで待つ。
   if (Date.now() < faceDetectBlockedUntil) {
@@ -176,15 +237,23 @@ async function detectOnce(canvas: HTMLCanvasElement): Promise<void> {
       .withFaceLandmarks(true)
       .withFaceExpressions();
 
+    // 推論中に stopFaceDetection() / 再 init された古い周期は、描画も送信もしない。
+    if (!active || session !== sessionId) return;
+
     const resized = faceapi.resizeResults(detections, displaySize);
 
     const ctx = canvas.getContext("2d")!;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const primary = pickPrimaryFace(resized);
+    let detected = false;
+    let expression: FaceExpression | undefined;
+    let box: { x: number; width: number; height: number } | undefined;
+
     if (primary) {
       faceapi.draw.drawFaceLandmarks(canvas, resized);
       const { x, width, height } = primary.detection.box;
+      box = { x, width, height };
 
       // 68点ランドマークから顔の向きを推定する。
       // 左右の顎輪郭の中点（顔の中心）に対する鼻先の水平オフセットを、
@@ -199,64 +268,40 @@ async function detectOnce(canvas: HTMLCanvasElement): Promise<void> {
         halfFaceWidth > 0 ? (noseTip.x - faceCenterX) / halfFaceWidth : 1;
 
       if (Math.abs(frontalOffset) <= FRONTAL_RATIO) {
+        frontalMisses = 0;
         if (!wasFrontal) {
           if (frontalSince === null) {
             // 正面に入った。FRONTAL_CONFIRM_MS 後も正面なら認識成立とする。
             frontalSince = Date.now();
           } else if (Date.now() - frontalSince >= FRONTAL_CONFIRM_MS) {
-            // 正面が FRONTAL_CONFIRM_MS 以上継続したので、認識成立のタイミングで
-            // 主顔の表情（確信度を考慮）により分岐する。
-            const expression = selectExpression(
-              primary.expressions.asSortedArray(),
-            );
-
-            // switch (expression) {
-            //   // 特に感情のない表情（無表情）のときだけ、既存の処理を実行する。
-            //   case "neutral": {
-                socketState.socket?.emit("faceDetectFromClient", {
-                  x,
-                  width,
-                  height,
-                  expression,
-                });
-                // 顔認識成立の瞬間に、カメラ映像を1フレームだけ1秒間表示する。
-                // showCapturedFrame();
-                // 正面継続中の再送を抑止する。
-                wasFrontal = true;
-                // break;
-            //   }
-
-            //   // 感情のある表情は分岐経路のみ用意し、現時点では何もしない。
-            //   // ここに処理を追加する場合は、正面継続中に再評価するか
-            //   // （wasFrontal を true にしない）を併せて決めること。
-            //   case "happy":
-            //     console.log("happy expression detected");
-            //     break;
-            //   case "sad":
-            //     console.log("sad expression detected");
-            //     break;
-            //   case "angry":
-            //     console.log("angry expression detected");
-            //     break;
-            //   case "fearful":
-            //     console.log("fearful expression detected");
-            //     break;
-            //   case "disgusted":
-            //     console.log("disgusted expression detected");
-            //     break;
-            //   case "surprised":
-            //     console.log("surprised expression detected");
-            //     break;
-            // }
+            // 正面が FRONTAL_CONFIRM_MS 以上継続したので認識成立とする。
+            wasFrontal = true;
           }
         }
+        if (wasFrontal) {
+          detected = true;
+          // 表情の分岐はサーバー側で行う。認識成立後は検出ループごとに送る。
+          expression = selectExpression(primary.expressions.asSortedArray());
+        }
       } else {
-        wasFrontal = false;
+        // 1回の取りこぼしでは wasFrontal を落とさない。2回連続で外れたら
+        // 認識をやり直す（次に正面へ戻ったとき200msの確認が必要になる）。
         frontalSince = null;
+        frontalMisses++;
+        if (frontalMisses >= 2) {
+          wasFrontal = false;
+        }
       }
     } else {
-      wasFrontal = false;
       frontalSince = null;
+      frontalMisses++;
+      if (frontalMisses >= 2) {
+        wasFrontal = false;
+      }
     }
+
+    // 成功・失敗の両方を送り、サーバーが「2回に1回成功していれば継続」を
+    // 判定できるようにする。失敗通知は顔を見失ってから一定時間だけ送る。
+    reportFaceDetection(detected, box, expression);
   }
 }

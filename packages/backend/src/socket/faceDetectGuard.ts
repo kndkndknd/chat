@@ -1,6 +1,7 @@
 // faceDetectFromClient の送信元チェックとレート制限。
-// WebSocket ハンドラから切り離してテストできるようにする。
-export const FACE_DETECT_MIN_INTERVAL_MS = 1000;
+// 顔検出ループ（約300ms間隔）の成功・失敗通知を通すため、最小間隔は
+// ループ周期より短くする。WebSocket ハンドラから切り離してテストできるようにする。
+export const FACE_DETECT_MIN_INTERVAL_MS = 250;
 
 export type FaceDetectGuardResult =
   | "ok"

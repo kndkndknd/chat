@@ -42,9 +42,21 @@ vi.mock("../../src/state", () => ({
   faceDetectRandomRateState: mocks.faceDetectRandomRateState,
 }));
 
-import { faceDetectScenario } from "../../src/scenario/faceDetectScenario";
+import { receiveFaceDetectResult } from "../../src/scenario/faceDetectScenario";
 
-const GUARD_MS = 20_000;
+const STOP_DELAY_MS = 5_000;
+const SILENCE_TIMEOUT_MS = 10_000;
+
+const succeed = (expression = "neutral", detectedClientId = "c1") =>
+  receiveFaceDetectResult({ detected: true, expression, detectedClientId });
+
+const fail = (detectedClientId?: string) =>
+  receiveFaceDetectResult({ detected: false, detectedClientId });
+
+const failTwice = async (detectedClientId = "c1") => {
+  await fail(detectedClientId);
+  await fail(detectedClientId);
+};
 
 describe("faceDetectScenario", () => {
   beforeEach(() => {
@@ -67,14 +79,17 @@ describe("faceDetectScenario", () => {
     mocks.faceDetectRandomRateState.CHAT = false;
   });
 
-  afterEach(() => {
-    // 20秒ガードを解除してから実タイマーへ戻す。
-    vi.advanceTimersByTime(GUARD_MS);
+  afterEach(async () => {
+    // 実行中のシナリオを2回失敗→5秒で停止させ、状態とタイマーを片付ける。
+    await fail();
+    await fail();
+    vi.advanceTimersByTime(STOP_DELAY_MS);
+    vi.clearAllTimers();
     vi.useRealTimers();
   });
 
   it("neutral は録画要求・CHAT/PLAYBACK を開始し、5秒後に CHAT の宛先を全端末へ広げる（認識時は停止しない）", async () => {
-    await faceDetectScenario("neutral", "c1");
+    await succeed("neutral", "c1");
 
     expect(mocks.execStop).not.toHaveBeenCalled();
     expect(mocks.recordEmit).toHaveBeenCalledWith("c1", false);
@@ -98,20 +113,26 @@ describe("faceDetectScenario", () => {
     expect(mocks.streamState.target.CHAT).toEqual(["c1", "c2"]);
   });
 
-  it("neutral は CHAT の randomrate を20秒間だけ有効化する", async () => {
-    await faceDetectScenario("neutral", "c1");
+  it("neutral は CHAT の randomrate を検出停止の5秒後まで有効化する", async () => {
+    await succeed("neutral", "c1");
 
     expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
     expect(mocks.faceDetectRandomRateState.CHAT).toBe(true);
 
-    vi.advanceTimersByTime(GUARD_MS);
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS - 1);
+
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
+    expect(mocks.faceDetectRandomRateState.CHAT).toBe(true);
+
+    vi.advanceTimersByTime(1);
 
     expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
     expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
   });
 
   it("neutral で検出端末が無い場合は CHAT を全体へ要求し、録画も引数なしで送る", async () => {
-    await faceDetectScenario("neutral");
+    await receiveFaceDetectResult({ detected: true, expression: "neutral" });
 
     expect(mocks.execStop).not.toHaveBeenCalled();
     expect(mocks.chatReqEmit).toHaveBeenCalledWith();
@@ -131,7 +152,7 @@ describe("faceDetectScenario", () => {
   it.each(["happy", "surprised"])(
     "%s は WebRTC 通話を開始し、5秒後に CHAT を開始する（認識時は停止しない）",
     async (expression) => {
-      await faceDetectScenario(expression, "c1");
+      await succeed(expression, "c1");
 
       expect(mocks.execStop).not.toHaveBeenCalled();
       expect(mocks.recordEmit).toHaveBeenCalledWith("c1", false);
@@ -148,9 +169,10 @@ describe("faceDetectScenario", () => {
         expression === "surprised",
       );
 
-      // ガード中は再実行しない。
-      await faceDetectScenario("neutral", "c2");
+      // 検出が続いてもセットアップは再実行しない。
+      await succeed("neutral", "c2");
       expect(mocks.recordEmit).toHaveBeenCalledTimes(1);
+      expect(mocks.startWebRtcCall).toHaveBeenCalledTimes(1);
       expect(mocks.chatReqEmit).not.toHaveBeenCalled();
 
       // 5秒後に CHAT を開始する。
@@ -162,11 +184,13 @@ describe("faceDetectScenario", () => {
       expect(mocks.currentState.stream.CHAT).toBe(true);
 
       // CHAT 開始から5秒後に宛先を全端末へ広げる。
+      await succeed(expression, "c1");
       vi.advanceTimersByTime(5000);
       expect(mocks.streamState.target.CHAT).toEqual(["c1", "c2"]);
 
-      // 実行から20秒で全停止し、顔認識由来の通話を終了する。
-      vi.advanceTimersByTime(GUARD_MS - 10000);
+      // 2回連続失敗から5秒で全停止し、顔認識由来の通話を終了する。
+      await failTwice("c1");
+      vi.advanceTimersByTime(STOP_DELAY_MS);
       expect(mocks.execStop).toHaveBeenCalledTimes(1);
       expect(mocks.execStop).toHaveBeenLastCalledWith("all");
       expect(mocks.endWebRtcCallIfOrigin).toHaveBeenCalledWith(
@@ -179,9 +203,9 @@ describe("faceDetectScenario", () => {
   );
 
   it.each(["sad", "angry", "fearful", "disgusted"])(
-    "%s は GLITCH.CHAT を有効化して CHAT/PLAYBACK を開始し、ガード終了時に解除する",
+    "%s は GLITCH.CHAT を有効化して CHAT/PLAYBACK を開始し、停止時に解除する",
     async (expression) => {
-      await faceDetectScenario(expression, "c1");
+      await succeed(expression, "c1");
 
       // CHAT のみ有効化し、PLAYBACK / TIMELAPSE は変更しない。
       expect(mocks.glitchState.glitch).toEqual({
@@ -202,12 +226,9 @@ describe("faceDetectScenario", () => {
       expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
       expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
 
-      vi.advanceTimersByTime(5000);
-      expect(mocks.streamState.target.CHAT).toEqual(["c1", "c2"]);
-      expect(mocks.glitchState.glitch.CHAT).toBe(true);
+      await failTwice("c1");
+      vi.advanceTimersByTime(STOP_DELAY_MS);
 
-      // ガード終了（実行から20秒）で CHAT のグリッチを解除する。
-      vi.advanceTimersByTime(GUARD_MS - 5000);
       expect(mocks.execStop).toHaveBeenCalledTimes(1);
       expect(mocks.execStop).toHaveBeenLastCalledWith("all");
       expect(mocks.glitchState.glitch.CHAT).toBe(false);
@@ -217,54 +238,61 @@ describe("faceDetectScenario", () => {
   );
 
   it.each(["neutral", "surprised"])(
-    "事前に randomrate.CHAT が有効な場合、%s のガード終了後も維持する",
+    "事前に randomrate.CHAT が有効な場合、%s の停止後も維持する",
     async (expression) => {
       mocks.sampleRateState.randomrate.CHAT = true;
 
-      await faceDetectScenario(expression, "c1");
+      await succeed(expression, "c1");
 
       expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
       expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
 
-      vi.advanceTimersByTime(GUARD_MS);
+      await failTwice("c1");
+      vi.advanceTimersByTime(STOP_DELAY_MS);
 
       expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
       expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
     },
   );
 
-  it("事前に GLITCH.CHAT が有効な場合、負の表情のガード終了後も維持する", async () => {
+  it("事前に GLITCH.CHAT が有効な場合、負の表情の停止後も維持する", async () => {
     mocks.glitchState.glitch.CHAT = true;
 
-    await faceDetectScenario("sad", "c1");
+    await succeed("sad", "c1");
 
     expect(mocks.glitchState.glitch.CHAT).toBe(true);
-    vi.advanceTimersByTime(GUARD_MS);
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
     expect(mocks.glitchState.glitch.CHAT).toBe(true);
   });
 
   it("neutral は事前に有効な GLITCH.CHAT を変更しない", async () => {
     mocks.glitchState.glitch.CHAT = true;
 
-    await faceDetectScenario("neutral", "c1");
+    await succeed("neutral", "c1");
 
     expect(mocks.glitchState.glitch.CHAT).toBe(true);
-    vi.advanceTimersByTime(GUARD_MS);
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
     expect(mocks.glitchState.glitch.CHAT).toBe(true);
   });
 
-  it("負の表情のガード中に GLITCH.CHAT を無効化した場合、ガード終了時に再度有効化しない", async () => {
-    await faceDetectScenario("sad", "c1");
+  it("負の表情の実行中に GLITCH.CHAT を無効化した場合、停止時に再度有効化しない", async () => {
+    await succeed("sad", "c1");
     expect(mocks.glitchState.glitch.CHAT).toBe(true);
 
     mocks.glitchState.glitch.CHAT = false;
-    vi.advanceTimersByTime(GUARD_MS);
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
 
     expect(mocks.glitchState.glitch.CHAT).toBe(false);
   });
 
-  it("expression が無い場合は録画とガードだけ行う", async () => {
-    await faceDetectScenario(undefined, "c1");
+  it("expression が無い場合は録画と停止判定だけ行う", async () => {
+    await receiveFaceDetectResult({
+      detected: true,
+      detectedClientId: "c1",
+    });
 
     expect(mocks.execStop).not.toHaveBeenCalled();
     expect(mocks.recordEmit).toHaveBeenCalledWith("c1", false);
@@ -274,49 +302,117 @@ describe("faceDetectScenario", () => {
     expect(mocks.currentState.stream.CHAT).toBe(false);
     expect(mocks.glitchState.glitch.CHAT).toBe(false);
 
-    vi.advanceTimersByTime(GUARD_MS);
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
     expect(mocks.execStop).toHaveBeenCalledTimes(1);
     expect(mocks.execStop).toHaveBeenLastCalledWith("all");
   });
 
-  it("実行後20秒間は再実行せず、20秒時点で execStop する", async () => {
-    await faceDetectScenario("neutral", "c1");
-    expect(mocks.execStop).not.toHaveBeenCalled();
-    expect(mocks.recordEmit).toHaveBeenCalledTimes(1);
+  it("1回の失敗では停止せず、次の成功で継続する", async () => {
+    await succeed("neutral", "c1");
 
-    vi.advanceTimersByTime(GUARD_MS - 1);
-    await faceDetectScenario("neutral", "c2");
+    await fail("c1");
+    await succeed("neutral", "c1");
+    await fail("c1");
+    await succeed("neutral", "c1");
+
+    vi.advanceTimersByTime(STOP_DELAY_MS);
     expect(mocks.execStop).not.toHaveBeenCalled();
     expect(mocks.recordEmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("2回連続失敗した時点から5秒後に停止する", async () => {
+    await succeed("neutral", "c1");
+
+    await fail("c1");
+    expect(mocks.execStop).not.toHaveBeenCalled();
+    await fail("c1");
+
+    vi.advanceTimersByTime(STOP_DELAY_MS - 1);
+    expect(mocks.execStop).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(1);
     expect(mocks.execStop).toHaveBeenCalledTimes(1);
     expect(mocks.execStop).toHaveBeenLastCalledWith("all");
-
-    // ガード解除後は再実行できる
-    await faceDetectScenario("neutral", "c2");
-    expect(mocks.execStop).toHaveBeenCalledTimes(1);
-    expect(mocks.recordEmit).toHaveBeenCalledTimes(2);
   });
 
-  it("セットアップ中に例外が起きても、20秒後にガードを解除して再実行できる", async () => {
+  it("5秒待機中に再検出しても停止動作は必ず実行する", async () => {
+    await succeed("neutral", "c1");
+    await failTwice("c1");
+
+    vi.advanceTimersByTime(1000);
+    await succeed("neutral", "c1");
+
+    vi.advanceTimersByTime(STOP_DELAY_MS - 1000 - 1);
+    expect(mocks.execStop).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(mocks.execStop).toHaveBeenCalledTimes(1);
+    // 待機中の再検出ではセットアップをやり直さない。
+    expect(mocks.recordEmit).toHaveBeenCalledTimes(1);
+
+    // 停止後の次の検出は新しいシナリオとして開始する。
+    await succeed("neutral", "c1");
+    expect(mocks.recordEmit).toHaveBeenCalledTimes(2);
+    expect(mocks.execStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("このシナリオで検出していない端末の失敗通知は無視する", async () => {
+    await succeed("neutral", "c1");
+
+    await failTwice("c2");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
+    expect(mocks.execStop).not.toHaveBeenCalled();
+
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
+    expect(mocks.execStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("検出通知が途絶えた場合も、猶予後に停止する", async () => {
+    await succeed("neutral", "c1");
+
+    vi.advanceTimersByTime(SILENCE_TIMEOUT_MS - 1);
+    expect(mocks.execStop).not.toHaveBeenCalled();
+
+    // 通知途絶を検知して停止待ちに入る。
+    vi.advanceTimersByTime(1);
+    expect(mocks.execStop).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(STOP_DELAY_MS - 1);
+    expect(mocks.execStop).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(mocks.execStop).toHaveBeenCalledTimes(1);
+    expect(mocks.execStop).toHaveBeenLastCalledWith("all");
+  });
+
+  it("20秒経過しても検出が続いていれば停止しない", async () => {
+    await succeed("neutral", "c1");
+
+    for (let i = 0; i < 10; i++) {
+      vi.advanceTimersByTime(2000);
+      await succeed("neutral", "c1");
+    }
+
+    expect(mocks.execStop).not.toHaveBeenCalled();
+    expect(mocks.recordEmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("セットアップ中に例外が起きても、検出停止後に停止して再実行できる", async () => {
     mocks.recordEmit.mockImplementationOnce(() => {
       throw new Error("record failed");
     });
 
-    await expect(faceDetectScenario("neutral", "c1")).rejects.toThrow(
-      "record failed",
-    );
-    // セットアップが途中で失敗しても、解除タイマーは設置済み。
+    await expect(succeed("neutral", "c1")).rejects.toThrow("record failed");
     expect(mocks.execStop).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(GUARD_MS);
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
     expect(mocks.execStop).toHaveBeenCalledTimes(1);
     expect(mocks.execStop).toHaveBeenLastCalledWith("all");
-    expect(mocks.glitchState.glitch.CHAT).toBe(false);
 
-    // ガードが解除されているので再実行できる。
-    await faceDetectScenario("neutral", "c2");
+    // 停止後は再実行できる。
+    await succeed("neutral", "c2");
     expect(mocks.execStop).toHaveBeenCalledTimes(1);
     expect(mocks.recordEmit).toHaveBeenCalledTimes(2);
   });

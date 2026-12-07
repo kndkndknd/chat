@@ -126,10 +126,11 @@ describe("validateMessage", () => {
       }),
     ).toBe(true);
     expect(
-      isFaceDetectData({ x: 1, width: 100, height: 100 }),
+      isFaceDetectData({ detected: true, x: 1, width: 100, height: 100 }),
     ).toBe(true);
     expect(
       isFaceDetectData({
+        detected: true,
         x: 1,
         width: 100,
         height: 100,
@@ -137,17 +138,28 @@ describe("validateMessage", () => {
       }),
     ).toBe(true);
     expect(
-      isFaceDetectData({ x: 1, width: 100, height: 100, expression: 1 }),
+      isFaceDetectData({
+        detected: true,
+        x: 1,
+        width: 100,
+        height: 100,
+        expression: 1,
+      }),
     ).toBe(false);
     expect(
       isFaceDetectData({
+        detected: true,
         x: 1,
         width: 100,
         height: 100,
         expression: "unknown",
       }),
     ).toBe(false);
-    expect(isFaceDetectData({ x: 1 })).toBe(false);
+    // 成功通知は顔の位置が必須。
+    expect(isFaceDetectData({ detected: true, x: 1 })).toBe(false);
+    // 失敗通知は位置・表情を持たなくてよい。
+    expect(isFaceDetectData({ detected: false })).toBe(true);
+    expect(isFaceDetectData({ x: 1, width: 100, height: 100 })).toBe(false);
   });
 
   test("WebRTC の SDP / ICE candidate / シグナリング ID を検証する", () => {

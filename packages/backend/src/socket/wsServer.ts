@@ -27,7 +27,7 @@ import {
 import { removeClientState } from "../clientSetting/disconnectFromClient";
 import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
 import { countersRedis } from "../redis/streamsRedis";
-import { faceDetectScenario } from "../scenario/faceDetectScenario";
+import { receiveFaceDetectResult } from "../scenario/faceDetectScenario";
 import { workletBufferFromClient } from "../stream/audioWorklet/workletBufferFromClient";
 import { mediaUploadFromClient } from "../media/mediaUploadFromClient";
 import { getVideoBuffer } from "../media/videoBufferStore";
@@ -288,17 +288,23 @@ export const wsServer = (
             break;
           }
           lastFaceDetectAt = now;
-          console.log("faceDetectFromClient", data);
-          void countersRedis
-            .increment("faceDetect")
-            .then((count) => {
-              console.log("faceDetect count:", count);
-            })
-            .catch((error) => {
-              console.error("[ws] faceDetect counter failed:", error);
-            });
-
-          await faceDetectScenario(data.expression, id);
+          const status = await receiveFaceDetectResult({
+            detected: data.detected,
+            expression: data.expression,
+            detectedClientId: id,
+          });
+          // カウンタはシナリオ開始時だけ加算する（定期送信では加算しない）。
+          if (status === "started") {
+            console.log("faceDetectFromClient", data);
+            void countersRedis
+              .increment("faceDetect")
+              .then((count) => {
+                console.log("faceDetect count:", count);
+              })
+              .catch((error) => {
+                console.error("[ws] faceDetect counter failed:", error);
+              });
+          }
           break;
         }
 

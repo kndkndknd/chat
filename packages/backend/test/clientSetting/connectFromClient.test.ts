@@ -70,14 +70,14 @@ describe("connectFromClient", () => {
     expect(Object.keys(clientState.client).length).toBe(0);
   });
 
-  test("/1 は facedetection=false, hanged=false の client を登録し true を返す", () => {
+  test("/1 は facedetection=true, hanged=false の client を登録し true を返す", () => {
     const r = connectFromClient(
       { urlPathName: "/1", isMobile: false, width: 100, height: 200 },
       "idA",
       "10.0.0.1",
     );
     expect(r).toBe(true);
-    expect((clientState.client as any).idA.facedetection).toBe(false);
+    expect((clientState.client as any).idA.facedetection).toBe(true);
     expect((clientState.client as any).idA.hanged).toBe(false);
     expect(clientState.cmdClient).toContain("idA");
     expect(clientState.streamClient).toContain("idA");
@@ -86,29 +86,29 @@ describe("connectFromClient", () => {
     expect((bpmState as any).idA.stream.PLAYBACK).toBeDefined();
   });
 
-  test("/2 は facedetection=false, hanged=false の client を登録する", () => {
+  test("/2 は facedetection=true, hanged=false の client を登録する", () => {
     const r = connectFromClient(
       { urlPathName: "/2", isMobile: false, width: 100, height: 200 },
       "idB",
       "10.0.0.2",
     );
     expect(r).toBe(true);
-    expect((clientState.client as any).idB.facedetection).toBe(false);
+    expect((clientState.client as any).idB.facedetection).toBe(true);
     expect((clientState.client as any).idB.hanged).toBe(false);
   });
 
-  test("/3 は hanged=true で facedetection=false", () => {
+  test("/3 は hanged=true で facedetection=true", () => {
     connectFromClient(
       { urlPathName: "/3", isMobile: false, width: 0, height: 0 },
       "idC",
       "ip",
     );
-    expect((clientState.client as any).idC.facedetection).toBe(false);
+    expect((clientState.client as any).idC.facedetection).toBe(true);
     expect((clientState.client as any).idC.hanged).toBe(true);
   });
 
-  test("保存された FACEDETECT=true を /1 の再接続時に復元する", () => {
-    clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")] = true;
+  test("保存された FACEDETECT=false を /1 の再接続時に復元する", () => {
+    clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")] = false;
 
     connectFromClient(
       { urlPathName: "/1", isMobile: false, width: 100, height: 200 },
@@ -116,7 +116,7 @@ describe("connectFromClient", () => {
       "10.0.0.1",
     );
 
-    expect((clientState.client as any).idA2.facedetection).toBe(true);
+    expect((clientState.client as any).idA2.facedetection).toBe(false);
   });
 
   test("保存がなければ /face は facedetection=true", () => {
@@ -133,6 +133,22 @@ describe("connectFromClient", () => {
     );
 
     expect((clientState.client as any).idF1.facedetection).toBe(true);
+  });
+
+  test("保存がなければ /face 以外の通常クライアントも facedetection=true", () => {
+    connectFromClient(
+      {
+        clientMode: "client",
+        urlPathName: "/client",
+        isMobile: false,
+        width: 100,
+        height: 100,
+      },
+      "idC1",
+      "10.0.0.10",
+    );
+
+    expect((clientState.client as any).idC1.facedetection).toBe(true);
   });
 
   test("保存された FACEDETECT=false を /face の再接続時に復元する", () => {
@@ -169,7 +185,7 @@ describe("connectFromClient", () => {
     expect((clientState.client as any).idP.projection).toBe(true);
   });
 
-  test("clientMode='noStream' は stream:false で登録 ", () => {
+  test("clientMode='noStream' は stream:false / facedetection=true で登録 ", () => {
     const r = connectFromClient(
       {
         clientMode: "noStream",
@@ -183,6 +199,7 @@ describe("connectFromClient", () => {
     );
     expect(r).toBe(true);
     expect((clientState.client as any).idN.stream).toBe(false);
+    expect((clientState.client as any).idN.facedetection).toBe(true);
   });
 
   test("clientMode='arduinoClient' は arduinoClient フラグ立て true 返す", () => {
@@ -280,7 +297,7 @@ describe("connectFromClient", () => {
   test("deviceId が同じなら IP が変わっても FACEDETECT を復元する", () => {
     clientState.faceDetectCommand[
       faceDetectKey("10.0.0.1", "/1", "device-a")
-    ] = true;
+    ] = false;
 
     connectFromClient(
       {
@@ -294,11 +311,11 @@ describe("connectFromClient", () => {
       "10.0.0.2",
     );
 
-    expect((clientState.client as any).idMoved.facedetection).toBe(true);
+    expect((clientState.client as any).idMoved.facedetection).toBe(false);
   });
 
-  test("deviceId があっても旧 IP + パスキーの保存値を移行する", () => {
-    clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")] = true;
+  test("deviceId があっても旧 IP + パスキーの保存値を参照する", () => {
+    clientState.faceDetectCommand[faceDetectKey("10.0.0.1", "/1")] = false;
 
     connectFromClient(
       {
@@ -312,7 +329,7 @@ describe("connectFromClient", () => {
       "10.0.0.1",
     );
 
-    expect((clientState.client as any).idLegacy.facedetection).toBe(true);
+    expect((clientState.client as any).idLegacy.facedetection).toBe(false);
   });
 
   test("updateClientSize は登録済みクライアントの position を更新する", () => {

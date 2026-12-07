@@ -151,18 +151,24 @@ export const isWholeData = (value: unknown): value is WholeData =>
   value.bufferSize <= MAX_BUFFER_SIZE;
 
 export type FaceDetectData = {
-  x: number;
-  width: number;
-  height: number;
+  detected: boolean;
+  x?: number;
+  width?: number;
+  height?: number;
   expression?: FaceExpression;
 };
 
-export const isFaceDetectData = (value: unknown): value is FaceDetectData =>
-  isRecord(value) &&
-  isFiniteNumber(value.x) &&
-  isFiniteNumber(value.width) &&
-  isFiniteNumber(value.height) &&
-  (value.expression === undefined || isFaceExpression(value.expression));
+export const isFaceDetectData = (value: unknown): value is FaceDetectData => {
+  if (!isRecord(value) || typeof value.detected !== "boolean") return false;
+  // 認識失敗の通知は顔の位置・表情を持たない。
+  if (!value.detected) return true;
+  return (
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.width) &&
+    isFiniteNumber(value.height) &&
+    (value.expression === undefined || isFaceExpression(value.expression))
+  );
+};
 
 // ---- WebRTC 通話シグナリング ----------------------------------------------
 

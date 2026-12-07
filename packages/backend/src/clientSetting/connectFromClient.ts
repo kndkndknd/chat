@@ -67,13 +67,12 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       }
     });
 
-    // /1, /2 のルーティングでは URL から顔検出を有効化しない。
-    // FACEDETECT コマンドで保存された値があれば、それだけを反映する。
+    // 顔認識は既定で有効。FACEDETECT で保存された OFF だけを反映する。
     const deviceId = data.deviceId ?? existing?.deviceId;
     const facedetection = getPersistedFacedetection(
       ipAddress,
       data.urlPathName,
-      false,
+      true,
       deviceId,
     );
     const hanged = data.urlPathName === "/3";
@@ -157,10 +156,11 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
 
     if (clientState.client[sockId] === undefined) {
       const index = smallestUnusedIndex(sockId);
+      // すべての通常クライアントで既定 ON。保存された FACEDETECT 設定が優先される。
       const facedetection = getPersistedFacedetection(
         ipAddress,
         data.urlPathName,
-        data.urlPathName.includes("face"),
+        true,
         data.deviceId,
       );
       if (data.urlPathName.includes("project")) {
@@ -288,7 +288,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       facedetection: getPersistedFacedetection(
         ipAddress,
         data.urlPathName,
-        false,
+        true,
         deviceId,
       ),
       hanged: false,

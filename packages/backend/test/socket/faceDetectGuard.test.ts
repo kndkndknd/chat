@@ -15,7 +15,7 @@ describe("checkFaceDetectSender", () => {
     );
   });
 
-  test("前回受理から1秒未満の連投は拒否する", () => {
+  test("最小間隔未満の連投は拒否する", () => {
     expect(
       checkFaceDetectSender(
         { facedetection: true },
@@ -25,7 +25,7 @@ describe("checkFaceDetectSender", () => {
     ).toBe("rateLimited");
   });
 
-  test("前回受理から1秒以上なら受理する", () => {
+  test("最小間隔以上なら受理する", () => {
     expect(
       checkFaceDetectSender(
         { facedetection: true },

@@ -27,7 +27,7 @@ export type WebRtcCallOrigin = webRtcCallOriginType;
 
 export type WebRtcCall = webRtcCallType;
 
-// answer が返らないまま通話を保持しない。顔認識由来は20秒ガード、
+// answer が返らないまま通話を保持しない。顔認識由来は検出停止後に終了し、
 // コマンド由来は明示終了まで残るため、シグナリング段階のタイムアウトを設ける。
 export const WEBRTC_ANSWER_TIMEOUT_MS = 15_000;
 
@@ -143,7 +143,7 @@ export const endWebRtcCall = (reason = "ended"): void => {
   console.log(`[webRtcCall] end ${call.callId}: ${reason}`);
 };
 
-// 特定の発生元（顔認識の20秒ガードなど）の通話だけを終了する。
+// 特定の発生元（顔認識の検出停止処理など）の通話だけを終了する。
 export const endWebRtcCallIfOrigin = (
   origin: WebRtcCallOrigin,
   reason = "ended",
