@@ -5,8 +5,8 @@ export const streamState = createPersistedState<streamStateType>("streamState", 
   basisBufferSize: 8192,
   random: {
     CHAT: false,
-    PLAYBACK: false,
-    TIMELAPSE: false,
+    PLAYBACK: true,
+    TIMELAPSE: true,
   },
   grid: {
     CHAT: false,
