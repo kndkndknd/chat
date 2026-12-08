@@ -16,6 +16,9 @@
   `WEBRTC` コマンド由来の通話は自動終了せず、再入力・`STOP`・切断・置換・タイムアウトで終了する。
 - `happy` / `surprised` の認識時は WebRTC 通話を即時開始し、5秒後に CHAT も開始する。
   `neutral` と負の4表情は WebRTC を開始せず、CHAT と PLAYBACK を開始する。
+- `WEBRTC` コマンド由来の通話は、answerer が承諾するまで answer を返さない。
+  承諾するまで answerer 側では RTCPeerConnection もローカルトラックも作成しない。
+  `happy` / `surprised` の顔認識由来だけは従来どおり自動応答する。
 - 開始から15秒以内に answer が届かない場合は `timeout` で両端末を終了する。
 - WebSocket は30秒間隔の ping/pong で死活監視し、pong が返らない接続は切断扱いにする。
 - 通話中は最背面の全画面映像を表示する。
@@ -61,6 +64,7 @@ happy / surprised 検出
        │    ├─ answerer をランダム選択
        │    ├─ webRtcCallStartFromServer を両端末へ送信
        │    ├─ 15秒の answer タイムアウトを開始
+       │    ├─ faceDetect 由来なので answerer は自動応答
        │    └─ offerer が offer を作成 → answer 受信でタイムアウト解除
        ├─ startChat(detectedClientId)   … 5秒後に CHAT も開始
        └─ 検出結果の監視
@@ -72,7 +76,10 @@ WEBRTC 入力
   └─ receiveEnter → execEnter → execWebRtcCommand(id)
        ├─ 入力端末が参加中の通話あり → endWebRtcCall("hangup")
        └─ なければ startWebRtcCall(id, "command")
-            └─ answerer 選択 → 両端末へ call start → offerer が offer 作成
+            ├─ answerer 選択 → 両端末へ call start
+            ├─ answerer は承諾/拒否を選択（拒否時は call end）
+            ├─ 承諾後に answerer が local tracks を追加して answer
+            └─ offerer が offer 作成
 
 【番号指定 WEBRTC コマンド】
 2 WEBRTC 入力
@@ -156,7 +163,7 @@ WebSocket の pong が30秒間隔の heartbeat で返らない
 
 | イベント | データ | 説明 |
 |---|---|---|
-| `webRtcCallStartFromServer` | `{ callId, peerId, role }` | 通話開始。`role` は `offerer` / `answerer`。`peerId` は相手端末 ID。 |
+| `webRtcCallStartFromServer` | `{ callId, peerId, role, origin }` | 通話開始。`role` は `offerer` / `answerer`、`origin` は `faceDetect` / `command`。`peerId` は相手端末 ID。`command` の answerer は承諾が必要。 |
 | `webRtcOfferFromServer` | `{ callId, from, offer }` | offerer の offer を answerer へ転送。 |
 | `webRtcAnswerFromServer` | `{ callId, from, answer }` | answerer の answer を offerer へ転送。 |
 | `webRtcIceFromServer` | `{ callId, from, candidate }` | ICE candidate を相手へ転送。 |
@@ -212,7 +219,8 @@ offer より前の answer、2回目の offer、2回目の answer は転送しな
   - answerer を確定してから既存通話を `replaced` で閉じる。候補がいない場合は
     既存通話を維持する。
   - 両端末へ `webRtcCallStartFromServer` を送り、開始した通話を返す
-    （コマンドの応答判定に使用）。
+    （コマンドの応答判定に使用）。ペイロードには `origin` を含め、
+    answerer は `command` のときだけ承諾UIを出す。
   - 開始から `WEBRTC_ANSWER_TIMEOUT_MS`（15秒）以内に answer が来なければ
     `endWebRtcCall("timeout")` で終了する。answer の中継時にタイマーを解除する。
 - `relayWebRtcOffer` / `relayWebRtcAnswer` / `relayWebRtcIce`:
@@ -309,8 +317,13 @@ offer より前の answer、2回目の offer、2回目の answer は転送しな
 - `initWebRtcCall()` を `socket()` の先頭で一度だけ呼び、`SocketFacade` に
   サーバー → クライアントの5イベントを登録する。socket が未準備の場合は
   `started` を立てず、後続の呼び出しで再試行できる。
+- `origin: "command"` の answerer は、`webRtcCallStartFromServer` 受信時に
+  画面中央へ `ACCEPT` / `REJECT` の確認UIを表示する。承諾までは
+  `RTCPeerConnection` を作成せず、offer / ICE candidate は内部に保持する。
+  拒否時は `webRtcCallEndFromClient` を送る。`origin: "faceDetect"` は自動応答する。
 - `streamState.stream`（`initialize()` で取得済みのカメラ・マイク）を
-  `RTCPeerConnection.addTrack` で送信する。既存のストリームは停止しない。
+  `RTCPeerConnection.addTrack` で送信する（command の answerer は承諾後）。
+  既存のストリームは停止しない。
 - `RTCPeerConnection` は `{ iceServers: [] }`（STUN/TURN なし）で生成する。
 - `onicecandidate` で `webRtcIceFromClient` を送信する（trickle ICE）。
 - offer / answer 受信時に remote description を設定し、remote description 設定前に
@@ -382,7 +395,10 @@ T=n       再入力 / 切断 / 別の通話で置換されて終了
 - **answer 待ちは15秒で timeout**: answerer が応答しない場合は `timeout` で両端末を終了する。接続後の断はクライアントの `failed` / `disconnected` 検知と、サーバの WS heartbeat で回収する。
 - **WS 再接続で通話は終了**: SocketFacade の自動再接続では通話は復元しない。
 - **SnowLeopard / noStream は answerer 候補外**: offerer 側は検出端末 / コマンド入力端末。`WEBRTC` コマンドは `stream: false` の端末では開始しない。`<index> WEBRTC` で指定した端末が SnowLeopard / noStream の場合も開始しない（ランダムで別の相手を選ばない）。
+- **index の奪取防止**: `/1` などの index が使用中でも、別 `deviceId` の端末は既存端末の index を奪わず空き index を使う。同じ `deviceId` の再接続だけが旧接続を退避して index を引き継ぐ。
+- **入力操作は登録済み端末のみ**: `charFromClient` は `connectFromClient` 済みの端末だけ受け付ける。`/nosound` はストリームを送らない制御専用クライアントとして登録する。
 - **メディアのサーバ中継なし**: サーバはシグナリングのみ。TURN も werift も使わない。
+- **コマンド由来は answerer の承諾が必要**: `WEBRTC` コマンドの通話は、answerer が確認UIで `ACCEPT` するまでメディアを送受信しない。15秒以内に承諾されない場合は `timeout` で終了する。`happy` / `surprised` の顔認識由来だけは自動応答する。
 - **自動再生**: ブラウザの自動再生ポリシーで `#callVideo.play()` が拒否される場合がある。その場合は警告をログするだけで、通話状態は維持する（Safari / iOS は実機確認が必要）。
 - **テスト範囲**: `callSession` の開始・候補除外・中継ルート・終了・切断・origin フィルタ・
   answer タイムアウト・置換時の既存通話維持
@@ -396,6 +412,7 @@ T=n       再入力 / 切断 / 別の通話で置換されて終了
   `isSdpDescription` / `isIceCandidate` / `isSignalingId`
   （`test/socket/validateMessage.test.ts`）、
   WebRTC メッセージの検証・転送（`test/socket/webRtcMessage.test.ts`）、
+  コマンド由来 answerer の承諾待ち・承諾後の answer（`test/webRTC/callClient.test.ts`）、
   WS heartbeat（`test/socket/heartbeat.test.ts`）、
   クライアントの置換競合・disconnected・自動再生失敗時の警告・通話終了時の映像クリア
   （`test/webRTC/callClient.test.ts`）。

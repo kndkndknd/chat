@@ -114,9 +114,9 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 
 | イベント | データ型 | 処理 |
 |---|---|---|
-| `connectFromClient` | `{ clientMode, urlPathName, width, height, isMobile }` | `connectFromClient()` でクライアント状態を初期化、成功時 `debugFromServer` を返す |
+| `connectFromClient` | `{ clientMode, urlPathName, width, height, isMobile, deviceId? }` | `connectFromClient()` でクライアント状態を初期化、成功時 `debugFromServer` を返す。`/nosound` は制御専用クライアントとして登録される |
 | `resizeFromClient` | `{ width, height }` | `updateClientSize()` で既存クライアントの position を更新（登録は行わない） |
-| `charFromClient` | `string` | `charProcess()` でコマンド文字を蓄積・解析 |
+| `charFromClient` | `string` | `connectFromClient` 済みクライアントのみ `charProcess()` でコマンド文字を蓄積・解析 |
 | `clearStringFromClient` | なし | 入力途中の文字列を破棄し、`erasePrintEmit()` で表示を消す |
 | `chatFromClient` | `buffStateType` | `chatReceive()` でバッファをRedisにプッシュし、配信先に転送 |
 | `streamReqFromClient` | `string` (source名) | `streamEmit()` でストリームバッファを該当クライアントに送信 |
@@ -336,7 +336,7 @@ socketState.socket.on("connected", (data) => {
 | `mediaRecFromServer` | 保持した録画（`VIDEOBUFFER`）を受信して `playRecording` で再生 |
 | `wholeCmdFromServer` | WHOLEコマンド処理 |
 | `personDetectFromServer` | フリッカリング演出 |
-| `webRtcCallStartFromServer` | `{ callId, peerId, role }` で通話開始。`role` は `offerer` / `answerer` |
+| `webRtcCallStartFromServer` | `{ callId, peerId, role, origin }` で通話開始。`role` は `offerer` / `answerer`、`origin` は `faceDetect` / `command`。`command` の answerer は承諾が必要 |
 | `webRtcOfferFromServer` | `{ callId, from, offer }` を受信して answer を作成 |
 | `webRtcAnswerFromServer` | `{ callId, from, answer }` を offerer が適用 |
 | `webRtcIceFromServer` | `{ callId, from, candidate }` を RTCPeerConnection に追加 |
