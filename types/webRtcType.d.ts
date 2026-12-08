@@ -30,6 +30,8 @@ export type webRtcCallStartType = {
   callId: string;
   peerId: string;
   role: webRtcRoleType;
+  // "command" は answerer の承諾が必要。"faceDetect" は自動応答。
+  origin: webRtcCallOriginType;
 };
 
 export type webRtcOfferSignalType = {
