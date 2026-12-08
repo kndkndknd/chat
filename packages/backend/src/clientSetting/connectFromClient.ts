@@ -51,7 +51,25 @@ export const updateClientSize = (
 export const connectFromClient = (data, id: string, ipAddress: string) => {
   if(data.urlPathName === "/nosound"){
     console.log("nosound client connected");
-    return;
+    // /nosound は音声・映像を送らない制御端末として登録する。
+    // 以前は未登録のままだったため、charFromClient を許可するには
+    // 明示的なクライアント状態が必要になった。
+    const existing = clientState.client[id];
+    clientState.client[id] = {
+      ipAddress,
+      deviceId: data.deviceId ?? existing?.deviceId,
+      stream: false,
+      urlPathName: data.urlPathName,
+      projection: false,
+      position: existing?.position ?? floatingPosition(id),
+      mobile: data.isMobile,
+      self: existing?.self ?? false,
+      snowLeopard: false,
+      index: existing?.index ?? smallestUnusedIndex(id),
+      facedetection: false,
+      hanged: false,
+    };
+    return true;
   }
 
   // 20260530-0610 クライアントのURLパスに応じた初期設定
@@ -59,16 +77,31 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
     // 1: Macbook Pro, facedetection client(20260530-0610)
     const desiredIndex = Number(data.urlPathName.slice(-1));
     const existing = clientState.client[id];
-    // 既に同じ index を持つ「別の」クライアントがいれば末尾へ退避
-    Object.keys(clientState.client).forEach((existingId) => {
-      if (existingId === id) return;
-      if (clientState.client[existingId].index === desiredIndex) {
-        clientState.client[existingId].index = evictedIndex(id);
+    const deviceId = data.deviceId ?? existing?.deviceId;
+
+    // 同じ index を持つ別端末がいれば、同じ deviceId の再接続だけ旧接続を
+    // 退避させる。別 deviceId の端末は index を奪えず、空き index を使う。
+    // deviceId がない旧クライアント同士も区別できないため退避しない。
+    let assignedIndex = desiredIndex;
+    const occupantId = Object.keys(clientState.client).find(
+      (existingId) =>
+        existingId !== id &&
+        clientState.client[existingId].index === desiredIndex,
+    );
+    if (occupantId !== undefined) {
+      const occupant = clientState.client[occupantId];
+      if (deviceId && occupant.deviceId === deviceId) {
+        occupant.index = evictedIndex(id);
+      } else {
+        assignedIndex = smallestUnusedIndex(id);
+        console.warn(
+          `[client] index ${desiredIndex} is already in use; ` +
+            `assign ${assignedIndex} to ${id}`,
+        );
       }
-    });
+    }
 
     // 顔認識は既定で有効。FACEDETECT で保存された OFF だけを反映する。
-    const deviceId = data.deviceId ?? existing?.deviceId;
     const facedetection = getPersistedFacedetection(
       ipAddress,
       data.urlPathName,
@@ -92,7 +125,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       },
       self: existing?.self ?? false,
       snowLeopard: false,
-      index: desiredIndex,
+      index: assignedIndex,
       facedetection: facedetection,
       hanged: hanged,
     };

@@ -35,9 +35,20 @@ type CallClientModule = typeof import("../../src/webRTC/callClient");
 
 const pcs: any[] = [];
 const offerResolvers: Array<(value: any) => void> = [];
+const bodyChildren: any[] = [];
 
 let callClient: CallClientModule;
 let video: any;
+
+const findButton = (label: string): any => {
+  const stack = [...bodyChildren];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node.tagName === "button" && node.textContent === label) return node;
+    if (Array.isArray(node.children)) stack.push(...node.children);
+  }
+  return undefined;
+};
 
 const flushMicrotasks = async (): Promise<void> => {
   await Promise.resolve();
@@ -46,7 +57,11 @@ const flushMicrotasks = async (): Promise<void> => {
 };
 
 const triggerStart = (data: any): void => {
-  mocks.handlers.get(WEBRTC_SERVER_TO_CLIENT.CALL_START)?.(data);
+  // 個別テストで指定されない限り、従来どおり顔認識由来の自動応答として扱う。
+  mocks.handlers.get(WEBRTC_SERVER_TO_CLIENT.CALL_START)?.({
+    origin: "faceDetect",
+    ...data,
+  });
 };
 
 const triggerOffer = (data: any): void => {
@@ -60,6 +75,7 @@ describe("webRTC/callClient", () => {
     mocks.handlers.clear();
     pcs.length = 0;
     offerResolvers.length = 0;
+    bodyChildren.length = 0;
     mocks.flagState.mute = false;
 
     class FakeMediaStream {
@@ -109,9 +125,38 @@ describe("webRTC/callClient", () => {
       classList: { add: vi.fn(), remove: vi.fn() },
     };
 
+    const createElement = (tagName: string) => {
+      const element: any = {
+        tagName,
+        id: "",
+        type: "",
+        textContent: "",
+        style: { cssText: "" },
+        children: [] as any[],
+        onclick: null,
+        appendChild(child: any) {
+          this.children.push(child);
+          return child;
+        },
+        remove() {
+          const index = bodyChildren.indexOf(element);
+          if (index >= 0) bodyChildren.splice(index, 1);
+        },
+      };
+      return element;
+    };
+    const body = {
+      appendChild: vi.fn((child: any) => {
+        bodyChildren.push(child);
+        return child;
+      }),
+    };
+
     (globalThis as any).MediaStream = FakeMediaStream;
     (globalThis as any).RTCPeerConnection = FakePeerConnection;
     (globalThis as any).document = {
+      body,
+      createElement: vi.fn(createElement),
       getElementById: vi.fn((id: string) => {
         if (id === "callVideo") return video;
         return null;
@@ -271,6 +316,72 @@ describe("webRTC/callClient", () => {
 
     expect(video.srcObject).toBeNull();
     expect(video.classList.remove).toHaveBeenCalledWith("active");
+  });
+
+  it("command 由来の answerer は承諾まで PC を作らず、承諾後に answer を送る", async () => {
+    triggerStart({
+      callId: "call-c",
+      peerId: "peer-c",
+      role: "answerer",
+      origin: "command",
+    });
+
+    // 承諾前は PC もローカルトラックも作らない。
+    expect(pcs.length).toBe(0);
+    expect(findButton("ACCEPT")).toBeDefined();
+
+    triggerOffer({
+      callId: "call-c",
+      from: "peer-c",
+      offer: { type: "offer", sdp: "v=0" },
+    });
+    await flushMicrotasks();
+    expect(pcs.length).toBe(0);
+
+    findButton("ACCEPT")?.onclick?.();
+    await flushMicrotasks();
+
+    expect(pcs.length).toBe(1);
+    expect(pcs[0].addTrack).toHaveBeenCalled();
+    expect(pcs[0].setRemoteDescription).toHaveBeenCalledWith({
+      type: "offer",
+      sdp: "v=0",
+    });
+    expect(mocks.socket.emit).toHaveBeenCalledWith(
+      WEBRTC_CLIENT_TO_SERVER.ANSWER,
+      expect.objectContaining({ callId: "call-c", to: "peer-c" }),
+    );
+    expect(findButton("ACCEPT")).toBeUndefined();
+  });
+
+  it("command 由来の answerer が拒否すると終了要求を送り、PC を作らない", () => {
+    triggerStart({
+      callId: "call-c",
+      peerId: "peer-c",
+      role: "answerer",
+      origin: "command",
+    });
+
+    findButton("REJECT")?.onclick?.();
+
+    expect(pcs.length).toBe(0);
+    expect(mocks.socket.emit).toHaveBeenCalledWith(
+      WEBRTC_CLIENT_TO_SERVER.CALL_END,
+      { callId: "call-c", to: "peer-c" },
+    );
+    expect(findButton("REJECT")).toBeUndefined();
+  });
+
+  it("origin が無い call start は安全側で command 扱いにする", () => {
+    triggerStart({
+      callId: "call-c",
+      peerId: "peer-c",
+      role: "answerer",
+      origin: undefined,
+    });
+
+    expect(pcs.length).toBe(0);
+    expect(findButton("ACCEPT")).toBeDefined();
   });
 
   it("initWebRtcCall を複数回呼んでもハンドラを重複登録しない", () => {

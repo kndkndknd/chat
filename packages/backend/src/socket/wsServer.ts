@@ -43,6 +43,7 @@ import {
 import { handleWebRtcSignalMessage } from "./webRtcMessage";
 import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
 import { checkFaceDetectSender } from "./faceDetectGuard";
+import { isRegisteredClient } from "./clientAuth";
 import { applyNightModeToClient } from "../nightMode/nightMode";
 
 let strings = "";
@@ -133,6 +134,10 @@ export const wsServer = (
         }
 
         case "charFromClient": {
+          if (!isRegisteredClient(id)) {
+            console.warn("charFromClient from unregistered client:", id);
+            break;
+          }
           if (typeof data !== "string") {
             console.warn("invalid charFromClient data:", id);
             break;
@@ -144,6 +149,10 @@ export const wsServer = (
 
         // GAIN UI を開いたときなど、入力途中の文字列だけを破棄する。
         case "clearStringFromClient": {
+          if (!isRegisteredClient(id)) {
+            console.warn("clearStringFromClient from unregistered client:", id);
+            break;
+          }
           strings = "";
           erasePrintEmit();
           break;

@@ -5,7 +5,9 @@ const wsUrl = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.ho
 socketState.socket = new SocketFacade(wsUrl);
 socketState.socket.on("connected", (data) => {
   socketState.socketId = (data as { id: string }).id;
-  if (flagState.start) {
+  // /nosound はカメラなしでも制御端末として先に登録する。
+  const isNoSound = window.location.pathname === "/nosound";
+  if (flagState.start || isNoSound) {
     socketState.socket.emit("connectFromClient", {
       clientMode:
         window.location.pathname.includes("noStream") ||

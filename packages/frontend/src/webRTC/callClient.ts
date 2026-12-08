@@ -51,6 +51,16 @@ let remoteStream: MediaStream | null = null;
 let remoteVideo: HTMLVideoElement | null = null;
 let disconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
+// command 由来の通話は、answerer が承諾するまで RTCPeerConnection を作らない。
+// offer / ICE candidate は承諾までここに保持する。
+type PendingAnswer = {
+  start: CallStart;
+  offer: OfferSignal | null;
+  candidates: RTCIceCandidateInit[];
+};
+let pendingAnswer: PendingAnswer | null = null;
+let incomingCallPrompt: HTMLDivElement | null = null;
+
 const getRemoteVideo = (): HTMLVideoElement | null => {
   if (typeof document === "undefined") return null;
   if (!remoteVideo) {
@@ -74,6 +84,17 @@ const clearDisconnectTimer = (): void => {
   disconnectTimer = null;
 };
 
+const hideIncomingCallPrompt = (): void => {
+  if (incomingCallPrompt === null) return;
+  incomingCallPrompt.remove();
+  incomingCallPrompt = null;
+};
+
+const clearPendingAnswer = (): void => {
+  pendingAnswer = null;
+  hideIncomingCallPrompt();
+};
+
 const isCurrentCall = (
   connection: RTCPeerConnection,
   activeCallId: string,
@@ -81,6 +102,7 @@ const isCurrentCall = (
 
 const teardown = (reason?: string): void => {
   clearDisconnectTimer();
+  clearPendingAnswer();
   if (pc) {
     pc.onicecandidate = null;
     pc.ontrack = null;
@@ -169,7 +191,14 @@ const flushCandidates = async (connection: RTCPeerConnection): Promise<void> => 
 const onRemoteIce = async (data: IceSignal): Promise<void> => {
   const connection = pc;
   const activeCallId = callId;
-  if (!connection || !activeCallId || data.callId !== activeCallId) return;
+  if (!activeCallId || data.callId !== activeCallId) return;
+  if (!connection) {
+    // 承認待ちの answerer は、承諾後に RTCPeerConnection へ流す。
+    if (pendingAnswer?.start.callId === activeCallId) {
+      pendingAnswer.candidates.push(data.candidate);
+    }
+    return;
+  }
   if (!connection.remoteDescription) {
     pendingCandidates.push(data.candidate);
     return;
@@ -184,7 +213,14 @@ const onRemoteIce = async (data: IceSignal): Promise<void> => {
 const onCreateAnswer = async (data: OfferSignal): Promise<void> => {
   const connection = pc;
   const activeCallId = callId;
-  if (!connection || !activeCallId || data.callId !== activeCallId) return;
+  if (!activeCallId || data.callId !== activeCallId) return;
+  if (!connection) {
+    // 承認待ちの answerer は、承諾後に offer を適用する。
+    if (pendingAnswer?.start.callId === activeCallId) {
+      pendingAnswer.offer = data;
+    }
+    return;
+  }
   if (role !== "answerer") {
     console.warn("[webRtcCall] unexpected offer for role:", role);
     return;
@@ -242,16 +278,10 @@ const scheduleDisconnectHangup = (connection: RTCPeerConnection): void => {
   }, DISCONNECT_GRACE_MS);
 };
 
-const startCall = async (data: CallStart): Promise<void> => {
-  if (
-    !data ||
-    typeof data.callId !== "string" ||
-    typeof data.peerId !== "string" ||
-    (data.role !== "offerer" && data.role !== "answerer")
-  ) {
-    console.warn("[webRtcCall] invalid call start:", data);
-    return;
-  }
+const beginCall = async (
+  data: CallStart,
+  queued?: { offer: OfferSignal | null; candidates: RTCIceCandidateInit[] },
+): Promise<void> => {
   if (callId === data.callId && pc) return;
 
   // 前の通話が残っている場合は閉じる (サーバ側で終了済みの想定)。
@@ -259,7 +289,7 @@ const startCall = async (data: CallStart): Promise<void> => {
   callId = data.callId;
   peerId = data.peerId;
   role = data.role;
-  pendingCandidates = [];
+  pendingCandidates = queued?.candidates.slice() ?? [];
   remoteStream = null;
 
   const localStream = streamState.stream;
@@ -338,6 +368,12 @@ const startCall = async (data: CallStart): Promise<void> => {
 
   log(`start as ${assignedRole} (peer: ${activePeerId})`);
 
+  // 承認待ちの間に届いていた offer を、PC 作成後に適用する。
+  if (assignedRole === "answerer" && queued?.offer) {
+    await onCreateAnswer(queued.offer);
+    return;
+  }
+
   if (assignedRole === "offerer") {
     try {
       const offer = await connection.createOffer();
@@ -357,8 +393,116 @@ const startCall = async (data: CallStart): Promise<void> => {
   }
 };
 
+const acceptIncomingCall = (callIdToAccept: string): void => {
+  const pending = pendingAnswer;
+  if (!pending || pending.start.callId !== callIdToAccept) return;
+  const queued = {
+    offer: pending.offer,
+    candidates: pending.candidates.slice(),
+  };
+  clearPendingAnswer();
+  void beginCall(pending.start, queued).catch((error) => {
+    console.warn("[webRtcCall] failed to accept call:", error);
+  });
+};
+
+const rejectIncomingCall = (callIdToReject: string): void => {
+  const pending = pendingAnswer;
+  if (!pending || pending.start.callId !== callIdToReject) return;
+  hangup("rejected");
+};
+
+const showIncomingCallPrompt = (data: CallStart): boolean => {
+  if (typeof document === "undefined" || !document.body) return false;
+
+  hideIncomingCallPrompt();
+
+  const overlay = document.createElement("div");
+  overlay.id = "incomingCallPrompt";
+  overlay.style.cssText =
+    "position:fixed;inset:0;z-index:999998;background:rgba(0,0,0,0.82);" +
+    "color:#fff;display:flex;flex-direction:column;align-items:center;" +
+    "justify-content:center;gap:24px;font-family:sans-serif;text-align:center;";
+
+  const title = document.createElement("div");
+  title.textContent = "WEBRTC CALL";
+  title.style.cssText = "font-size:28px;font-weight:700;letter-spacing:0.08em;";
+
+  const peer = document.createElement("div");
+  peer.textContent = `FROM ${data.peerId}`;
+  peer.style.cssText = "font-size:14px;opacity:0.8;";
+
+  const buttonRow = document.createElement("div");
+  buttonRow.style.cssText = "display:flex;gap:20px;";
+
+  const accept = document.createElement("button");
+  accept.type = "button";
+  accept.textContent = "ACCEPT";
+  accept.style.cssText =
+    "min-width:120px;padding:14px 22px;border:0;border-radius:6px;" +
+    "background:#2f9e44;color:#fff;font-size:16px;font-weight:700;cursor:pointer;";
+  accept.onclick = () => acceptIncomingCall(data.callId);
+
+  const reject = document.createElement("button");
+  reject.type = "button";
+  reject.textContent = "REJECT";
+  reject.style.cssText =
+    "min-width:120px;padding:14px 22px;border:0;border-radius:6px;" +
+    "background:#c92a2a;color:#fff;font-size:16px;font-weight:700;cursor:pointer;";
+  reject.onclick = () => rejectIncomingCall(data.callId);
+
+  buttonRow.appendChild(accept);
+  buttonRow.appendChild(reject);
+  overlay.appendChild(title);
+  overlay.appendChild(peer);
+  overlay.appendChild(buttonRow);
+  document.body.appendChild(overlay);
+  incomingCallPrompt = overlay;
+  return true;
+};
+
+const startCall = (data: CallStart): void => {
+  if (
+    !data ||
+    typeof data.callId !== "string" ||
+    typeof data.peerId !== "string" ||
+    (data.role !== "offerer" && data.role !== "answerer")
+  ) {
+    console.warn("[webRtcCall] invalid call start:", data);
+    return;
+  }
+
+  // origin が無い旧サーバーからの通話は、安全側に倒して command 扱いにする。
+  const origin: CallStart["origin"] =
+    data.origin === "faceDetect" ? "faceDetect" : "command";
+  const start: CallStart = { ...data, origin };
+
+  if (start.role === "answerer" && origin === "command") {
+    // 前の通話を閉じたうえで、承諾待ちにする。この時点では PC も
+    // ローカルトラックも作成しない。
+    teardown();
+    callId = start.callId;
+    peerId = start.peerId;
+    role = start.role;
+    pendingCandidates = [];
+    pendingAnswer = { start, offer: null, candidates: [] };
+    if (!showIncomingCallPrompt(start)) {
+      pendingAnswer = null;
+      hangup("approval-unavailable");
+    }
+    return;
+  }
+
+  void beginCall(start).catch((error) => {
+    console.warn("[webRtcCall] failed to start call:", error);
+  });
+};
+
 const onCallEnd = (data: CallEnd): void => {
   if (!data || typeof data.callId !== "string") return;
+  if (pendingAnswer?.start.callId === data.callId) {
+    clearPendingAnswer();
+  }
   if (callId !== data.callId) return;
   teardown(data.reason ?? "server-ended");
 };

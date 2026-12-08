@@ -119,11 +119,13 @@ export const startWebRtcCall = (
     callId: call.callId,
     peerId: call.answererId,
     role: "offerer",
+    origin: call.origin,
   });
   webRtcCallStartEmit(call.answererId, {
     callId: call.callId,
     peerId: call.offererId,
     role: "answerer",
+    origin: call.origin,
   });
   scheduleAnswerTimeout(call);
   console.log(

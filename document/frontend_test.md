@@ -8,7 +8,7 @@
 - **対象**: `packages/frontend/src/**` 配下で「値を返す純粋関数」と「値を返す state 依存関数」（純粋に近い計算ロジック）。GAIN UI は最小のDOMスタブで初期化・イベント・送信内容を検証します。
 - **対象外**: 実ブラウザのDOM描画 / Web Audio API / Canvas / WebSocket / face-api.js / vosk-browser / MediaStream など、ブラウザ API に深く結合した関数。これらは戻り値を持たない / `void` の関数も多く、本テストではスコープ外。
   例外として WebRTC の `callClient` は `RTCPeerConnection` / `MediaStream` / DOM をモックし、シグナリング状態とハンドラの分岐のみ検証する。
-- **テスト規模**: 26 ファイル / 137 ケース（すべて合格）
+- **テスト規模**: 30 ファイル / 161 ケース（すべて合格）
 
 実行コマンド:
 ```bash
@@ -77,7 +77,7 @@ pnpm -F frontend exec vitest run
 | `test/stream/socketFromServer/recordReqFromServer.test.ts` | `recordReqFromServer` / `recordChunkSent` | `src/stream/socketFromServer/recordReqFromServer.ts` | 30チャンクで録画停止 / 新しい要求でカウントをリセット / 不正な chunkCount は無視 |
 | `test/webaudio/mute.test.ts` | `mute` | `src/webaudio/mute.ts` | muteGain を 0 へ / 1 へ戻す / 初期化前でも状態更新 |
 | `test/nightAudio.test.ts` | `setNightModeAudio` / `onNightModeChange` | `src/nightAudio.ts` | nightModeGain を 0 へ / 1 へ戻す / 状態とリスナー通知 / 初期化前でも状態更新 |
-| `test/webRTC/callClient.test.ts` | `initWebRtcCall` / シグナリング状態 | `src/webRTC/callClient.ts` | RTCPeerConnection / MediaStream / DOM をモック。置換中の古い answer・offer が新しい通話を壊さない / disconnected の猶予終了と connected 復帰 / 自動再生失敗時の警告 / 通話終了時の映像クリア / PC 生成失敗時の終了通知 / init の重複登録防止 |
+| `test/webRTC/callClient.test.ts` | `initWebRtcCall` / シグナリング状態 | `src/webRTC/callClient.ts` | RTCPeerConnection / MediaStream / DOM をモック。置換中の古い answer・offer が新しい通話を壊さない / disconnected の猶予終了と connected 復帰 / 自動再生失敗時の警告 / 通話終了時の映像クリア / PC 生成失敗時の終了通知 / command 由来 answerer の承諾待ち・承諾後の answer・拒否 / init の重複登録防止 |
 | `test/webaudio/params/applyGlobalGain.test.ts` | `applyGlobalGain` ほか | `src/webaudio/params/applyGlobalGain.ts` | ミックスバスへの即時適用 / クランプ / 非数値スキップ / 個別キー / METRONOME / 未初期化時 |
 | `test/state/muteState.test.ts` | `onMuteChange` / `emitMuteChange` | `src/state/muteState.ts` | 通知 / 複数リスナー / 解除後の非通知 |
 | `test/quantize/quantizeStream.test.ts` | `ensureQuantizeStream` | `src/quantize/quantizeStream.ts` | 未知 stream の flag=false 登録 / beat 指定 / 既存参照を返す |

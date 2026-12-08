@@ -89,11 +89,13 @@ describe("webRTC/callSession", () => {
       callId: call!.callId,
       peerId: "b",
       role: "offerer",
+      origin: "faceDetect",
     });
     expect(mocks.webRtcCallStartEmit).toHaveBeenCalledWith("b", {
       callId: call!.callId,
       peerId: "a",
       role: "answerer",
+      origin: "faceDetect",
     });
   });
 
@@ -109,6 +111,10 @@ describe("webRTC/callSession", () => {
 
     expect(call?.origin).toBe("command");
     expect(getActiveWebRtcCall()?.origin).toBe("command");
+    expect(mocks.webRtcCallStartEmit).toHaveBeenCalledWith(
+      "b",
+      expect.objectContaining({ origin: "command" }),
+    );
   });
 
   it("targetId が指定された場合はその端末を answerer にする", () => {
