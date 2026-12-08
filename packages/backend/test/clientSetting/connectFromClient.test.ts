@@ -60,14 +60,60 @@ const resetState = () => {
 describe("connectFromClient", () => {
   beforeEach(() => resetState());
 
-  test("/nosound はそのまま return（undefined）", () => {
+  test("/nosound は制御専用クライアントとして登録する", () => {
     const r = connectFromClient(
-      { urlPathName: "/nosound" },
+      { urlPathName: "/nosound", deviceId: "nosound-a" },
       "id1",
       "127.0.0.1",
     );
-    expect(r).toBeUndefined();
-    expect(Object.keys(clientState.client).length).toBe(0);
+    expect(r).toBe(true);
+    expect((clientState.client as any).id1).toMatchObject({
+      stream: false,
+      facedetection: false,
+      deviceId: "nosound-a",
+    });
+    expect(clientState.cmdClient).not.toContain("id1");
+    expect(clientState.streamClient).not.toContain("id1");
+  });
+
+  test("別 deviceId の /1 は既存 index を奪わず空き index を使う", () => {
+    connectFromClient(
+      { urlPathName: "/1", deviceId: "device-a" },
+      "idA",
+      "10.0.0.1",
+    );
+    connectFromClient(
+      { urlPathName: "/1", deviceId: "device-b" },
+      "idB",
+      "10.0.0.2",
+    );
+
+    expect((clientState.client as any).idA.index).toBe(1);
+    expect((clientState.client as any).idB.index).not.toBe(1);
+  });
+
+  test("同じ deviceId の /1 再接続は旧接続を退避して index を引き継ぐ", () => {
+    connectFromClient(
+      { urlPathName: "/1", deviceId: "device-a" },
+      "idOld",
+      "10.0.0.1",
+    );
+    connectFromClient(
+      { urlPathName: "/1", deviceId: "device-a" },
+      "idNew",
+      "10.0.0.1",
+    );
+
+    expect((clientState.client as any).idOld.index).not.toBe(1);
+    expect((clientState.client as any).idNew.index).toBe(1);
+  });
+
+  test("deviceId がない /1 同士では index を奪わない", () => {
+    connectFromClient({ urlPathName: "/1" }, "idNoDeviceA", "10.0.0.1");
+    connectFromClient({ urlPathName: "/1" }, "idNoDeviceB", "10.0.0.2");
+
+    expect((clientState.client as any).idNoDeviceA.index).toBe(1);
+    expect((clientState.client as any).idNoDeviceB.index).not.toBe(1);
   });
 
   test("/1 は facedetection=true, hanged=false の client を登録し true を返す", () => {
