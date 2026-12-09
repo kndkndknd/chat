@@ -3,7 +3,7 @@
 // サーバはメディアを中継せず、offer / answer / ICE をクライアント間で
 // 転送するだけ。TURN は使わず、ICE サーバも設定しない（同一 LAN 前提）。
 //
-// 通話は faceDetectScenario の happy / surprised と WEBRTC コマンドから開始する。
+// 通話は faceDetectScenario の happy と WEBRTC コマンドから開始する。
 // 相手はランダム選択のほか、startWebRtcCall の targetId で指定できる。
 // 顔認識由来の通話は 20 秒ガード終了時に endWebRtcCallIfOrigin("faceDetect", "guard")
 // で終了する。相手端末が切断した場合も終了する。

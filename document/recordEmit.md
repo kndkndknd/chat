@@ -360,8 +360,8 @@ AudioWorklet のバッファは 8192 frames。`chatWorklet.ts` の
   `execStop("all")` を実行する。
 - 20 秒ガード終了時に 30 チャンクへ到達していなければ、`execStop` 経由で
   サーバ側の録画ウィンドウを閉じる。
-- `neutral` / `sad` / `angry` / `fearful` / `disgusted` では CHAT と PLAYBACK を
-  開始するが、これは録画完了を待たない。
+- `neutral` / `surprised` と `sad` / `angry` / `fearful` / `disgusted` では CHAT と PLAYBACK を
+  開始するが、これは録画完了を待たない。`happy` は WebRTC 通話と CHAT を同時に開始する。
 
 詳細は [faceDetect.md](./faceDetect.md)、[webRtcCall.md](./webRtcCall.md) を参照。
 

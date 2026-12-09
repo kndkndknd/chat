@@ -1,6 +1,6 @@
-# happy / surprised 表情 / WEBRTC コマンドによる WebRTC 通話
+# happy 表情 / WEBRTC コマンドによる WebRTC 通話
 
-`receiveFaceDetectResult` で `expression === "happy"` または `"surprised"` を検出したとき、
+`receiveFaceDetectResult` で `expression === "happy"` を検出したとき、
 または端末で `WEBRTC` コマンドを入力したときに、**開始端末**と**ランダムに選んだもう1台**の間で
 1 対 1 の WebRTC 通話を開始する機能の実装説明。
 
@@ -14,11 +14,12 @@
 - **TURN は使用しない。STUN も設定しない**（ICE サーバなし）。同一 LAN 内での利用を前提とする。
 - 顔認識由来の通話は、検出停止（2回連続失敗または通知途絶）から5秒後に終了する。
   `WEBRTC` コマンド由来の通話は自動終了せず、再入力・`STOP`・切断・置換・タイムアウトで終了する。
-- `happy` / `surprised` の認識時は WebRTC 通話を即時開始し、5秒後に CHAT も開始する。
-  `neutral` と負の4表情は WebRTC を開始せず、CHAT と PLAYBACK を開始する。
+- `happy` の認識時は WebRTC 通話を即時開始し、同時に CHAT も開始する。
+  `neutral` / `surprised` と負の4表情は WebRTC を開始せず、CHAT と PLAYBACK を開始する
+  （`surprised` は CHAT / PLAYBACK の randomrate も有効化）。
 - `WEBRTC` コマンド由来の通話は、answerer が承諾するまで answer を返さない。
   承諾するまで answerer 側では RTCPeerConnection もローカルトラックも作成しない。
-  `happy` / `surprised` の顔認識由来だけは従来どおり自動応答する。
+  `happy` の顔認識由来だけは従来どおり自動応答する。
 - 開始から15秒以内に answer が届かない場合は `timeout` で両端末を終了する。
 - WebSocket は30秒間隔の ping/pong で死活監視し、pong が返らない接続は切断扱いにする。
 - 通話中は最背面の全画面映像を表示する。
@@ -56,8 +57,8 @@ answerer の候補からは次を除外する。
 ## ライフサイクル
 
 ```
-【happy / surprised 検出】
-happy / surprised 検出
+【happy 検出】
+happy 検出
   └─ receiveFaceDetectResult → シナリオ開始
        ├─ recordEmit   … 30チャンク録画要求（認識時は停止しない）
        ├─ startWebRtcCall(detectedClientId, "faceDetect")
@@ -66,7 +67,7 @@ happy / surprised 検出
        │    ├─ 15秒の answer タイムアウトを開始
        │    ├─ faceDetect 由来なので answerer は自動応答
        │    └─ offerer が offer を作成 → answer 受信でタイムアウト解除
-       ├─ startChat(detectedClientId)   … 5秒後に CHAT も開始
+       ├─ startChat(detectedClientId)   … 通話と同時に CHAT も開始
        └─ 検出結果の監視
             └─ 2回連続失敗（または通知途絶）から5秒後:
                  execStop("all") → endWebRtcCallIfOrigin("faceDetect", "guard")
@@ -255,8 +256,8 @@ offer より前の answer、2回目の offer、2回目の answer は転送しな
 
 ### `packages/backend/src/scenario/faceDetectScenario.ts`
 
-- `happy` / `surprised` ケースで `startWebRtcCall(detectedClientId, "faceDetect")` を呼ぶ。
-- 同じケースで、5秒後に `startChat(detectedClientId)` を呼び、CHAT も開始する。
+- `happy` ケースで `startWebRtcCall(detectedClientId, "faceDetect")` を呼ぶ。
+- 同じケースで、即時に `startChat(detectedClientId)` を呼び、CHAT も開始する。
 - 検出停止（2回連続失敗または通知途絶）から5秒後の停止処理の `finally` で
   `endWebRtcCallIfOrigin("faceDetect", "guard")` を呼ぶ。コマンド由来の通話は終了しない。
 
@@ -355,15 +356,15 @@ offer より前の answer、2回目の offer、2回目の answer は転送しな
 ## タイムライン
 
 ```
-【happy / surprised 検出】
-T=0.00s   happy / surprised 検出 → faceDetectFromClient（detected: true）
+【happy 検出】
+T=0.00s   happy 検出 → faceDetectFromClient（detected: true）
 T≈0.00s   receiveFaceDetectResult: 30チャンク録画要求（停止しない）
           startWebRtcCall: answerer 選択 → 両端末へ call start
+T≈0.00s   startChat: CHAT 開始
 T≈0.00s   offerer: createOffer → offer 送信
 T≈0.00s   answerer: offer 受信 → createAnswer → answer 送信
 T≈0.1s〜  ICE candidate 交換 → P2P 確立
-T≈5.0s    startChat: CHAT 開始（さらに3秒後に宛先を全端末へ）
-T≈8.0s    CHAT の宛先を全端末へ拡大
+T≈3.0s    CHAT の宛先を全端末へ拡大
 T≈15.0s   answer が届かない場合: endWebRtcCall("timeout") → 両端末へ call end
 T_loss+ε  検出ループの失敗通知が2回連続（または通知が10秒途絶）
 T_loss+5s endWebRtcCallIfOrigin("faceDetect", "guard") → 両端末へ call end
@@ -398,11 +399,11 @@ T=n       再入力 / 切断 / 別の通話で置換されて終了
 - **index の奪取防止**: `/1` などの index が使用中でも、別 `deviceId` の端末は既存端末の index を奪わず空き index を使う。同じ `deviceId` の再接続だけが旧接続を退避して index を引き継ぐ。
 - **入力操作は登録済み端末のみ**: `charFromClient` は `connectFromClient` 済みの端末だけ受け付ける。`/nosound` はカメラ・マイクを初期化せず、ストリームも送らない制御専用クライアントとして登録する。
 - **メディアのサーバ中継なし**: サーバはシグナリングのみ。TURN も werift も使わない。
-- **コマンド由来は answerer の承諾が必要**: `WEBRTC` コマンドの通話は、answerer が確認UIで `ACCEPT` するまでメディアを送受信しない。15秒以内に承諾されない場合は `timeout` で終了する。`happy` / `surprised` の顔認識由来だけは自動応答する。
+- **コマンド由来は answerer の承諾が必要**: `WEBRTC` コマンドの通話は、answerer が確認UIで `ACCEPT` するまでメディアを送受信しない。15秒以内に承諾されない場合は `timeout` で終了する。`happy` の顔認識由来だけは自動応答する。
 - **自動再生**: ブラウザの自動再生ポリシーで `#callVideo.play()` が拒否される場合がある。その場合は警告をログするだけで、通話状態は維持する（Safari / iOS は実機確認が必要）。
 - **テスト範囲**: `callSession` の開始・候補除外・中継ルート・終了・切断・origin フィルタ・
   answer タイムアウト・置換時の既存通話維持
-  （`test/webRTC/callSession.test.ts`）、`receiveFaceDetectResult` の happy / surprised 分岐と
+  （`test/webRTC/callSession.test.ts`）、`receiveFaceDetectResult` の happy 分岐（通話と同時の CHAT）と
   検出停止の5秒後の終了（`test/scenario/faceDetectScenario.test.ts`）、
   `WEBRTC` コマンドの開始・トグル・エラー（`test/cmd/execEnter.test.ts`）、
   番号指定の解決・自分指定・通話不可・置換（`test/cmd/execEnter.test.ts` / `test/webRTC/callSession.test.ts`）、
@@ -426,7 +427,7 @@ T=n       再入力 / 切断 / 別の通話で置換されて終了
 ### バックエンド
 
 - `packages/backend/src/webRTC/callSession.ts` — 通話セッション・中継・終了・answer タイムアウト
-- `packages/backend/src/scenario/faceDetectScenario.ts` — happy / surprised 時の通話開始 / 検出停止の5秒後の終了
+- `packages/backend/src/scenario/faceDetectScenario.ts` — happy 時の通話開始 / 検出停止の5秒後の終了
 - `packages/backend/src/cmd/receiveEnter.ts` — `WEBRTC` のコマンド判定
 - `packages/backend/src/cmd/splitSpace/index.ts` — `<index> WEBRTC` の振り分け
 - `packages/backend/src/cmd/execEnter.ts` — `WEBRTC` の開始 / トグル / 番号指定 / 応答

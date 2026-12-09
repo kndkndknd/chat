@@ -49,8 +49,8 @@
 
 ### 2.2 顔検出シナリオ
 - `faceDetectScenario` のステップ遅延・スナップショット協調遅延・顔検出ブロック時間の算出は削除済み。
-- 現在は30チャンク録画要求を全表情で行い、認識時はストリームを停止しない（停止は検出停止の5秒後）。`neutral` と `sad` / `angry` / `fearful` / `disgusted` のときは CHAT と PLAYBACK を即時開始する。負の4表情は GLITCH.CHAT を有効化し、停止時に解除する。`neutral` / `surprised` は CHAT の randomrate も停止まで有効化する（事前に有効な場合は維持）。`happy` / `surprised` は WebRTC 通話を即時開始し、5秒後に CHAT を開始する。
-- 実行中は検出ループごとの成功／失敗通知を受け取り、成功で連続失敗回数をリセットする。失敗が2回連続するか、成功通知が `SILENCE_TIMEOUT_MS = 10秒` 途絶すると「検出停止」と判定し、`STOP_DELAY_MS = 5秒` 後に `execStop("all")`・WebRTC 通話終了・このシナリオが有効化した GLITCH.CHAT / CHAT randomrate の解除を行う。5秒待機中の再検出でも停止はキャンセルしない。
+- 現在は30チャンク録画要求を全表情で行い、認識時はストリームを停止しない（停止は検出停止の5秒後）。`neutral` / `surprised` と `sad` / `angry` / `fearful` / `disgusted` のときは CHAT と PLAYBACK を即時開始する。負の4表情は GLITCH.CHAT を有効化し、停止時に解除する。`surprised` は CHAT / PLAYBACK の randomrate も停止まで有効化する（事前に有効な場合は維持）。`neutral` / `surprised` / `happy` は既存の GLITCH.CHAT を解除する。`happy` は WebRTC 通話と CHAT を同時に開始する。
+- 実行中は検出ループごとの成功／失敗通知を受け取り、成功で連続失敗回数をリセットする。失敗が2回連続するか、成功通知が `SILENCE_TIMEOUT_MS = 10秒` 途絶すると「検出停止」と判定し、`STOP_DELAY_MS = 5秒` 後に `execStop("all")`・WebRTC 通話終了・このシナリオが有効化した GLITCH.CHAT / CHAT・PLAYBACK randomrate の解除を行う。5秒待機中の再検出でも停止はキャンセルしない。
 - CHAT 開始時から3秒後（`START_CHAT_DELAY_MS = 3000`）に CHAT の宛先を全クライアントへ広げる `setTimeout` がある。停止待ち・停止済み・次シナリオ開始済みの場合は何もしない。
 
 ---

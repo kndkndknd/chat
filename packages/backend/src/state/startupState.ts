@@ -23,10 +23,11 @@ export const resetRuntimeStreamState = (): void => {
   }
   previousState.RECORD = false;
 
-  // 顔認識シナリオが有効化した CHAT randomrate が再起動で残らないようにする。
+  // 顔認識シナリオが有効化した CHAT / PLAYBACK randomrate が再起動で残らないようにする。
   // 操作者が有効化した randomrate はマーカーが false のため変更しない。
-  if (faceDetectRandomRateState.CHAT) {
-    sampleRateState.randomrate.CHAT = false;
-    faceDetectRandomRateState.CHAT = false;
+  for (const stream of ["CHAT", "PLAYBACK"] as const) {
+    if (!faceDetectRandomRateState[stream]) continue;
+    sampleRateState.randomrate[stream] = false;
+    faceDetectRandomRateState[stream] = false;
   }
 };

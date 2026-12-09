@@ -127,7 +127,7 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 | `gainFromClient` | `gainStateType` | `gainFromClient()` でゲイン設定を反映 |
 | `gainReqFromClient` | なし | `gainReqFromClient()` で現在のゲイン設定を返す |
 | `rotateReqFromClient` | `boolean` | `m5Switch("rotation", data)` で M5Stack の回転を制御 |
-| `faceDetectFromClient` | `{ detected: true, x, width, height, expression? }` / `{ detected: false }` | 検出ループごとの成功／失敗通知。`receiveFaceDetectResult` がシナリオ開始・継続を判定し、失敗2回連続（または通知途絶）から5秒後に停止する。シナリオ開始時だけカウンタをインクリメント。`neutral` と `sad` / `angry` / `fearful` / `disgusted` は CHAT + PLAYBACK を即時開始、`neutral` / `surprised` は CHAT randomrate を停止まで有効化、負の4表情は GLITCH.CHAT を有効化し停止時に解除、`happy` / `surprised` は WebRTC 通話を即時開始し5秒後に CHAT を開始 |
+| `faceDetectFromClient` | `{ detected: true, x, width, height, expression? }` / `{ detected: false }` | 検出ループごとの成功／失敗通知。`receiveFaceDetectResult` がシナリオ開始・継続を判定し、失敗2回連続（または通知途絶）から5秒後に停止する。シナリオ開始時だけカウンタをインクリメント。`neutral` / `surprised` と `sad` / `angry` / `fearful` / `disgusted` は CHAT + PLAYBACK を即時開始、`surprised` は CHAT / PLAYBACK randomrate を停止まで有効化、負の4表情は GLITCH.CHAT を有効化し停止時に解除、`neutral` / `surprised` / `happy` は既存の GLITCH.CHAT を解除、`happy` は WebRTC 通話と CHAT を同時に開始 |
 | `webRtcOfferFromClient` | `{ callId, to, offer }` | 通話相手へ offer を転送（offerer のみ） |
 | `webRtcAnswerFromClient` | `{ callId, to, answer }` | offerer へ answer を転送（answerer のみ） |
 | `webRtcIceFromClient` | `{ callId, to, candidate }` | 通話相手へ ICE candidate を転送 |

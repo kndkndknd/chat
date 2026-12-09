@@ -14,9 +14,9 @@ const mocks = vi.hoisted(() => ({
     glitch: { CHAT: false, PLAYBACK: false, TIMELAPSE: false },
   },
   sampleRateState: {
-    randomrate: { CHAT: false },
+    randomrate: { CHAT: false, PLAYBACK: false },
   },
-  faceDetectRandomRateState: { CHAT: false },
+  faceDetectRandomRateState: { CHAT: false, PLAYBACK: false },
 }));
 
 vi.mock("../../src/cmd/execStop", () => ({ execStop: mocks.execStop }));
@@ -75,8 +75,9 @@ describe("faceDetectScenario", () => {
       PLAYBACK: false,
       TIMELAPSE: false,
     };
-    mocks.sampleRateState.randomrate = { CHAT: false };
+    mocks.sampleRateState.randomrate = { CHAT: false, PLAYBACK: false };
     mocks.faceDetectRandomRateState.CHAT = false;
+    mocks.faceDetectRandomRateState.PLAYBACK = false;
   });
 
   afterEach(async () => {
@@ -88,7 +89,7 @@ describe("faceDetectScenario", () => {
     vi.useRealTimers();
   });
 
-  it("neutral は録画要求・CHAT/PLAYBACK を開始し、5秒後に CHAT の宛先を全端末へ広げる（認識時は停止しない）", async () => {
+  it("neutral は録画要求・CHAT/PLAYBACK を開始し、3秒後に CHAT の宛先を全端末へ広げる（認識時は停止しない）", async () => {
     await succeed("neutral", "c1");
 
     expect(mocks.execStop).not.toHaveBeenCalled();
@@ -106,29 +107,38 @@ describe("faceDetectScenario", () => {
     });
     expect(mocks.streamState.target.CHAT).toEqual(["c1"]);
     expect(mocks.currentState.stream.CHAT).toBe(true);
-    expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
-    expect(mocks.faceDetectRandomRateState.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(false);
+    expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
 
-    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(3000);
     expect(mocks.streamState.target.CHAT).toEqual(["c1", "c2"]);
   });
 
-  it("neutral は CHAT の randomrate を検出停止の5秒後まで有効化する", async () => {
-    await succeed("neutral", "c1");
+  it("surprised は CHAT と PLAYBACK の randomrate を検出停止の5秒後まで有効化する", async () => {
+    await succeed("surprised", "c1");
 
+    expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
+    expect(mocks.execStreamPreparation).toHaveBeenCalledWith("PLAYBACK", "c1");
+    expect(mocks.chatReqEmit).toHaveBeenCalledWith("c1");
     expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(true);
     expect(mocks.faceDetectRandomRateState.CHAT).toBe(true);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(true);
 
     await failTwice("c1");
     vi.advanceTimersByTime(STOP_DELAY_MS - 1);
 
     expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
-    expect(mocks.faceDetectRandomRateState.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(true);
 
     vi.advanceTimersByTime(1);
 
     expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(false);
     expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
   });
 
   it("neutral で検出端末が無い場合は CHAT を全体へ要求し、録画も引数なしで送る", async () => {
@@ -149,58 +159,55 @@ describe("faceDetectScenario", () => {
     expect(mocks.streamState.target.CHAT).toEqual(["c1", "c2"]);
   });
 
-  it.each(["happy", "surprised"])(
-    "%s は WebRTC 通話を開始し、5秒後に CHAT を開始する（認識時は停止しない）",
-    async (expression) => {
-      await succeed(expression, "c1");
+  it("happy は WebRTC 通話と CHAT を同時に開始し、CHAT の宛先を3秒後に広げる（認識時は停止しない）", async () => {
+    await succeed("happy", "c1");
 
-      expect(mocks.execStop).not.toHaveBeenCalled();
-      expect(mocks.recordEmit).toHaveBeenCalledWith("c1", false);
-      expect(mocks.startWebRtcCall).toHaveBeenCalledWith("c1", "faceDetect");
-      expect(mocks.chatReqEmit).not.toHaveBeenCalled();
-      expect(mocks.execStreamPreparation).not.toHaveBeenCalled();
-      expect(mocks.glitchState.glitch.CHAT).toBe(false);
-      expect(mocks.streamState.target.CHAT).toEqual([]);
-      expect(mocks.currentState.stream.CHAT).toBe(false);
-      expect(mocks.sampleRateState.randomrate.CHAT).toBe(
-        expression === "surprised",
-      );
-      expect(mocks.faceDetectRandomRateState.CHAT).toBe(
-        expression === "surprised",
-      );
+    expect(mocks.execStop).not.toHaveBeenCalled();
+    expect(mocks.recordEmit).toHaveBeenCalledWith("c1", false);
+    expect(mocks.startWebRtcCall).toHaveBeenCalledWith("c1", "faceDetect");
+    expect(mocks.chatReqEmit).toHaveBeenCalledWith("c1");
+    expect(mocks.execStreamPreparation).not.toHaveBeenCalled();
+    expect(mocks.glitchState.glitch.CHAT).toBe(false);
+    expect(mocks.streamState.target.CHAT).toEqual(["c1"]);
+    expect(mocks.currentState.stream.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(false);
+    expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
 
-      // 検出が続いてもセットアップは再実行しない。
-      await succeed("neutral", "c2");
-      expect(mocks.recordEmit).toHaveBeenCalledTimes(1);
-      expect(mocks.startWebRtcCall).toHaveBeenCalledTimes(1);
-      expect(mocks.chatReqEmit).not.toHaveBeenCalled();
+    // 検出が続いてもセットアップは再実行しない。
+    await succeed("neutral", "c2");
+    expect(mocks.recordEmit).toHaveBeenCalledTimes(1);
+    expect(mocks.startWebRtcCall).toHaveBeenCalledTimes(1);
+    expect(mocks.chatReqEmit).toHaveBeenCalledTimes(1);
 
-      // 5秒後に CHAT を開始する。
-      vi.advanceTimersByTime(4999);
-      expect(mocks.chatReqEmit).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(1);
-      expect(mocks.chatReqEmit).toHaveBeenCalledWith("c1");
-      expect(mocks.streamState.target.CHAT).toEqual(["c1"]);
-      expect(mocks.currentState.stream.CHAT).toBe(true);
+    // CHAT 開始から3秒後に宛先を全端末へ広げる。
+    vi.advanceTimersByTime(2999);
+    expect(mocks.streamState.target.CHAT).toEqual(["c1"]);
+    vi.advanceTimersByTime(1);
+    expect(mocks.streamState.target.CHAT).toEqual(["c1", "c2"]);
 
-      // CHAT 開始から5秒後に宛先を全端末へ広げる。
-      await succeed(expression, "c1");
-      vi.advanceTimersByTime(5000);
-      expect(mocks.streamState.target.CHAT).toEqual(["c1", "c2"]);
+    // 2回連続失敗から5秒で全停止し、顔認識由来の通話を終了する。
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
+    expect(mocks.execStop).toHaveBeenCalledTimes(1);
+    expect(mocks.execStop).toHaveBeenLastCalledWith("all");
+    expect(mocks.endWebRtcCallIfOrigin).toHaveBeenCalledWith(
+      "faceDetect",
+      "guard",
+    );
+  });
 
-      // 2回連続失敗から5秒で全停止し、顔認識由来の通話を終了する。
-      await failTwice("c1");
-      vi.advanceTimersByTime(STOP_DELAY_MS);
-      expect(mocks.execStop).toHaveBeenCalledTimes(1);
-      expect(mocks.execStop).toHaveBeenLastCalledWith("all");
-      expect(mocks.endWebRtcCallIfOrigin).toHaveBeenCalledWith(
-        "faceDetect",
-        "guard",
-      );
-      expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
-      expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
-    },
-  );
+  it("surprised は WebRTC 通話を開始せず、CHAT と PLAYBACK を開始する", async () => {
+    await succeed("surprised", "c1");
+
+    expect(mocks.startWebRtcCall).not.toHaveBeenCalled();
+    expect(mocks.execStreamPreparation).toHaveBeenCalledWith("PLAYBACK", "c1");
+    expect(mocks.chatReqEmit).toHaveBeenCalledWith("c1");
+    expect(mocks.currentState.stream.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(true);
+  });
 
   it.each(["sad", "angry", "fearful", "disgusted"])(
     "%s は GLITCH.CHAT を有効化して CHAT/PLAYBACK を開始し、停止時に解除する",
@@ -224,7 +231,9 @@ describe("faceDetectScenario", () => {
       expect(mocks.streamState.target.CHAT).toEqual(["c1"]);
       expect(mocks.currentState.stream.CHAT).toBe(true);
       expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
+      expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(false);
       expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+      expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
 
       await failTwice("c1");
       vi.advanceTimersByTime(STOP_DELAY_MS);
@@ -233,27 +242,50 @@ describe("faceDetectScenario", () => {
       expect(mocks.execStop).toHaveBeenLastCalledWith("all");
       expect(mocks.glitchState.glitch.CHAT).toBe(false);
       expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
+      expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(false);
       expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+      expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
     },
   );
 
-  it.each(["neutral", "surprised"])(
-    "事前に randomrate.CHAT が有効な場合、%s の停止後も維持する",
-    async (expression) => {
-      mocks.sampleRateState.randomrate.CHAT = true;
+  it("事前に CHAT / PLAYBACK の randomrate が有効な場合、surprised の停止後も維持する", async () => {
+    mocks.sampleRateState.randomrate.CHAT = true;
+    mocks.sampleRateState.randomrate.PLAYBACK = true;
 
-      await succeed(expression, "c1");
+    await succeed("surprised", "c1");
 
-      expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
-      expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(true);
+    expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
 
-      await failTwice("c1");
-      vi.advanceTimersByTime(STOP_DELAY_MS);
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
 
-      expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
-      expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
-    },
-  );
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(true);
+    expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
+  });
+
+  it("事前に CHAT のみ randomrate が有効な場合、surprised は PLAYBACK だけ停止時に解除する", async () => {
+    mocks.sampleRateState.randomrate.CHAT = true;
+
+    await succeed("surprised", "c1");
+
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(true);
+    expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(true);
+
+    await failTwice("c1");
+    vi.advanceTimersByTime(STOP_DELAY_MS);
+
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(true);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(false);
+    expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
+  });
 
   it("事前に GLITCH.CHAT が有効な場合、負の表情の停止後も維持する", async () => {
     mocks.glitchState.glitch.CHAT = true;
@@ -266,16 +298,19 @@ describe("faceDetectScenario", () => {
     expect(mocks.glitchState.glitch.CHAT).toBe(true);
   });
 
-  it("neutral は事前に有効な GLITCH.CHAT を変更しない", async () => {
-    mocks.glitchState.glitch.CHAT = true;
+  it.each(["neutral", "happy", "surprised"])(
+    "%s は事前に有効な GLITCH.CHAT を解除する",
+    async (expression) => {
+      mocks.glitchState.glitch.CHAT = true;
 
-    await succeed("neutral", "c1");
+      await succeed(expression, "c1");
 
-    expect(mocks.glitchState.glitch.CHAT).toBe(true);
-    await failTwice("c1");
-    vi.advanceTimersByTime(STOP_DELAY_MS);
-    expect(mocks.glitchState.glitch.CHAT).toBe(true);
-  });
+      expect(mocks.glitchState.glitch.CHAT).toBe(false);
+      await failTwice("c1");
+      vi.advanceTimersByTime(STOP_DELAY_MS);
+      expect(mocks.glitchState.glitch.CHAT).toBe(false);
+    },
+  );
 
   it("負の表情の実行中に GLITCH.CHAT を無効化した場合、停止時に再度有効化しない", async () => {
     await succeed("sad", "c1");
@@ -301,6 +336,10 @@ describe("faceDetectScenario", () => {
     expect(mocks.chatReqEmit).not.toHaveBeenCalled();
     expect(mocks.currentState.stream.CHAT).toBe(false);
     expect(mocks.glitchState.glitch.CHAT).toBe(false);
+    expect(mocks.sampleRateState.randomrate.CHAT).toBe(false);
+    expect(mocks.sampleRateState.randomrate.PLAYBACK).toBe(false);
+    expect(mocks.faceDetectRandomRateState.CHAT).toBe(false);
+    expect(mocks.faceDetectRandomRateState.PLAYBACK).toBe(false);
 
     await failTwice("c1");
     vi.advanceTimersByTime(STOP_DELAY_MS);

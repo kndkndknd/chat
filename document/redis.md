@@ -126,7 +126,7 @@ redis.on("error", (err) => {
 | `state:sampleRateState` | `sampleRateState.ts` | sampleRate, randomrate*, randomraterange |
 | `state:webState` | `webState.ts` | flag / type / url (websocket URL) |
 | `state:faceDetectCommand` | `clientState.ts` | `clientState.faceDetectCommand`（端末ID + URL パス → FACEDETECT ON/OFF。端末ID未対応時は IP + URL パス） |
-| `state:faceDetectRandomRate` | `faceDetectRandomRateState.ts` | 顔認識シナリオが CHAT の randomrate を有効化したことを示す所有権マーカー |
+| `state:faceDetectRandomRate` | `faceDetectRandomRateState.ts` | 顔認識シナリオが CHAT / PLAYBACK の randomrate を有効化したことを示す所有権マーカー |
 
 `bpmState`, `clientState`（ただし `clientState.faceDetectCommand` は除く）, `ioState`, `personDetectState` は (`state/index.ts` から見ても) `createPersistedState` を経由しておらず in-memory のみで保持される。
 

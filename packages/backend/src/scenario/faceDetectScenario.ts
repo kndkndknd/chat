@@ -24,6 +24,9 @@ const SILENCE_TIMEOUT_MS = 10 * 1000;
 
 const START_CHAT_DELAY_MS = 3000;
 
+// 顔認識シナリオが randomrate を操作するストリーム。
+const RANDOM_RATE_STREAMS = ["CHAT", "PLAYBACK"] as const;
+
 export type FaceDetectResult = {
   detected: boolean;
   expression?: FaceExpression;
@@ -39,10 +42,13 @@ let stopPending = false;
 let stopTimer: ReturnType<typeof setTimeout> | null = null;
 let silenceTimer: ReturnType<typeof setTimeout> | null = null;
 let consecutiveMisses = 0;
-// このシナリオが GLITCH.CHAT / CHAT randomrate を有効化した場合だけ、
+// このシナリオが GLITCH.CHAT / randomrate を有効化した場合だけ、
 // 停止時に戻す。事前に有効化されていた場合は上書きしない。
 let releaseGlitchChat = false;
-let releaseRandomRate = false;
+const releaseRandomRate = {
+  CHAT: false,
+  PLAYBACK: false,
+};
 // 遅延実行する startChat などが、停止後の新しいシナリオへ影響しないための世代番号。
 let scenarioGeneration = 0;
 // 現在のシナリオ中に一度でも顔を検出した端末。未検出端末の失敗通知は無視する。
@@ -86,16 +92,19 @@ const stopScenario = (): void => {
     if (releaseGlitchChat) {
       glitchState.glitch.CHAT = false;
     }
-    if (releaseRandomRate) {
-      sampleRateState.randomrate.CHAT = false;
-      faceDetectRandomRateState.CHAT = false;
+    for (const stream of RANDOM_RATE_STREAMS) {
+      if (!releaseRandomRate[stream]) continue;
+      sampleRateState.randomrate[stream] = false;
+      faceDetectRandomRateState[stream] = false;
     }
     scenarioActive = false;
     stopPending = false;
     consecutiveMisses = 0;
     participatingClients.clear();
     releaseGlitchChat = false;
-    releaseRandomRate = false;
+    for (const stream of RANDOM_RATE_STREAMS) {
+      releaseRandomRate[stream] = false;
+    }
     silenceTimer = clearTimer(silenceTimer);
     stopTimer = clearTimer(stopTimer);
     console.log(
@@ -136,11 +145,13 @@ const handleMiss = (clientId: string | undefined): void => {
 // 顔認識成立時の処理。
 // 1. 検出端末への30チャンク録画リクエスト
 // 2. expression の分岐
-//    - neutral / sad / angry / fearful / disgusted は CHAT と PLAYBACK を開始
-//      （neutral は CHAT の randomrate も有効化）
-//      （負の4表情は GLITCH.CHAT を有効化し、このシナリオが有効化した場合だけ解除）
-//    - happy / surprised は WebRTC 通話を開始し、5秒後に CHAT を開始
-//      （surprised は CHAT の randomrate も有効化）
+//    - neutral / surprised は CHAT と PLAYBACK を開始
+//      （surprised は CHAT / PLAYBACK の randomrate も有効化）
+//    - sad / angry / fearful / disgusted は GLITCH.CHAT を有効化して
+//      neutral と同じ CHAT + PLAYBACK を開始
+//      （GLITCH.CHAT はこのシナリオが有効化した場合だけ解除）
+//    - happy は WebRTC 通話と CHAT を同時に開始
+//    - neutral / surprised / happy は既存の GLITCH.CHAT を解除
 // 3. 以降は検出結果を受け取り、2回連続で失敗した時点から5秒後に
 //    全停止・WebRTC 通話終了・GLITCH/randomrate 解除を行う。
 const startScenario = async (
@@ -151,7 +162,9 @@ const startScenario = async (
   stopPending = false;
   consecutiveMisses = 0;
   releaseGlitchChat = false;
-  releaseRandomRate = false;
+  for (const stream of RANDOM_RATE_STREAMS) {
+    releaseRandomRate[stream] = false;
+  }
   participatingClients.clear();
   if (detectedClientId !== undefined && detectedClientId !== null) {
     participatingClients.add(detectedClientId);
@@ -161,13 +174,15 @@ const startScenario = async (
   // 通知が途絶えた場合に備え、セットアップの成否に依存させずタイマーを設置する。
   armSilenceTimer();
 
-  // CHAT randomrate は事前に無効な場合だけ有効化し、所有権マーカーを立てる。
-  // 既に有効な場合は、このシナリオの終了で解除しない。
-  const enableRandomRateForChat = (): void => {
-    if (sampleRateState.randomrate.CHAT) return;
-    faceDetectRandomRateState.CHAT = true;
-    sampleRateState.randomrate.CHAT = true;
-    releaseRandomRate = true;
+  // CHAT / PLAYBACK の randomrate は事前に無効な場合だけ有効化し、
+  // ストリームごとに所有権マーカーを立てる。既に有効な場合は解除しない。
+  const enableRandomRate = (): void => {
+    for (const stream of RANDOM_RATE_STREAMS) {
+      if (sampleRateState.randomrate[stream]) continue;
+      faceDetectRandomRateState[stream] = true;
+      sampleRateState.randomrate[stream] = true;
+      releaseRandomRate[stream] = true;
+    }
   };
 
   // 認識時はストリームを停止しない。停止は検出が途切れた後の停止動作で行う。
@@ -176,23 +191,38 @@ const startScenario = async (
   recordEmit(detectedClientId, false);
 
   // 表情ごとに分岐する。
-  // neutral と sad / angry / fearful / disgusted は CHAT と PLAYBACK を開始し、
-  // 負の4表情では GLITCH.CHAT も有効化する。
-  // happy と surprised は WebRTC 通話を開始し、CHAT は5秒後に開始する。
+  // neutral / surprised と sad / angry / fearful / disgusted は CHAT と PLAYBACK を開始する。
+  // surprised は CHAT / PLAYBACK の randomrate も有効化し、
+  // 負の4表情は GLITCH.CHAT も有効化する。
+  // happy は WebRTC 通話と CHAT を同時に開始する。
+  // neutral / surprised / happy は既存の GLITCH.CHAT を解除する。
   // （録画と停止判定は expression によらず実行する）。
   switch (expression) {
     case "neutral":
+    case "surprised": {
+      if (expression === "surprised") {
+        enableRandomRate();
+      }
+      // neutral / surprised は既存の GLITCH.CHAT を解除する。
+      if (glitchState.glitch.CHAT) {
+        glitchState.glitch.CHAT = false;
+      }
+
+      startChat(detectedClientId, generation);
+      try {
+        await execStreamPreparation("PLAYBACK", detectedClientId ?? "all");
+      } catch (error) {
+        console.error("[faceDetectScenario] failed to start PLAYBACK:", error);
+      }
+      break;
+    }
     case "sad":
     case "angry":
     case "fearful":
     case "disgusted": {
-      if (expression === "neutral") {
-        enableRandomRateForChat();
-      }
-
       // 負の感情では CHAT のグリッチ効果を有効化する。
       // 既に有効な場合は、このシナリオの終了で解除しない。
-      if (expression !== "neutral" && !glitchState.glitch.CHAT) {
+      if (!glitchState.glitch.CHAT) {
         glitchState.glitch.CHAT = true;
         releaseGlitchChat = true;
       }
@@ -204,18 +234,16 @@ const startScenario = async (
       }
       break;
     }
-    case "happy":
-    case "surprised": {
-      if (expression === "surprised") {
-        enableRandomRateForChat();
+    case "happy": {
+      // happy は既存の GLITCH.CHAT を解除する。
+      if (glitchState.glitch.CHAT) {
+        glitchState.glitch.CHAT = false;
       }
 
-      // 検出端末とランダムなもう1台の間で通話を開始し、5秒後に CHAT も開始する。
+      // 検出端末とランダムなもう1台の間で通話を開始し、同時に CHAT も開始する。
       startWebRtcCall(detectedClientId, "faceDetect");
-      setTimeout(() => {
-        if (generation !== scenarioGeneration || stopPending) return;
-        startChat(detectedClientId, generation);
-      }, 5000);
+      if (generation !== scenarioGeneration || stopPending) return;
+      startChat(detectedClientId, generation);
       break;
     }
     default:

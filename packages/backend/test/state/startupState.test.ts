@@ -25,7 +25,9 @@ describe("resetRuntimeStreamState", () => {
     };
     previousState.RECORD = true;
     sampleRateState.randomrate.CHAT = false;
+    sampleRateState.randomrate.PLAYBACK = false;
     faceDetectRandomRateState.CHAT = false;
+    faceDetectRandomRateState.PLAYBACK = false;
   });
 
   test("currentState の再生フラグと RECORD / WHOLE を初期化する", () => {
@@ -53,23 +55,45 @@ describe("resetRuntimeStreamState", () => {
     expect(previousState.RECORD).toBe(false);
   });
 
-  test("顔認識シナリオ由来の CHAT randomrate が残っていたら解除する", () => {
+  test("顔認識シナリオ由来の CHAT / PLAYBACK randomrate が残っていたら解除する", () => {
     faceDetectRandomRateState.CHAT = true;
+    faceDetectRandomRateState.PLAYBACK = true;
     sampleRateState.randomrate.CHAT = true;
+    sampleRateState.randomrate.PLAYBACK = true;
 
     resetRuntimeStreamState();
 
     expect(sampleRateState.randomrate.CHAT).toBe(false);
+    expect(sampleRateState.randomrate.PLAYBACK).toBe(false);
     expect(faceDetectRandomRateState.CHAT).toBe(false);
+    expect(faceDetectRandomRateState.PLAYBACK).toBe(false);
   });
 
-  test("操作者が有効化した CHAT randomrate は維持する", () => {
+  test("操作者が有効化した CHAT / PLAYBACK randomrate は維持する", () => {
     faceDetectRandomRateState.CHAT = false;
+    faceDetectRandomRateState.PLAYBACK = false;
     sampleRateState.randomrate.CHAT = true;
+    sampleRateState.randomrate.PLAYBACK = true;
 
     resetRuntimeStreamState();
 
     expect(sampleRateState.randomrate.CHAT).toBe(true);
+    expect(sampleRateState.randomrate.PLAYBACK).toBe(true);
     expect(faceDetectRandomRateState.CHAT).toBe(false);
+    expect(faceDetectRandomRateState.PLAYBACK).toBe(false);
+  });
+
+  test("所有権マーカーがあるストリームだけ解除する", () => {
+    faceDetectRandomRateState.CHAT = true;
+    faceDetectRandomRateState.PLAYBACK = false;
+    sampleRateState.randomrate.CHAT = true;
+    sampleRateState.randomrate.PLAYBACK = true;
+
+    resetRuntimeStreamState();
+
+    expect(sampleRateState.randomrate.CHAT).toBe(false);
+    expect(sampleRateState.randomrate.PLAYBACK).toBe(true);
+    expect(faceDetectRandomRateState.CHAT).toBe(false);
+    expect(faceDetectRandomRateState.PLAYBACK).toBe(false);
   });
 });
