@@ -8,6 +8,7 @@ import {
 } from "../state";
 import { wholeParams } from "../data/list/wholeParams";
 import { clearLoop } from "../stream/loop/clearLoop";
+import { clearPlaybackFilter } from "../stream/playbackFilter";
 
 
 export const execStop = (
@@ -74,6 +75,7 @@ export const execStop = (
     currentState.stream[stream] = false;
   }
   clearLoop();
+  clearPlaybackFilter();
   Object.keys(streamState.target).forEach((element) => {
     streamState.target[element] = [];
   });

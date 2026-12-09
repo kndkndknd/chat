@@ -21,6 +21,7 @@ import { sanitizeClientReferences } from "./clientSetting/disconnectFromClient";
 import { resetRuntimeStreamState } from "./state/startupState";
 import { normalizeGainState } from "./cmd/gainValue";
 import { streamsRedis } from "./redis/streamsRedis";
+import { clearPlaybackFilter } from "./stream/playbackFilter";
 import {
   isResettableParameter,
   resetParameters,
@@ -261,9 +262,15 @@ app.post("/api/clear-buffer", async function (req, res) {
           cleared.push(name);
         }
       }
+      if (cleared.includes("PLAYBACK")) {
+        clearPlaybackFilter();
+      }
       res.json({ success: true, cleared });
     } else if (await streamsRedis.hasKey(stream)) {
       await streamsRedis.clear(stream);
+      if (stream === "PLAYBACK") {
+        clearPlaybackFilter();
+      }
       res.json({ success: true, cleared: [stream] });
     } else {
       res

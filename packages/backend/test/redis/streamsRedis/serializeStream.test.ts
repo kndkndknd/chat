@@ -14,6 +14,8 @@ describe("serializeStream", () => {
       floating: false,
       filter: { flag: false, type: "lowpass", frequency: 1000, Q: 1, gain: 1 },
       timestamp: 1234567890,
+      recordIndex: 7,
+      recorderIndex: 3,
     };
     const json = serializeStream(buff);
     const parsed = JSON.parse(json);
@@ -23,6 +25,8 @@ describe("serializeStream", () => {
     expect(parsed.timestamp).toBe(1234567890);
     expect(parsed.from).toBe("client1");
     expect(parsed.floating).toBe(false);
+    expect(parsed.recordIndex).toBe(7);
+    expect(parsed.recorderIndex).toBe(3);
   });
 
   test("空の audio (length 0) でも壊れない", () => {

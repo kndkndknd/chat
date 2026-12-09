@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-const { chatReceiveMock } = vi.hoisted(() => ({
+const { chatReceiveMock, pushMock, clientStateRef } = vi.hoisted(() => ({
   chatReceiveMock: vi.fn(),
+  pushMock: vi.fn(async () => undefined),
+  clientStateRef: { client: {} as Record<string, { index?: number }> },
 }));
 
 vi.mock("../../../src/stream/chatReceive", () => ({
@@ -10,10 +12,10 @@ vi.mock("../../../src/stream/chatReceive", () => ({
 vi.mock("../../../src/data", () => ({
   streamList: ["PLAYBACK", "TIMELAPSE", "EMPTY"],
   streamsRedis: {
-    push: vi.fn(),
-    incrementIndex: vi.fn(),
-    hasKey: vi.fn(),
-    initKey: vi.fn(),
+    push: pushMock,
+    incrementIndex: vi.fn(async () => 1),
+    hasKey: vi.fn(async () => true),
+    initKey: vi.fn(async () => undefined),
   },
 }));
 vi.mock("../../../src/stream/pushStateStream", () => ({
@@ -21,6 +23,7 @@ vi.mock("../../../src/stream/pushStateStream", () => ({
 }));
 vi.mock("../../../src/state", () => ({
   streamState: { basisBufferSize: 8192 },
+  clientState: clientStateRef,
 }));
 
 import { workletBufferFromClient } from "../../../src/stream/audioWorklet/workletBufferFromClient";
@@ -28,6 +31,7 @@ import { workletBufferFromClient } from "../../../src/stream/audioWorklet/workle
 describe("workletBufferFromClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clientStateRef.client = {};
   });
 
   test("CHAT は byteLength ではなく frames 数を bufferSize にする", async () => {
@@ -57,5 +61,42 @@ describe("workletBufferFromClient", () => {
     );
 
     expect(chatReceiveMock).not.toHaveBeenCalled();
+  });
+
+  test("PLAYBACK は録音元端末の index を recorderIndex として保存する", async () => {
+    clientStateRef.client["client-1"] = { index: 4 };
+
+    await workletBufferFromClient(
+      {
+        video: "",
+        audio: new Float32Array(8).buffer,
+        source: "PLAYBACK",
+        bufferSize: 8,
+        index: 7,
+      },
+      "client-1",
+    );
+
+    expect(pushMock).toHaveBeenCalledWith(
+      "PLAYBACK",
+      expect.objectContaining({ recordIndex: 7, recorderIndex: 4 }),
+    );
+  });
+
+  test("clientState に居ない接続は recorderIndex を付けない", async () => {
+    await workletBufferFromClient(
+      {
+        video: "",
+        audio: new Float32Array(8).buffer,
+        source: "PLAYBACK",
+        bufferSize: 8,
+        index: 7,
+      },
+      "unknown-client",
+    );
+
+    const [, buff] = pushMock.mock.calls[0] as [string, Record<string, unknown>];
+    expect(buff.recordIndex).toBe(7);
+    expect("recorderIndex" in buff).toBe(false);
   });
 });

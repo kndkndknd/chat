@@ -17,6 +17,8 @@ describe("deserializeStream", () => {
       floating: true,
       filter: { flag: false, type: "lowpass", frequency: 1000, Q: 1, gain: 1 },
       timestamp: 999,
+      recordIndex: 4,
+      recorderIndex: 2,
     };
     const json = serializeStream(buff);
     const restored = deserializeStream(json);
@@ -26,6 +28,8 @@ describe("deserializeStream", () => {
     expect(restored.from).toBe("c1");
     expect(restored.floating).toBe(true);
     expect(restored.timestamp).toBe(999);
+    expect(restored.recordIndex).toBe(4);
+    expect(restored.recorderIndex).toBe(2);
     expect(new Uint8Array(restored.audio as ArrayBuffer)).toEqual(
       new Uint8Array(audio),
     );

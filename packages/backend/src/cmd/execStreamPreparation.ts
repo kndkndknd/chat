@@ -4,6 +4,10 @@ import { voiceEmit } from "../socket/ioEmit";
 import { execStream } from "../stream/execStream";
 import { streamList } from "../data";
 import { streamState, clientState } from "../state";
+import {
+  clearPlaybackFilter,
+  setPlaybackFilter,
+} from "../stream/playbackFilter";
 
 export const execStreamPreparation = async (
   source: string,
@@ -12,7 +16,20 @@ export const execStreamPreparation = async (
   from?: string,
   targetId?: string[],
   forcedTarget?: string,
+  recorderIndex?: number,
 ): Promise<void> => {
+  // PLAYBACK の開始時だけ絞り込み条件を更新する。継続要求は
+  // streamReqFromClient 側でこの条件を引き継ぐ。
+  if (source === "PLAYBACK") {
+    if (recorderIndex !== undefined) {
+      setPlaybackFilter({ kind: "recorderIndex", index: recorderIndex });
+    } else if (index !== undefined) {
+      setPlaybackFilter({ kind: "recordIndex", index });
+    } else {
+      clearPlaybackFilter();
+    }
+  }
+
   // 強制宛先は target 配列にも反映し、2チャンク目以降の request でも
   // 同じ端末へ送り続けられるようにする。
   if (source !== "RECORD" && source !== "REC") {
@@ -57,6 +74,7 @@ export const execStreamPreparation = async (
       undefined,
       index,
       resolvedTarget,
+      recorderIndex,
     );
     voiceEmit(source, id);
   }

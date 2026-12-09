@@ -42,11 +42,16 @@ vi.mock("../../src/state", () => ({
 
 import { execStreamPreparation } from "../../src/cmd/execStreamPreparation";
 import { streamState } from "../../src/state";
+import {
+  clearPlaybackFilter,
+  getPlaybackFilter,
+} from "../../src/stream/playbackFilter";
 
 describe("execStreamPreparation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     streamState.target = {};
+    clearPlaybackFilter();
   });
 
   test("forcedTarget を target 配列と execStream の宛先に反映する", async () => {
@@ -66,7 +71,9 @@ describe("execStreamPreparation", () => {
       undefined,
       3,
       "c1",
+      undefined,
     );
+    expect(getPlaybackFilter()).toEqual({ kind: "recordIndex", index: 3 });
   });
 
   test("targetId が1件なら自動的に強制宛先にする", async () => {
@@ -85,7 +92,9 @@ describe("execStreamPreparation", () => {
       undefined,
       undefined,
       "c2",
+      undefined,
     );
+    expect(getPlaybackFilter()).toBeNull();
   });
 
   test("target 未指定なら stream client を target 配列へ追加する", async () => {
@@ -98,6 +107,30 @@ describe("execStreamPreparation", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
+    );
+    expect(getPlaybackFilter()).toBeNull();
+  });
+
+  test("recorderIndex をフィルタに記録して execStream へ渡す", async () => {
+    await execStreamPreparation(
+      "PLAYBACK",
+      "requester",
+      undefined,
+      undefined,
+      undefined,
+      "c1",
+      2,
+    );
+
+    expect(getPlaybackFilter()).toEqual({ kind: "recorderIndex", index: 2 });
+    expect(execStreamMock).toHaveBeenCalledWith(
+      "PLAYBACK",
+      undefined,
+      undefined,
+      undefined,
+      "c1",
+      2,
     );
   });
 });

@@ -3,7 +3,7 @@ import * as Https from "https";
 import * as Http from "http";
 
 import { buffStateType, gainStateType } from "../../../../types";
-import { currentState, flagState } from "../state";
+import { currentState, flagState, clientState } from "../state";
 import {
   isChatData,
   isConnectData,
@@ -22,6 +22,7 @@ import {
 import { chatReceive } from "../stream/chatReceive";
 import { charProcess } from "../cmd/charProcess";
 import { execStream } from "../stream/execStream";
+import { resolvePlaybackRequest } from "../stream/resolvePlaybackRequest";
 import { ioState } from "../state/states/ioState";
 import {
   connectFromClient,
@@ -144,9 +145,15 @@ export const wsServer = (
             break;
           }
           console.log("debug chatFromClient", currentState.stream);
+          // PLAYBACK は録音した端末の index を保存する。クライアントから
+          // 送られた値は信用せず、接続中の clientState から補完する。
+          const recorderIndex = clientState.client[id]?.index;
           const buffer = {
             ...data,
             from: data.from ?? id,
+            ...(data.source === "PLAYBACK" && recorderIndex !== undefined
+              ? { recorderIndex }
+              : {}),
           } as buffStateType;
           await chatReceive(buffer);
           break;
@@ -166,7 +173,26 @@ export const wsServer = (
           }
           console.log(source, "index:", index);
           if (currentState.stream[source]) {
-            await execStream(source, id, undefined, index);
+            if (source === "PLAYBACK") {
+              // フロントエンドは絞り込み条件を送らないため、開始時に
+              // サーバ側で決めた条件を継続要求へ引き継ぐ。
+              const request = resolvePlaybackRequest(id, index);
+              if (request === null) {
+                // 古い再生端末からの遅延要求。QUANTIZE 中は毎小節
+                // 要求が来るため、ここではログを出さずに捨てる。
+                break;
+              }
+              await execStream(
+                source,
+                id,
+                undefined,
+                request.recordIndex,
+                undefined,
+                request.recorderIndex,
+              );
+            } else {
+              await execStream(source, id, undefined, index);
+            }
           }
           break;
         }

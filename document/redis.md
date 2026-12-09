@@ -138,11 +138,11 @@ redis.on("error", (err) => {
 `src/redis/streamsRedis.ts` の `streamsRedis` オブジェクト。多くのコマンド (UPLOAD / GET LIVESTREAM / RECORD / TIMELAPSE / chat 受信時の PLAYBACK 保存など) が利用する。
 
 ### シリアライズ
-`buffStateType` (= `{ source, audio: ArrayBuffer, video: string, bufferSize, duration, from?, floating?, filter?, timestamp?, recordIndex? }`) を以下で JSON にする。
+`buffStateType` (= `{ source, audio: ArrayBuffer, video: string, bufferSize, duration, from?, floating?, filter?, timestamp?, recordIndex?, recorderIndex? }`) を以下で JSON にする。
 
 ```ts
 serializeStream(buff):
-  audio を base64 化 → JSON.stringify({ source, audio: b64, video, bufferSize, duration, from, floating, filter, timestamp, recordIndex })
+  audio を base64 化 → JSON.stringify({ source, audio: b64, video, bufferSize, duration, from, floating, filter, timestamp, recordIndex, recorderIndex })
 
 deserializeStream(raw):
   JSON.parse → audio を Buffer.from(b64, "base64") して ArrayBuffer を slice で切り出す
@@ -165,6 +165,35 @@ PLAYBACK バッファだけが持つ、`recordEmit` の呼び出し単位を識�
   後段の MongoDB 退避 / `YESTERDAY` 復元で同一録音セッションを切り出すキーとして使う。
 - `recordAsOtherEmit` (PLAYBACK 以外) には `recordIndex` を付与しない。
 
+#### `recorderIndex` フィールド
+PLAYBACK バッファを録音した端末の client index (`<index> <cmd>` と同じ番号)。
+
+- `workletBufferFromClient` が PLAYBACK チャンクを保存するとき、接続 ID (`id`) から
+  `clientState.client[id].index` を引いて `buffStateType.recorderIndex` として保存する。
+  接続 ID は再接続で変わるため、index を保存する。
+- `PLAYBACK <client index>` はこの値でバッファを絞り込み、その端末が録音した
+  バッファだけを再生する。引数なしの `PLAYBACK` は従来どおり全バッファ。
+- 絞り込み条件は `src/stream/playbackFilter.ts` がサーバメモリに保持し、
+  フロントエンドが次チャンク要求で条件を送らなくても継続する。
+- `recordIndex` (録音セッション) とは独立。faceDetect は `recordIndex` を、
+  `PLAYBACK <client index>` は `recorderIndex` を使う。
+- `recorderIndex` を持たない旧バッファは、引数なしの `PLAYBACK` でのみ再生できる。
+- `/1` `/2` `/3` の URL パスで接続した端末は index が固定される。それ以外の端末は
+  接続時に未使用の最小 index が割り当てられるため、再接続で番号が変わり得る。
+
+### 軽量メタデータ (`streams:<name>:meta`)
+
+`streams:<name>:buff` と同順・同件数で、各エントリの
+`{ r: recordIndex, c: recorderIndex, t: timestamp }` (未設定は `-1` / `0`) だけを保持する list。
+
+- `push` / `pushBatch` が `buff` と同時に `RPUSH` し、`clear` が両方削除する。
+- `getPositionsByRecorderIndex` / `getPositionsByRecordIndex` / `getRecordIndexEntries` は
+  この list だけを読む。音声 base64 を含む `buff` の全件 `JSON.parse` を避ける。
+- `buff` と `meta` の件数が食い違う場合 (旧データ、手動スクリプトでの書き換え、
+  再構築中の競合) は `ensureMeta` が `buff` から一度だけ再構築する。
+- `scripts/mongoToRedis.ts` と `scripts/redisHalveByRecordIndex_rename.ts` は
+  main list を直接書き換えるため、最後に `meta` を `DEL` して再構築させる。
+
 ### 主な API
 
 | メソッド | Redis コマンド | 概要 |
@@ -172,17 +201,25 @@ PLAYBACK バッファだけが持つ、`recordEmit` の呼び出し単位を識�
 | `initKey(name)` | `SADD streams:keys`, `SET streams:<name>:index 0` | ストリームを登録、index が無ければ 0 にする |
 | `hasKey(name)` | `SISMEMBER streams:keys` | 存在チェック |
 | `getAllKeys()` | `SMEMBERS streams:keys` | 全ストリーム名 |
-| `push(name, buff)` | `RPUSH streams:<name>:buff` | 末尾追加 (`timestamp` 未設定なら `Date.now()` で補完) |
-| `pushBatch(name, buffs)` | `RPUSH ... ...` | 複数末尾追加 (空配列なら no-op、`timestamp` 未設定エントリは `Date.now()` で補完) |
+| `push(name, buff)` | `RPUSH streams:<name>:buff`, `RPUSH streams:<name>:meta` | 末尾追加 (`timestamp` 未設定なら `Date.now()` で補完) |
+| `pushBatch(name, buffs)` | `RPUSH ... ...` (buff + meta) | 複数末尾追加 (空配列なら no-op、`timestamp` 未設定エントリは `Date.now()` で補完) |
 | `get(name, index)` | `LINDEX` | 指定位置を取得 |
 | `getLength(name)` | `LLEN` | 件数 |
-| `shift(name)` | `LPOP` | 先頭取り出し |
-| `clear(name)` | `DEL streams:<name>:buff` | バッファ削除 (index は残る) |
+| `shift(name)` | `LPOP` | 先頭取り出し (meta は更新しない) |
+| `clear(name)` | `DEL streams:<name>:buff`, `DEL streams:<name>:meta` | バッファ削除 (index / cursor は残る) |
 | `getRandom(name)` | `LLEN` + `LINDEX` | ランダム位置を取得 |
 | `getIndex(name)` | `GET streams:<name>:index` | 再生インデックス (未設定なら 0) |
 | `setIndex(name, val)` | `SET` | インデックス上書き |
 | `incrementIndex(name)` | `INCR` | インデックス +1 |
 | `initDefaultKeys()` | `initKey × 4` | `PLAYBACK / TIMELAPSE / INTERNET / EMPTY` を初期化 |
+| `ensureMeta(name)` | `LLEN × 2` (+ 必要なら再構築) | buff と meta の件数を一致させる |
+| `rebuildMeta(name)` | `LRANGE buff`, `DEL meta`, `RPUSH meta` | buff から meta を作り直す |
+| `getRecordIndexEntries(name)` | meta 参照 | `recordIndex` を持つエントリの `{recordIndex, timestamp}` |
+| `getMaxRecordIndex(name)` | meta 参照 | 保存済み最大 `recordIndex` |
+| `getPositionsByRecordIndex(name, n)` | meta 参照 | `recordIndex === n` のリスト位置 (timestamp 昇順) |
+| `getPositionsByRecorderIndex(name, n)` | meta 参照 | `recorderIndex === n` のリスト位置 (timestamp 昇順) |
+| `getRecordCursor(name, n)` / `setRecordCursor` | `GET/SET streams:<name>:recordCursor:<n>` | recordIndex 単位の送出カーソル |
+| `getRecorderCursor(name, n)` / `setRecorderCursor` | `GET/SET streams:<name>:recorderCursor:<n>` | 端末 index 単位の送出カーソル |
 | `findClosestByTimestamp(name, timestamp)` | `LRANGE 0 -1` | 全件展開して `timestamp` が最も近いエントリと最初の出現位置を返す |
 
 `findClosestByTimestamp` は全リストをメモリ展開するため、エントリ数が大きい場合は注意。
@@ -190,7 +227,7 @@ PLAYBACK バッファだけが持つ、`recordEmit` の呼び出し単位を識�
 
 ### 主な書き込み箇所
 - `src/stream/chatReceive.ts`: 受信した `buffStateType` を source に応じて `chatsRedis.push` / `streamsRedis.push("PLAYBACK")` / `streamsRedis.push("TIMELAPSE")` / `streamsRedis.push(source)` に振り分ける。
-- `src/stream/audioWorklet/workletBufferFromClient.ts`: クライアントの AudioWorklet から届いた音声/映像チャンクを上記同様に振り分け、`incrementIndex` で再生位置を進める。
+- `src/stream/audioWorklet/workletBufferFromClient.ts`: クライアントの AudioWorklet から届いた音声/映像チャンクを上記同様に振り分け、`incrementIndex` で再生位置を進める。PLAYBACK は `recordIndex` と `recorderIndex` (録音端末の index) も保存する。
 - `src/stream/uploadModule/uploadAudio.ts` / `uploadVideo.ts`: アップロードされたメディアを PCM/画像化したのち `clear → pushBatch` でストリームを丸ごと差し替える。
 - `src/stream/getLiveStream.ts`: 外部 API (`http://127.0.0.1:8088/liveStream` または `streamApiUrl`) から取得した動画チャンクを `pushBatch` で投入する。
 
@@ -263,7 +300,7 @@ export const getMongoDb = async (): Promise<Db> => { /* lazy connect */ };
 `flushStreamToMongo(name)`:
 1. `LRANGE streams:<name>:buff 0 -1` で生 JSON を全件取得。
 2. 各エントリの `audio` を `Buffer.from(b64, "base64")` に変換し、それ以外の `buffStateType` フィールド
-   (`source / video / bufferSize / duration / from / floating / filter / timestamp / recordIndex`) は
+   (`source / video / bufferSize / duration / from / floating / filter / timestamp / recordIndex / recorderIndex`) は
    そのままドキュメント化。
 3. `db.collection(name).insertMany(docs)` で 1 レコード = 1 バッファとして挿入 (`audio` は BSON Binary)。
 4. 成功後に `streamsRedis.clear(name)` で Redis 側のバッファを空にする。
@@ -283,7 +320,7 @@ export const getMongoDb = async (): Promise<Db> => { /* lazy connect */ };
 5. `streamsRedis.clear("YESTERDAY")` → `initKey("YESTERDAY")` → 初回のみ `pushStateStream("YESTERDAY")`
    (`streamList` への追加 + 各 state の初期値設定)。
 6. `audio` を mongo Binary / Buffer / ArrayBuffer の何形でも ArrayBuffer に正規化したうえで
-   `streamsRedis.pushBatch("YESTERDAY", buffs)` で投入。
+   `recordIndex` / `recorderIndex` などを保持したまま `streamsRedis.pushBatch("YESTERDAY", buffs)` で投入。
 
 結果として `runOnce` の冒頭時点で「昨日の同時刻に最も近い 1 セッションぶんの PLAYBACK」が
 `streams:YESTERDAY:buff` に展開され、`YESTERDAY` ストリームとして再生対象に使える状態になる。
