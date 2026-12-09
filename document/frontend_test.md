@@ -8,7 +8,7 @@
 - **対象**: `packages/frontend/src/**` 配下で「値を返す純粋関数」と「値を返す state 依存関数」（純粋に近い計算ロジック）。GAIN UI は最小のDOMスタブで初期化・イベント・送信内容を検証します。
 - **対象外**: 実ブラウザのDOM描画 / Web Audio API / Canvas / WebSocket / face-api.js / vosk-browser / MediaStream など、ブラウザ API に深く結合した関数。これらは戻り値を持たない / `void` の関数も多く、本テストではスコープ外。
   例外として WebRTC の `callClient` は `RTCPeerConnection` / `MediaStream` / DOM をモックし、シグナリング状態とハンドラの分岐のみ検証する。
-- **テスト規模**: 30 ファイル / 161 ケース（すべて合格）
+- **テスト規模**: 32 ファイル / 165 ケース（すべて合格）
 
 実行コマンド:
 ```bash
@@ -83,6 +83,7 @@ pnpm -F frontend exec vitest run
 | `test/state/muteState.test.ts` | `onMuteChange` / `emitMuteChange` | `src/state/muteState.ts` | 通知 / 複数リスナー / 解除後の非通知 |
 | `test/quantize/quantizeStream.test.ts` | `ensureQuantizeStream` | `src/quantize/quantizeStream.ts` | 未知 stream の flag=false 登録 / beat 指定 / 既存参照を返す |
 | `test/ui/textInputBranches.test.ts` | `keyDown` | `src/textInput.ts` | 通常文字 / Enter・VOICE / keyCode フォールバック / BASS / nosound |
+| `test/cmd/stopCmd.test.ts` | `stopCmd` | `src/cmd/stopCmd.ts` | Web Audio 初期化前（audioContext=null）でも例外なし / simulate・stream・loop の状態リセット |
 | `test/socket/socketHandler.test.ts` | `socket()` | `src/socket.ts` | 主要イベント登録 / connected / cmdFromServer / loopToggle・loopClear / mute / clientSettings / bpm・quantize / chatFromServer / streamFromServer |
 | `test/webaudio/sound/globalGainChannels.test.ts` | `sinewave` / `feedback` / `feedbackLevel` / `whitenoise` / `bass` / `simulate` | `src/webaudio/sound/*` | 発音中/停止の切り替えが active GainNode のみを変更 / counterbalance の相対値変換 |
 | `test/webaudio/sound/metronome.test.ts` | `metronome` | `src/webaudio/sound/metronome.ts` | 各tickで最新のグローバル音量を使用 |

@@ -7,7 +7,7 @@
 - **テストランナー**: vitest 4.1.12（リポジトリルートの devDependency）
 - **対象**: `packages/backend/src/**` 配下で「値を返す純粋関数」と「値を返す state 依存関数」（純粋に近い計算ロジック）
 - **対象外**: 外部 I/O（Redis/Mongo/fs/sharp/spawn/HTTP/socket等）に直接触れる関数。これらは `vi.mock` で差し替え不能なほど深く I/O と結合しているもの、または副作用が中心で戻り値を持たないものは除外。
-- **テスト規模**: 102 ファイル / 530 ケース（macOS以外では `removeFaceImage` の6件が失敗）
+- **テスト規模**: 103 ファイル / 534 ケース（macOS以外では `removeFaceImage` の6件が失敗）
 
 実行コマンド:
 ```bash
@@ -107,6 +107,7 @@ pnpm -F backend exec vitest run
 | `test/nightMode/nightModeSchedule.test.ts` | `isNightWindow` / `isScheduleActiveDay` / `tickNightModeSchedule` / `startNightModeSchedule` | `src/nightMode/nightModeSchedule.ts` | 19:00〜11:00 判定 / 月曜スキップ / 境界で1回だけ発火 / 起動時判定 |
 | `test/socket/ioEmit/nightModeEmit.test.ts` | `blackModeEmit` / `masterMuteEmit` | `src/socket/ioEmit.ts` | 全端末・target 指定のイベント送信 |
 | `test/cmd/metronomeBpmSet.test.ts` | `metronomeBpmSet` | `src/cmd/metronomeBpmSet.ts` | 4タップの平均からBPM算出 / 不均一な間隔 / 未登録クライアントは無視 |
+| `test/cmd/metronomeEmit.test.ts` | `metronomeEmit` | `src/cmd/metronomeEmit.ts` | bpmState を持たない制御端末を宛先にしない / pickupCmdTarget の不正な宛先を除外 / 宛先なしなら送信しない |
 | `test/cmd/sinewaveChange.test.ts` | `sinewaveChange` | `src/cmd/sinewaveChange.ts` | TWICE / HALF / id 指定 / 対象外コマンド |
 | `test/cmd/splitSpace/fadeCmd.test.ts` | `fadeCmd` | `src/cmd/splitSpace/fadeCmd.ts` | 再生中は flag=false / 停止中は flag=true / fadeSec / FADE IN・OUT トグル / 秒数指定 / OFF / 対象外 |
 | `test/cmd/splitSpace/splitSpace.test.ts` | `splitSpace` | `src/cmd/splitSpace/index.ts` | BPM / FADE / HELP / STOP / TIMELAPSE の代表分岐 |

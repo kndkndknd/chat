@@ -51,10 +51,21 @@ export const metronomeEmit = (cmd?, target?) => {
       const targetIdArr = target
         ? pickupCmdTarget("METRONOME", { target: target })
         : pickupCmdTarget("METRONOME");
-      target = (targetIdArr !== undefined && targetIdArr.length > 0) ? targetIdArr[0] : Object.keys(clientState.client)[Math.floor(Math.random() * Object.keys(clientState.client).length)];
-      // target = Object.keys(clientState.client)[
-      //   Math.floor(Math.random() * Object.keys(clientState.client).length)
-      // ];
+      const pickedTarget = targetIdArr?.[0];
+      // /nosound の制御端末など、bpmState を持たないクライアントを
+      // メトロノームの宛先にしない（bpmState[target].bpm の参照で落ちる）。
+      const fallbackTargets = Object.keys(clientState.client).filter(
+        (clientId) => bpmState[clientId] !== undefined,
+      );
+      if (pickedTarget !== undefined && bpmState[pickedTarget] !== undefined) {
+        target = pickedTarget;
+      } else if (fallbackTargets.length > 0) {
+        target =
+          fallbackTargets[Math.floor(Math.random() * fallbackTargets.length)];
+      } else {
+        console.warn("[metronomeEmit] no target client with bpmState");
+        return;
+      }
       currentState.cmd[cmd.cmd].push(target);
       cmd.value = millisecondsPerBeat(bpmState[target].bpm);
       // cmd.value = cmdState.METRONOME[target];

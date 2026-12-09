@@ -90,7 +90,15 @@ export const wholeEmit = async () => {
     };
   }
 
-  const targetClientArr = Object.keys(clientState.client);
+  // /nosound の制御端末など、bpmState を持たないクライアントは
+  // 音声を再生できないため宛先から除く。
+  const targetClientArr = Object.keys(clientState.client).filter(
+    (clientId) => bpmState[clientId] !== undefined,
+  );
+  if (targetClientArr.length === 0) {
+    console.warn("[wholeEmit] no target client with bpmState");
+    return;
+  }
   const target = targetClientArr[Math.floor(Math.random() * targetClientArr.length)];
   const source = option.type === "stream" ? option.source : option.cmd;
   if (!bpmState[target]?.stream?.[source]?.gridFlag) {
