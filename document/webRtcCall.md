@@ -362,8 +362,8 @@ T≈0.00s   receiveFaceDetectResult: 30チャンク録画要求（停止しな�
 T≈0.00s   offerer: createOffer → offer 送信
 T≈0.00s   answerer: offer 受信 → createAnswer → answer 送信
 T≈0.1s〜  ICE candidate 交換 → P2P 確立
-T≈5.0s    startChat: CHAT 開始（さらに5秒後に宛先を全端末へ）
-T≈10.0s   CHAT の宛先を全端末へ拡大
+T≈5.0s    startChat: CHAT 開始（さらに3秒後に宛先を全端末へ）
+T≈8.0s    CHAT の宛先を全端末へ拡大
 T≈15.0s   answer が届かない場合: endWebRtcCall("timeout") → 両端末へ call end
 T_loss+ε  検出ループの失敗通知が2回連続（または通知が10秒途絶）
 T_loss+5s endWebRtcCallIfOrigin("faceDetect", "guard") → 両端末へ call end

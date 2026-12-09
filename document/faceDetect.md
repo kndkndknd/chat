@@ -39,7 +39,7 @@ receiveFaceDetectResult({ detected, expression, detectedClientId })
   │    ├─ recordEmit(id, false)          … 検出端末に30チャンクの録画リクエスト（停止はしない）
   │    ├─ expression 分岐
   │    │    ├─ neutral / sad / angry / fearful / disgusted は CHAT + PLAYBACK 開始
-  │    │    │    （CHAT: 検出端末へ chatReqEmit / 5秒後に target を全端末へ）
+  │    │    │    （CHAT: 検出端末へ chatReqEmit / CHAT 開始から3秒後に target を全端末へ）
   │    │    │    （neutral は CHAT randomrate も停止まで有効化）
   │    │    ├─ sad / angry / fearful / disgusted は GLITCH.CHAT も有効化
   │    │    │    （PLAYBACK / TIMELAPSE は変更せず、このシナリオが有効化した場合だけ解除）
@@ -256,7 +256,7 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
    - 実行中なら連続失敗回数を0に戻す（セットアップは再実行しない）。参加端末として記録する。
    - 停止待ちに入った後は何もしない（停止動作は必ず実行する）。
 3. `startScenario()` は `recordEmit(detectedClientId, false)` で検出端末に録画リクエスト（PLAYBACK / `recordIndex` 採番 / 30チャンク）を送る。`currentState.RECORD` ガードはコメントアウトされており、毎回実行される。認識時はストリームを停止しない（停止は検出停止の5秒後）。
-4. `expression` で分岐する。`neutral` / `sad` / `angry` / `fearful` / `disgusted` のときは CHAT と PLAYBACK を開始する。CHAT は `detectedClientId` があればその端末に `chatReqEmit(id)`、なければ全体へ要求し、`streamState.target.CHAT` は 5秒後に全クライアントへ戻す。PLAYBACK は `execStreamPreparation("PLAYBACK", detectedClientId ?? "all")` で開始する（通常の PLAYBACK コマンドと同じく stream 対応端末全体）。`sad` / `angry` / `fearful` / `disgusted` では CHAT 開始前に、まだ無効なら `glitchState.glitch.CHAT = true` にする（PLAYBACK / TIMELAPSE は変更しない）。`neutral` と `surprised` では、CHAT の randomrate が無効なら `sampleRateState.randomrate.CHAT = true` にし、所有権マーカー `faceDetectRandomRateState.CHAT` を立てる（事前に有効な場合は変更しない）。`happy` / `surprised` のときは `startWebRtcCall(detectedClientId)` で WebRTC 通話を即時開始し（相手は SnowLeopard / noStream を除く接続端末からランダム）、`setTimeout(5000)` 後に `startChat(detectedClientId)` を呼ぶ。`expression` がない場合は `switch` 内では何もしない（録画と停止判定は `expression` によらず共通で実行される）。
+4. `expression` で分岐する。`neutral` / `sad` / `angry` / `fearful` / `disgusted` のときは CHAT と PLAYBACK を開始する。CHAT は `detectedClientId` があればその端末に `chatReqEmit(id)`、なければ全体へ要求し、`streamState.target.CHAT` は CHAT 開始から3秒後に全クライアントへ戻す。PLAYBACK は `execStreamPreparation("PLAYBACK", detectedClientId ?? "all")` で開始する（通常の PLAYBACK コマンドと同じく stream 対応端末全体）。`sad` / `angry` / `fearful` / `disgusted` では CHAT 開始前に、まだ無効なら `glitchState.glitch.CHAT = true` にする（PLAYBACK / TIMELAPSE は変更しない）。`neutral` と `surprised` では、CHAT の randomrate が無効なら `sampleRateState.randomrate.CHAT = true` にし、所有権マーカー `faceDetectRandomRateState.CHAT` を立てる（事前に有効な場合は変更しない）。`happy` / `surprised` のときは `startWebRtcCall(detectedClientId)` で WebRTC 通話を即時開始し（相手は SnowLeopard / noStream を除く接続端末からランダム）、`setTimeout(5000)` 後に `startChat(detectedClientId)` を呼ぶ。`expression` がない場合は `switch` 内では何もしない（録画と停止判定は `expression` によらず共通で実行される）。
 5. 停止判定（2回連続失敗、または成功通知が `SILENCE_TIMEOUT_MS = 10秒` 途絶）から `STOP_DELAY_MS = 5秒` 後に `execStop("all")` を実行して全停止し、顔認識から開始した WebRTC 通話を終了し（`endWebRtcCallIfOrigin("faceDetect", "guard")`）、このシナリオが有効化した場合だけ `glitchState.glitch.CHAT = false` と `sampleRateState.randomrate.CHAT = false` に戻す。事前に有効化されていた GLITCH.CHAT / randomrate は維持する。`WEBRTC` コマンド由来の通話は終了しない。
 6. 停止後、次の成功通知が来れば新しいシナリオを開始する。5秒待機中の再検出は新しいシナリオを開始しない（停止後に改めて開始）。
 
@@ -361,9 +361,9 @@ T≈0.30s   サーバー: faceDetect カウンタ加算 → シナリオ開始
           - neutral と上記4表情は CHAT + PLAYBACK を即時開始
           - neutral / surprised は CHAT randomrate を停止まで有効化
           - happy / surprised は WebRTC 通話を即時開始し、5秒後に CHAT 開始
-T≈5.30s   neutral / 負の4表情: CHAT の送出先を全クライアントへ拡大
-T≈5.30s   happy / surprised: CHAT を開始（さらに5秒後に送出先を全端末へ拡大）
-T≈10.30s  happy / surprised: CHAT の送出先を全クライアントへ拡大
+T≈3.30s   neutral / 負の4表情: CHAT の送出先を全クライアントへ拡大
+T≈5.30s   happy / surprised: CHAT を開始（さらに3秒後に送出先を全端末へ拡大）
+T≈8.30s   happy / surprised: CHAT の送出先を全クライアントへ拡大
 T以降     認識成立後は検出ループごとに成功／失敗を通知。成功が来るたびに連続失敗回数をリセット
 T_loss+ε  2回連続失敗（または通知が10秒途絶）を検知
 T_loss+5s execStop("all")・WebRTC 通話終了、このシナリオが有効化した GLITCH.CHAT / CHAT randomrate を解除
@@ -389,7 +389,7 @@ T_loss+5s execStop("all")・WebRTC 通話終了、このシナリオが有効化
 - **GLITCH は CHAT のみ・このシナリオが有効化した場合だけ解除**: `sad` / `angry` / `fearful` / `disgusted` では、`glitchState.glitch.CHAT` がまだ false のときだけ true にし、その場合に限り停止時に false へ戻す（PLAYBACK / TIMELAPSE は変更しない）。事前に有効化されていた場合や、neutral / happy / surprised の実行では変更しない。`glitchChange` を経由しないため `GLITCH: true` の stringEmit は発生しない。
 - **CHAT randomrate の一時有効化**: `neutral` / `surprised` では、`sampleRateState.randomrate.CHAT` がまだ false のときだけ true にし、所有権マーカー `faceDetectRandomRateState.CHAT` を立てる。停止時に、このシナリオが有効化した場合だけ false に戻す。事前に有効化されていた場合は維持する。対象は CHAT のみで、PLAYBACK / TIMELAPSE / EMPTY は変更せず、`happy` と負の4表情でも変更しない。`chatReceive` は CHAT チャンク送信時にフラグを参照するため、既に再生中の CHAT にも次のチャンクから反映される。再起動時に true が残らないよう、`state:faceDetectRandomRate` のマーカーが true なら `resetRuntimeStreamState()` が CHAT を false に戻す。
 - **neutral / 負の4表情の PLAYBACK**: `execStreamPreparation("PLAYBACK", detectedClientId ?? "all")` を録画完了前に呼ぶため、開始時点で存在する PLAYBACK バッファを stream 対応端末全体へ送出する。30チャンク録画の完了を待って新しいバッファを再生する処理は行わない。
-- **happy / surprised の WebRTC 通話**: 検出端末が offerer、SnowLeopard / noStream を除く接続端末からランダムに選んだ1台が answerer。WebRTC 通話は認識時に即時開始し、CHAT は5秒後に開始する（CHAT の送出先拡大はさらに5秒後）。映像・音声は端末間の P2P で、サーバはシグナリングのみ。TURN / STUN は使わない。顔認識由来の通話は検出停止の5秒後に `webRtcCallEndFromServer` で終了する（`WEBRTC` コマンド由来の通話は維持）。相手候補がいない場合は通話しない。詳細は [webRtcCall.md](./webRtcCall.md)。
+- **happy / surprised の WebRTC 通話**: 検出端末が offerer、SnowLeopard / noStream を除く接続端末からランダムに選んだ1台が answerer。WebRTC 通話は認識時に即時開始し、CHAT は5秒後に開始する（CHAT の送出先拡大はさらに3秒後）。映像・音声は端末間の P2P で、サーバはシグナリングのみ。TURN / STUN は使わない。顔認識由来の通話は検出停止の5秒後に `webRtcCallEndFromServer` で終了する（`WEBRTC` コマンド由来の通話は維持）。相手候補がいない場合は通話しない。詳細は [webRtcCall.md](./webRtcCall.md)。
 - **送信元検証・レート制限あり**: サーバーは `faceDetectFromClient` を、`clientState.client[id]` が登録済みかつ `facedetection === true` の端末だけから受け付ける。接続単位で250msのレート制限を行い、`expression` は7クラスに限定する。`detected` は必須で、成功時は座標 `x` / `width` / `height` が有限数であることを検証し、範囲は検証しない。失敗通知は `{detected: false}` だけでよい。`expression` は CHAT / PLAYBACK 開始、GLITCH 有効化、WebRTC 通話開始の判定に使われる。
 - **検出ループの例外は再試行**: `detectLoop()` は1周期分の `detectOnce()` を `try/catch/finally` で囲み、推論・描画が失敗しても `finally` で次周期をスケジュールする。失敗時は `frontalSince` を破棄し、失敗をまたいで正面を確定しない。
 - **テスト範囲**: `isFaceDetectData` のバリデーション（detected 必須、成功時の座標、expression 7クラス、失敗通知）、`clientSettings`、フロントの `clientSettingsFromServer` / `connected` ハンドラ、`FACEDETECT` の `receiveEnter` / `execEnter` / 再接続時の復元 / ナイトモード中の強制OFF、`faceDetectPersistence` の端末IDキー・旧キー参照、`connectFromClient` の deviceId 分離と既定ON、`receiveFaceDetectResult` の neutral / 負の感情4表情（CHAT + PLAYBACK、GLITCH の所有権、neutral の randomrate、認識時は停止しない） / happy と surprised（WebRTC 通話の即時開始・5秒後の CHAT・surprised の randomrate・停止時の終了/解除） / 非対象表情 の分岐、1回の失敗では停止しない継続判定、2回連続失敗から5秒後の停止、5秒待機中の再検出でも停止、通知途絶時の停止、20秒経過後も検出継続中は停止しないこと（`test/scenario/faceDetectScenario.test.ts`）、起動時の randomrate 残留解除（`test/state/startupState.test.ts`）、`callSession` の通話開始・中継・終了（`test/webRTC/callSession.test.ts`）、`faceApi` の推論失敗からの復旧と成功/失敗の定期通知（`test/faceApi/faceDetectLoop.test.ts`）、表情選択と主顔選択（`test/faceApi/faceSelection.test.ts`）、端末ID生成（`test/clientId/deviceId.test.ts`）にテストがある。
