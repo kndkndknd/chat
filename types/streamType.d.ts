@@ -11,6 +11,9 @@ export type buffStateType = {
   filter?: filterStateType;
   timestamp?: number;
   recordIndex?: number;
+  // PLAYBACK バッファを録音した端末の client index。
+  // `PLAYBACK <client index>` の絞り込みに使う。録音時点の index を保存する。
+  recorderIndex?: number;
   id?: string;
 };
 

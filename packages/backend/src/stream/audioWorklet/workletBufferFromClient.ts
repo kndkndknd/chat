@@ -2,7 +2,7 @@ import { streamsRedis, streamList } from "../../data";
 import { chatReceive } from "../chatReceive";
 import { buffStateType } from "../../../../../types";
 import { pushStateStream } from "../pushStateStream";
-import { streamState } from "../../state";
+import { streamState, clientState } from "../../state";
 
 export const workletBufferFromClient = async (
   data: {
@@ -44,6 +44,10 @@ export const workletBufferFromClient = async (
     console.log("TIMELAPSE length: " + idx);
   } else if (data.source === "PLAYBACK") {
     const bufferSize = data.bufferSize || streamState.basisBufferSize;
+    // 録音した端末の index を保存する。`PLAYBACK <client index>` は
+    // この値でバッファを絞り込む。接続が切れた後も過去の録音を
+    // 端末番号で再生できるよう、接続 ID ではなく index を保存する。
+    const recorderIndex = clientState.client[id]?.index;
     await streamsRedis.push("PLAYBACK", {
       source: "PLAYBACK",
       audio: data.audio,
@@ -51,9 +55,16 @@ export const workletBufferFromClient = async (
       bufferSize,
       duration: bufferSize / 44100,
       ...(data.index !== undefined ? { recordIndex: data.index } : {}),
+      ...(recorderIndex !== undefined ? { recorderIndex } : {}),
     });
     const idx = await streamsRedis.incrementIndex("PLAYBACK");
-    console.log("RECORD length: " + idx, "recordIndex:", data.index);
+    console.log(
+      "RECORD length: " + idx,
+      "recordIndex:",
+      data.index,
+      "recorderIndex:",
+      recorderIndex,
+    );
   } else {
     if (!(await streamsRedis.hasKey(data.source))) {
       await streamsRedis.initKey(data.source);

@@ -1,12 +1,14 @@
 import { currentState, previousState } from "../../state";
 import { streamList } from "../../data/list/streamList";
 import { clearLoop } from "../../stream/loop/clearLoop";
+import { clearPlaybackFilter } from "../../stream/playbackFilter";
 
 export const stopStream = (source?) => {
   if(source && streamList.includes(source)) {
     previousState.stream[source] = currentState.stream[source];
     currentState.stream[source] = false;
     clearLoop(source);
+    if (source === "PLAYBACK") clearPlaybackFilter();
   } else {
     console.log("all stream stop");
     previousState.stream = currentState.stream;
@@ -14,6 +16,7 @@ export const stopStream = (source?) => {
       (key) => (currentState.stream[key] = false)
     );
     clearLoop();
+    clearPlaybackFilter();
   }
 
 };

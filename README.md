@@ -112,7 +112,7 @@ pnpm install
 | `UP` / `DOWN` / `SAME`(`KEEP`) | クリック周波数を上げる / 下げる / 維持。 |
 | `PREVIOUS` / `PREV` | 直前の再生内容を再実行。 |
 | `RECORD` / `REC` | クライアント側で映像・音声を保持（録画要求）。 |
-| `PLAYBACK` | 保持した映像・音声を再生。 |
+| `PLAYBACK` / `PLAYBACK <端末index>` | 保持した映像・音声を再生。引数ありは指定端末が録音したバッファのみを再生。 |
 | `VIDEOBUFFER` | 対象端末で 10 秒録画し、バックエンド (Redis) に直近 1 本を保持。 |
 | `PLAYVIDEOBUFFER` | 保持した録画を対象端末で再生。 |
 | `TIMELAPSE` | クライアントが定期送信している映像・音声を受信して再生。 |
@@ -172,7 +172,7 @@ pnpm install
 | `INSERT` / `FIND ...` | Postgres 系へのストリーム保存・検索。 |
 | `LOG FILE\|PUT\|EXPORT\|IMPORT\|CLEAR` | コマンドログの保存・読込・削除。 |
 | `PA ...` | PA ターゲット制御。 |
-| `PLAYBACK <index>` | 指定 index から再生。 |
+| `PLAYBACK <端末index>` | 指定した端末 index（`<index> <cmd>` と同じ番号）が録音したバッファのみを再生。引数なしは全バッファ。 |
 | `QUANTIZE ...` | クオンタイズパラメータ設定。`CHAT` / `EMPTY` / `UPLOAD` 追加ストリームも指定可。`ALL` は `CHAT` を含む全ストリーム。 |
 | `RANDOM RATE ...` | サンプルレートのランダマイズ設定。詳細は [splitRandomRate.md](./document/splitRandomRate.md)。 |
 | `RECORD AS <name>` | 別名で録音。 |
@@ -186,6 +186,8 @@ pnpm install
 | `<cmd> SOLO` | 対象をそのコマンドのみに絞る。 |
 
 `+` 区切り（`splitPlus`）で複数コマンドを同時実行できます。
+
+`PLAYBACK <端末index>` は、録音時に保存した端末 index で絞り込みます。録音済みバッファに端末情報が無い旧データは、引数なしの `PLAYBACK` でのみ再生できます。`RANDOM` 中は同じ端末のバッファ内でランダム再生します。再生先は従来どおりランダムな stream client です。詳細は [playbackByClient.md](./document/playbackByClient.md)。
 
 ## 通信プロトコル
 

@@ -25,6 +25,7 @@ const rawToDoc = (raw: string) => {
     filter: obj.filter,
     timestamp: obj.timestamp,
     recordIndex: obj.recordIndex,
+    recorderIndex: obj.recorderIndex,
   };
 };
 

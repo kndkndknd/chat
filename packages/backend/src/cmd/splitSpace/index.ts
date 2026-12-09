@@ -57,6 +57,7 @@ import { splitVoskCmd } from "./splitVoskCmd";
 import { splitRotate } from "./splitRotate";
 import { splitToPostgres } from "./splitToPostgres";
 import { splitPlaybackWithIndex } from "./splitPlaybackWithIndex";
+import { clearPlaybackFilter } from "../../stream/playbackFilter";
 
 import { execChangeBPM } from "../../bpm/changeBpm";
 
@@ -258,8 +259,13 @@ export const splitSpace = async (
           await streamsRedis.clear(stream);
         }
       }
+      // PLAYBACK バッファを消したので、再生中の絞り込み条件も解除する。
+      clearPlaybackFilter();
     } else if (streamList.includes(stringArr[1])) {
       await streamsRedis.clear(stringArr[1]);
+      if (stringArr[1] === "PLAYBACK") {
+        clearPlaybackFilter();
+      }
     } else if (stringArr[1] === "INDEX") {
       const allKeys = await streamsRedis.getAllKeys();
       for (const stream of allKeys) {
@@ -352,7 +358,7 @@ export const splitSpace = async (
   } else if (stringArr[0] === "PA") {
     splitPaTarget(stringArr, arrTypeArr);
   } else if (stringArr[0] === "PLAYBACK" && arrTypeArr[1] === "number") {
-    splitPlaybackWithIndex(Number(stringArr[1]));
+    await splitPlaybackWithIndex(Number(stringArr[1]));
 
   } else if (stringArr[0] === "QUANTIZE") {
     splitQuantize(stringArr.splice(1));
