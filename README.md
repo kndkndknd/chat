@@ -79,7 +79,7 @@ pnpm install
 | パスに含まれる文字列 | 挙動 |
 | --- | --- |
 | `pi` | 特定のマイク（`mics[2]`）を使用。 |
-| `nosound` | `\` キーの BASS 発音を抑制。ストリームを送らない制御専用クライアントとして登録。 |
+| `nosound` | `\` キーの BASS 発音を抑制。カメラ・マイクを初期化せず、ストリームも送らない制御専用クライアントとして登録。 |
 | `noStream` / `nostream` | `clientMode: "noStream"` で接続（ストリームを送らない）。 |
 | `left` / `right` | マスターと VOICE 読み上げをステレオ左右に振る。 |
 | `counterbalance` | 端末の加速度センサー値を feedbackGain に反映。 |
@@ -91,7 +91,7 @@ pnpm install
 ## キーボード操作
 
 - 機能コマンドを入力し、Enter で実行します。入力内容は接続クライアントに表示されます。
-- `Enter`: コマンド実行。未初期化時はマイク・カメラ取得。
+- `Enter`: コマンド実行。未初期化時はマイク・カメラ取得（`nosound` を除く）。
 - `ArrowUp` / `ArrowDown`: 入力履歴の参照。
 - `ArrowLeft` / `Backspace`: 1 文字削除。`Tab` / `ArrowRight`: 入力を消去。
 - `Escape`: 全停止（STOP 相当）。WebRTC 通話も終了する。GAIN UI表示中はUIも閉じる。

@@ -114,7 +114,7 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 
 | イベント | データ型 | 処理 |
 |---|---|---|
-| `connectFromClient` | `{ clientMode, urlPathName, width, height, isMobile, deviceId? }` | `connectFromClient()` でクライアント状態を初期化、成功時 `debugFromServer` を返す。`/nosound` は制御専用クライアントとして登録される |
+| `connectFromClient` | `{ clientMode, urlPathName, width, height, isMobile, deviceId? }` | `connectFromClient()` でクライアント状態を初期化、成功時 `debugFromServer` を返す。パスに `nosound` を含む場合はカメラ・マイクを初期化しない制御専用クライアントとして登録される |
 | `resizeFromClient` | `{ width, height }` | `updateClientSize()` で既存クライアントの position を更新（登録は行わない） |
 | `charFromClient` | `string` | `connectFromClient` 済みクライアントのみ `charProcess()` でコマンド文字を蓄積・解析 |
 | `clearStringFromClient` | なし | 入力途中の文字列を破棄し、`erasePrintEmit()` で表示を消す |

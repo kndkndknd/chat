@@ -58,6 +58,7 @@ pnpm -F frontend exec vitest run
 | `test/socket/SocketFacade/class.test.ts` | `SocketFacade` | `src/socket/SocketFacade.ts` | 接続時購読 / on→handler / connected で id 保存 / OPEN 時のみ emit / 指数バックオフ再接続 / close で停止 / connect 即時再接続 / disconnect 通知 |
 | `test/socket/SocketFacade/serialize.test.ts` | `serialize` | `src/socket/SocketFacade.ts` | { type, data } JSON 化 / ArrayBuffer マーカ変換 / ネスト ArrayBuffer / data=undefined / 8KB を超える ArrayBuffer (CHUNK 境界) |
 | `test/socket/SocketFacade/deserialize.test.ts` | `deserialize` | 同上 | 通常 JSON / __type=ArrayBuffer 復元（バイト一致） / ネスト ArrayBuffer / serialize→deserialize ラウンドトリップ |
+| `test/nosound.test.ts` | `isNoSoundPath` | `src/nosound.ts` | `/nosound` / 末尾スラッシュ・前方パスの部分一致 / nosound を含まないパス |
 | `test/webaudio/sound/setBassNote.test.ts` | `setBassNote` | `src/webaudio/sound/bass.ts` | 確率テーブルの境界値（0/0.45/0.6/0.8/0.95）/ 戻り値が許容セットに含まれることを random 全範囲で確認 |
 | `test/mediaRecorder/supportedContainers.test.ts` | `supportedContainers` | `src/mediaRecorder/recorder.ts` | WebM が使えれば WebM のみ / WebM 不可で Ogg へフォールバック / 両方不可で空配列 / MediaRecorder 無しで空配列 |
 | `test/util/bpmCalc.test.ts` | `millisecondsPerBar` / `secondsPerEighthNote` / `millisecondsPerBeat` | `src/util/bpmCalc.ts` | 4拍のms / 8分音符の秒 / 1拍のms / BPM<=0 は例外 |

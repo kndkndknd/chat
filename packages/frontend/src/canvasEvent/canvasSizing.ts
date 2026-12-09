@@ -1,5 +1,6 @@
 import { SocketFacade } from "../socket/SocketFacade";
 import { flagState } from "../state";
+import { isNoSoundPath } from "../nosound";
 
 export function canvasSizing(socket?: SocketFacade) {
   const windowWidth = window.innerWidth;
@@ -22,7 +23,7 @@ export function canvasSizing(socket?: SocketFacade) {
   if (
     socket !== undefined &&
     flagState.start &&
-    !window.location.pathname.includes("nosound")
+    !isNoSoundPath(window.location.pathname)
   ) {
     socket.emit("resizeFromClient", {
       width: window.innerWidth,

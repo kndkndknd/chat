@@ -49,7 +49,8 @@ export const updateClientSize = (
 };
 
 export const connectFromClient = (data, id: string, ipAddress: string) => {
-  if(data.urlPathName === "/nosound"){
+  // フロントの BASS 抑制などの nosound 判定に合わせて部分一致で扱う。
+  if (data.urlPathName.includes("nosound")) {
     console.log("nosound client connected");
     // /nosound は音声・映像を送らない制御端末として登録する。
     // 以前は未登録のままだったため、charFromClient を許可するには

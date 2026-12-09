@@ -76,6 +76,21 @@ describe("connectFromClient", () => {
     expect(clientState.streamClient).not.toContain("id1");
   });
 
+  test("パスに nosound を含む場合も制御専用クライアントとして登録する", () => {
+    const r = connectFromClient(
+      { urlPathName: "/nosound/", deviceId: "nosound-b" },
+      "id1s",
+      "127.0.0.1",
+    );
+    expect(r).toBe(true);
+    expect((clientState.client as any).id1s).toMatchObject({
+      stream: false,
+      facedetection: false,
+    });
+    expect(clientState.cmdClient).not.toContain("id1s");
+    expect(clientState.streamClient).not.toContain("id1s");
+  });
+
   test("別 deviceId の /1 は既存 index を奪わず空き index を使う", () => {
     connectFromClient(
       { urlPathName: "/1", deviceId: "device-a" },

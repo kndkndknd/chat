@@ -2,6 +2,7 @@ import { SocketFacade } from "./socket/SocketFacade";
 import { textPrint, erasePrint, eraseText } from "./canvasEvent";
 import { bass } from "./webaudio";
 import { hideGainUI, toggleGainUI } from "./ui/gainUI";
+import { isNoSoundPath } from "./nosound";
 // import { frontState } from "./globalVariable";
 let bassFlag = false;
 
@@ -35,7 +36,7 @@ const processChar = (
 ): string => {
   if (character === "\\") {
     bassFlag = !bassFlag;
-    if(!window.location.pathname.includes("nosound")){
+    if (!isNoSoundPath(window.location.pathname)) {
       bass(bassFlag, 0.4);
       if (bassFlag) {
         textPrint("BASS");

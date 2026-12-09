@@ -396,7 +396,7 @@ T=n       再入力 / 切断 / 別の通話で置換されて終了
 - **WS 再接続で通話は終了**: SocketFacade の自動再接続では通話は復元しない。
 - **SnowLeopard / noStream は answerer 候補外**: offerer 側は検出端末 / コマンド入力端末。`WEBRTC` コマンドは `stream: false` の端末では開始しない。`<index> WEBRTC` で指定した端末が SnowLeopard / noStream の場合も開始しない（ランダムで別の相手を選ばない）。
 - **index の奪取防止**: `/1` などの index が使用中でも、別 `deviceId` の端末は既存端末の index を奪わず空き index を使う。同じ `deviceId` の再接続だけが旧接続を退避して index を引き継ぐ。
-- **入力操作は登録済み端末のみ**: `charFromClient` は `connectFromClient` 済みの端末だけ受け付ける。`/nosound` はストリームを送らない制御専用クライアントとして登録する。
+- **入力操作は登録済み端末のみ**: `charFromClient` は `connectFromClient` 済みの端末だけ受け付ける。`/nosound` はカメラ・マイクを初期化せず、ストリームも送らない制御専用クライアントとして登録する。
 - **メディアのサーバ中継なし**: サーバはシグナリングのみ。TURN も werift も使わない。
 - **コマンド由来は answerer の承諾が必要**: `WEBRTC` コマンドの通話は、answerer が確認UIで `ACCEPT` するまでメディアを送受信しない。15秒以内に承諾されない場合は `timeout` で終了する。`happy` / `surprised` の顔認識由来だけは自動応答する。
 - **自動再生**: ブラウザの自動再生ポリシーで `#callVideo.play()` が拒否される場合がある。その場合は警告をログするだけで、通話状態は維持する（Safari / iOS は実機確認が必要）。

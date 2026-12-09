@@ -1,12 +1,15 @@
 import { SocketFacade } from "./socket/SocketFacade";
 import { getDeviceId } from "./clientId";
+import { isNoSoundPath } from "./nosound";
+
+// /nosound はカメラ・マイクを初期化せず、コマンド入力専用の制御端末として扱う。
+const isNoSound = isNoSoundPath(window.location.pathname);
 
 const wsUrl = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`;
 socketState.socket = new SocketFacade(wsUrl);
 socketState.socket.on("connected", (data) => {
   socketState.socketId = (data as { id: string }).id;
   // /nosound はカメラなしでも制御端末として先に登録する。
-  const isNoSound = window.location.pathname === "/nosound";
   if (flagState.start || isNoSound) {
     socketState.socket.emit("connectFromClient", {
       clientMode:
@@ -50,7 +53,7 @@ let eListener = <HTMLElement>document.getElementById("wrapper");
 eListener.addEventListener(
   "click",
   () => {
-    if (!flagState.start) {
+    if (!flagState.start && !isNoSound) {
       initializeSnowleopard(socketState.socket).then(async (stream) => {
         if (stream !== null) {
           streamState.stream = stream;
@@ -78,11 +81,7 @@ canvasSizing();
 
 document.addEventListener("keydown", (e) => {
   console.log(e);
-  if (
-    e.key === "Enter" &&
-    !flagState.start &&
-    window.location.pathname !== "nosound"
-  ) {
+  if (e.key === "Enter" && !flagState.start && !isNoSound) {
     initializeSnowleopard(socketState.socket).then((stream) => {
       if (stream !== null) {
         streamState.stream = stream;
@@ -100,6 +99,6 @@ document.addEventListener("keydown", (e) => {
 
 socket();
 
-textPrint("click screen");
+textPrint(isNoSound ? "control" : "click screen");
 
 //debugOn
