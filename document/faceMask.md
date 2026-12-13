@@ -1,11 +1,16 @@
 # FACEMASK PLAYBACK
 
-`streams:PLAYBACK:buff` に保存された全画像を macOS Vision（Swift）で白抜きし、
+`streams:PLAYBACK:buff` に保存された全画像を白抜きし、
 Redis 上の `video` をマスク済みJPEGへ置き換える機能。
+
+画像処理プロバイダは `FACEMASK_PROVIDER` で選択する。
+
+- `sidecar`（既定）: Linux向け Python + MediaPipe sidecar
+- `swift`: macOS Vision の `remove-faces` バイナリ
 
 - Status: 実装済み
 - 対象: `PLAYBACK` のみ（`chats` / `TIMELAPSE` / `RECORD AS` は対象外）
-- 実行環境: macOS + Swift バイナリ + Node.js が同一Mac上
+- 実行環境: Linux sidecar（Docker）または macOS + Swift
 
 ---
 
@@ -46,28 +51,46 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 
 ## 2. 処理内容
 
-1. `REMOVE_FACE_ENABLED` / `REMOVE_FACE_BIN` / `image --version` を検証する。
+1. 選択されたプロバイダの準備状態を検証する。
+   - `sidecar`: `/health` と `protocolVersion` を確認
+   - `swift`: `REMOVE_FACE_ENABLED` / `REMOVE_FACE_BIN` / `image --version` を確認
 2. 再生中の `PLAYBACK` を `stopStream("PLAYBACK")` で停止する。
 3. 実行開始時の `LLEN("PLAYBACK")` を取得する。
 4. 0 から `LLEN - 1` まで順に処理する。
    - `LINDEX streams:PLAYBACK:buff <index>` で生JSONを取得
-   - `faceMasked === true` ならスキップ
+   - `faceMasked === true`、または `faceMaskStatus` が `masked` / `no_face` ならスキップ
    - `video` が空ならスキップ
    - `video` が `data:image/jpeg;base64,` で始まらなければ停止
-   - Base64部分を Swift `remove-faces image --stdio` へ渡す
-   - 返ってきたBase64 JPEGにData URLプレフィックスを付け直す
-   - `LSET` で `video` だけを置き換え、`faceMasked: true` を付ける
+   - Base64部分を選択プロバイダへ渡す
+   - 顔あり: 返ってきたBase64 JPEGにData URLプレフィックスを付け直し、
+     `video` を置き換え、`faceMaskStatus: "masked"` を付ける
+   - 顔0件: `video` は変更せず、`faceMaskStatus: "no_face"` を付ける
 5. `FACEMASK DONE` を送信する。
 
 `audio`、`bufferSize`、`duration`、`timestamp`、`recordIndex`、`recorderIndex`、`id`
 などのフィールドは保持する。`streams:PLAYBACK:meta` は変更しない。
 `LSET` でリスト長は変わらないため、metaとの位置対応は維持される。
 
-### `faceMasked` マーカー
+### プロバイダ
 
-置換時に生JSONへ `faceMasked: true` を追加する。
+| プロバイダ | 実装 | 既定 | 特徴 |
+| --- | --- | --- | --- |
+| `sidecar` | Python 3.12 + MediaPipe Face Landmarker + OpenCV | **はい** | 640×360で約20ms/枚。常駐プロセス。小さな顔は弱い |
+| `swift` | macOS Vision + `remove-faces image --stdio` | いいえ | タイル走査で小さな顔に強い。1枚1プロセスで遅い |
 
-- 再実行時は処理済みフレームをスキップする。
+### `faceMasked` / `faceMaskStatus` マーカー
+
+処理済みの生JSONへ次を追加する。
+
+```json
+{
+  "faceMasked": true,
+  "faceMaskStatus": "masked"   // または "no_face"
+}
+```
+
+- 再実行時は `faceMasked === true` または `faceMaskStatus` が
+  `masked` / `no_face` のフレームをスキップする。
 - 失敗したフレームはマーカーを付けないため、次回再試行される。
 - 実行中に `RECORD` で追加されたフレームはマーカーがないため、次回の
   `FACEMASK PLAYBACK` で処理される。
@@ -80,12 +103,15 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 | 状況 | 挙動 |
 | --- | --- |
 | 1枚単位のマスク失敗（タイムアウト、デコード失敗など） | スキップして継続。最後に `FACEMASK DONE` |
+| 顔検出されたがマスク画像が返らない | スキップして継続。マーカーを付けず次回再試行 |
+| 顔0件 | 画像を変更せず `faceMaskStatus: "no_face"` を記録 |
 | `video` が空 / 未定義 | スキップ |
 | `video` が非JPEG Data URL | 停止して `FACEMASK ERROR <index> UNSUPPORTED_VIDEO` |
 | JSON破損 | 停止して `FACEMASK ERROR <index> INVALID_JSON` |
 | エントリがオブジェクトでない | 停止して `FACEMASK ERROR <index> INVALID_ENTRY` |
 | `LINDEX` / `LSET` / `LLEN` の失敗 | 停止して `FACEMASK ERROR <index> REDIS_ERROR` |
 | Swiftバイナリ無効・不在・プロトコル不一致 | 停止して `FACEMASK ERROR <code>` |
+| sidecar 不達・401・protocol不一致 | 停止して `FACEMASK ERROR <code>` |
 | 実行中の再入力 | `FACEMASK BUSY` |
 
 1枚単位の失敗件数はコンソールに記録するが、画面には `FACEMASK DONE` のみを出す。
@@ -95,7 +121,45 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 
 ## 4. 実行環境
 
-### Swiftバイナリ
+### プロバイダ選択
+
+```dotenv
+# 既定。Linux向け MediaPipe sidecar
+FACEMASK_PROVIDER=sidecar
+
+# macOS Vision の remove-faces を使う場合
+# FACEMASK_PROVIDER=swift
+```
+
+不正な値は `sidecar` にフォールバックする。
+
+### sidecar（既定）
+
+`services/face-mask/` の Python 3.12 + MediaPipe + OpenCV を Docker で起動する。
+
+```bash
+docker compose -f docker/docker-compose.yml up -d face-mask
+curl -s http://127.0.0.1:8091/health
+```
+
+```dotenv
+FACE_MASK_SIDECAR_URL=http://127.0.0.1:8091
+# 任意。sidecar 側と同じ値を設定する
+# FACE_MASK_SIDECAR_TOKEN=change-me
+FACE_MASK_TIMEOUT_MS=10000
+FACE_MASK_JPEG_QUALITY=90
+FACE_MASK_UPPER_ARCH_INSET=0.20
+```
+
+- sidecar は `127.0.0.1:8091` のみで待ち受ける。公開しない。
+- `FACE_MASK_SIDECAR_TOKEN` を設定する場合は、`docker/.env` の
+  `FACE_MASK_SIDECAR_TOKEN` と backend の `.env` を同じ値にする。
+- `FACE_MASK_MIN_CONFIDENCE` / `FACE_MASK_MAX_FACES` は sidecar の
+  起動時設定。backend ではなく `docker/.env` または Compose で指定する。
+- sidecar のモデルは Docker ビルド時に取得し、SHA-256 を検証する。
+- Dockerイメージサイズは約1.1GB。
+
+### Swift（任意）
 
 `removeFace` リポジトリの `feat/image-mode` ブランチでビルドした
 `.build/remove-faces` を使用する。`main` には画像モードがない。
@@ -109,12 +173,8 @@ cd /path/to/removeFace
 {"platform":"macOS","name":"remove-faces-image","version":"0.2.0","protocolVersion":1,"architecture":"arm64"}
 ```
 
-画像モードはVision / ImageIO / CoreGraphicsのみ使用し、ffmpegは不要。
-動画モードは音声結合にffmpegを使用する。
-
-### chat_dev の環境変数
-
 ```dotenv
+FACEMASK_PROVIDER=swift
 REMOVE_FACE_ENABLED=true
 REMOVE_FACE_BIN=/path/to/removeFace/.build/remove-faces
 ```
@@ -143,23 +203,33 @@ REMOVE_FACE_PROTOCOL_VERSION=1
 
 ## 5. 性能
 
-- 実測: 1920×621 JPEG、顔2件で約2.1秒。
-- `document/removeFaceImageMode.md` の記録: 2880×1864で約2.4秒。
-- 逐次処理のため、N枚で約 `N × 2秒` かかる。
-  - 100枚: 約3〜4分
-  - 1000枚: 約35〜40分
+| 解像度 | sidecar（MediaPipe） | Swift（Vision + タイル走査） |
+| --- | --- | --- |
+| 640×360 | 平均約20ms/枚（30枚で約0.6秒） | 約147〜178ms/枚 |
+| 1280×720 | 約20〜37ms/枚 | 約279〜317ms/枚 |
+| 1920×621 | 未実測（単一パスで数十msと推定） | 約2.1秒/枚 |
+| 2880×1864 | 未実測 | 約2.4秒/枚 |
+
+- sidecar は常駐プロセスでモデルを1回だけロードし、1画像につき1回推論する。
+- Swift は1画像ごとに子プロセスを起動し、全体＋粗＋細＋極小タイルを走査する。
+- 逐次処理のため、N枚で約 `N × 1枚あたり時間` かかる。
+  - sidecar 640×360: 1000枚で約20秒
+  - Swift 640×360: 1000枚で約2.7分
+  - Swift 1920×621: 1000枚で約35分
 - 実行中は `PLAYBACK` を停止するため、その間は再生できない。
 - `REMOVE_FACE_CONCURRENCY` を増やしても、`FACEMASK` 自体は逐次実行する。
   並列化する場合は別途ジョブ側の変更が必要。
 - 実行中にサーバーが再起動すると、途中までマスクされた状態で止まる。
-  再実行すると `faceMasked` 済みをスキップして再開できる。
+  再実行すると `faceMasked` / `faceMaskStatus` 済みをスキップして再開できる。
 
 ---
 
 ## 6. 制限・注意
 
-- Visionの検出限界により、横顔・極小顔・マスク着用などは白抜きできない
+- 検出限界により、横顔・極小顔・マスク着用などは白抜きできない
   可能性がある。100%の検出は保証できない。
+- sidecar は MediaPipe BlazeFace short-range の単一パスのため、
+  Swift のタイル走査より小さな顔を見逃す可能性がある。
 - 元画像は置き換えられるため、失敗時に戻せない。バックアップは作成しない。
 - 非JPEGやJSON破損があると、その時点で停止する。該当エントリを修正して
   再実行する必要がある。
@@ -182,6 +252,9 @@ packages/backend/src/
     service.ts
     index.ts
   faceMask/
+    config.ts                   # FACEMASK_PROVIDER / sidecar設定
+    provider.ts                 # swift / sidecar の切替
+    sidecarClient.ts            # /v1/mask HTTPクライアント
     state.ts
     playback.ts
     command.ts
@@ -201,11 +274,12 @@ packages/backend/src/
 ```text
 packages/backend/test/
   removeFaceImage/
-  faceMask/
+  faceMask/                      # playback / command / config / provider / sidecarClient
   cmd/execStreamPreparation.test.ts
   cmd/receiveEnter.test.ts
   cmd/splitSpace/splitSpace.test.ts
   stream/execStreamPlayback.test.ts
+services/face-mask/test/         # Python geometry tests
 ```
 
 ---

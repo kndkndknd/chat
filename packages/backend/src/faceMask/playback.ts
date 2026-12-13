@@ -1,12 +1,13 @@
 import { streamsRedis } from "../data";
 import { stopStream } from "../cmd/splitSpace/stopStream";
 import { RemoveFaceImageError } from "../removeFaceImage/errors";
-import { removeFaceImageService } from "../removeFaceImage";
-import type {
-  RemoveFaceImageInput,
-  RemoveFaceImageResult,
-} from "../removeFaceImage/types";
 import { stringEmit } from "../socket/ioEmit";
+import {
+  faceMaskProvider,
+  type FaceMaskProviderInput,
+  type FaceMaskProviderResult,
+} from "./provider";
+import { FaceMaskSidecarError } from "./sidecarClient";
 import { isFaceMaskRunning, setFaceMaskRunning } from "./state";
 
 export const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
@@ -14,6 +15,7 @@ export const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
 type PlaybackEntry = {
   video?: unknown;
   faceMasked?: unknown;
+  faceMaskStatus?: unknown;
   [key: string]: unknown;
 };
 
@@ -22,8 +24,13 @@ export type FaceMaskPlaybackDeps = {
   stopPlayback: () => void;
   getLength: (name: string) => Promise<number>;
   getRaw: (name: string, index: number) => Promise<string | null>;
-  setMaskedVideo: (name: string, index: number, video: string) => Promise<void>;
-  maskImage: (input: RemoveFaceImageInput) => Promise<RemoveFaceImageResult>;
+  setMaskedVideo: (
+    name: string,
+    index: number,
+    video: string | null,
+    status: "masked" | "no_face",
+  ) => Promise<void>;
+  mask: (input: FaceMaskProviderInput) => Promise<FaceMaskProviderResult>;
   emit: (text: string, timeout?: boolean, target?: string) => void;
   now: () => number;
 };
@@ -31,6 +38,7 @@ export type FaceMaskPlaybackDeps = {
 export type FaceMaskPlaybackResult = {
   total: number;
   masked: number;
+  noFace: number;
   skippedEmpty: number;
   skippedMasked: number;
   failed: number;
@@ -45,16 +53,19 @@ const FATAL_SERVICE_CODES = new Set([
   "BINARY_NOT_FOUND",
   "BINARY_NOT_EXECUTABLE",
   "PROTOCOL_MISMATCH",
+  "SIDECAR_UNAVAILABLE",
+  "SIDECAR_REQUEST_REJECTED",
+  "UNAUTHORIZED",
 ]);
 
 const defaultDeps: FaceMaskPlaybackDeps = {
-  ensureReady: () => removeFaceImageService.ensureReady(),
+  ensureReady: () => faceMaskProvider.ensureReady(),
   stopPlayback: () => stopStream("PLAYBACK"),
   getLength: (name) => streamsRedis.getLength(name),
   getRaw: (name, index) => streamsRedis.getRaw(name, index),
-  setMaskedVideo: (name, index, video) =>
-    streamsRedis.setMaskedVideo(name, index, video),
-  maskImage: (input) => removeFaceImageService.maskImage(input),
+  setMaskedVideo: (name, index, video, status) =>
+    streamsRedis.setMaskedVideo(name, index, video, status),
+  mask: (input) => faceMaskProvider.mask(input),
   emit: (text, timeout, target) => stringEmit(text, timeout, target),
   now: () => Date.now(),
 };
@@ -71,8 +82,9 @@ class FaceMaskFatalError extends Error {
   }
 }
 
-const isFatalServiceError = (error: unknown): error is RemoveFaceImageError =>
-  error instanceof RemoveFaceImageError &&
+const isFatalServiceError = (error: unknown): boolean =>
+  (error instanceof RemoveFaceImageError ||
+    error instanceof FaceMaskSidecarError) &&
   FATAL_SERVICE_CODES.has(error.code);
 
 const isJpegDataUrl = (value: unknown): value is string =>
@@ -108,7 +120,7 @@ const readEntry = async (
  * streams:PLAYBACK:buff の全エントリを順にマスクし、video を置き換える。
  *
  * - 実行開始時の LLEN をスナップショットする
- * - faceMasked: true のエントリはスキップする
+ * - faceMasked: true、または faceMaskStatus が処理済みのエントリはスキップする
  * - video が空ならスキップする
  * - 1枚単位のマスク失敗はスキップし、最後に FACEMASK DONE を送る
  * - 非JPEG、Redisエラー、JSON破損は停止して FACEMASK ERROR を送る
@@ -128,13 +140,14 @@ export const startFaceMaskPlayback = async (
   let started = 0;
   let total = 0;
   let masked = 0;
+  let noFace = 0;
   let skippedEmpty = 0;
   let skippedMasked = 0;
   let failed = 0;
 
   try {
     started = deps.now();
-    // バイナリが使えない場合は再生を止める前に失敗させる。
+    // プロバイダが使えない場合は再生を止める前に失敗させる。
     await deps.ensureReady();
     deps.stopPlayback();
     total = await readTotal(deps);
@@ -152,7 +165,11 @@ export const startFaceMaskPlayback = async (
         throw new FaceMaskFatalError("INVALID_ENTRY", i);
       }
 
-      if (entry.faceMasked === true) {
+      if (
+        entry.faceMasked === true ||
+        entry.faceMaskStatus === "masked" ||
+        entry.faceMaskStatus === "no_face"
+      ) {
         skippedMasked += 1;
         continue;
       }
@@ -167,9 +184,9 @@ export const startFaceMaskPlayback = async (
       }
 
       const base64 = video.slice(JPEG_DATA_URL_PREFIX.length);
-      let result: RemoveFaceImageResult;
+      let result: FaceMaskProviderResult;
       try {
-        result = await deps.maskImage({
+        result = await deps.mask({
           base64,
           mimeType: "image/jpeg",
           requestId: `facemask-${i}`,
@@ -183,33 +200,61 @@ export const startFaceMaskPlayback = async (
         continue;
       }
 
-      try {
-        await deps.setMaskedVideo(
-          "PLAYBACK",
-          i,
-          `${JPEG_DATA_URL_PREFIX}${result.base64}`,
+      // 顔を検出したのにマスク画像がない状態は、顔が残ったまま
+      // 処理済みにしない。マーカーを付けず次回再試行する。
+      if (
+        result.facesDetected > 0 &&
+        (!result.masked || !result.imageBase64)
+      ) {
+        failed += 1;
+        console.error(
+          `[faceMask] index=${i} face detected but no mask; skipped`,
         );
+        continue;
+      }
+
+      try {
+        if (result.masked && result.imageBase64) {
+          await deps.setMaskedVideo(
+            "PLAYBACK",
+            i,
+            `${JPEG_DATA_URL_PREFIX}${result.imageBase64}`,
+            "masked",
+          );
+          masked += 1;
+        } else {
+          // 顔0件。画像は変更せず、再実行時のスキップ用に no_face を記録する。
+          await deps.setMaskedVideo("PLAYBACK", i, null, "no_face");
+          noFace += 1;
+        }
       } catch {
         throw new FaceMaskFatalError("REDIS_ERROR", i);
       }
-      masked += 1;
     }
 
     deps.emit("FACEMASK DONE", true);
     const elapsedMs = deps.now() - started;
     console.log(
-      `[faceMask] done total=${total} masked=${masked} ` +
+      `[faceMask] done total=${total} masked=${masked} noFace=${noFace} ` +
         `skippedEmpty=${skippedEmpty} skippedMasked=${skippedMasked} ` +
         `failed=${failed} elapsedMs=${elapsedMs}`,
     );
-    return { total, masked, skippedEmpty, skippedMasked, failed, elapsedMs };
+    return {
+      total,
+      masked,
+      noFace,
+      skippedEmpty,
+      skippedMasked,
+      failed,
+      elapsedMs,
+    };
   } catch (error) {
     const code =
-      error instanceof FaceMaskFatalError
+      error instanceof FaceMaskFatalError ||
+      error instanceof RemoveFaceImageError ||
+      error instanceof FaceMaskSidecarError
         ? error.code
-        : error instanceof RemoveFaceImageError
-          ? error.code
-          : "INTERNAL_ERROR";
+        : "INTERNAL_ERROR";
     const index = error instanceof FaceMaskFatalError ? error.index : undefined;
     console.error(
       `[faceMask] fatal code=${code}` +

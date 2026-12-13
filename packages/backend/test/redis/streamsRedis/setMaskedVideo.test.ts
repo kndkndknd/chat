@@ -50,6 +50,27 @@ describe("streamsRedis getRaw / setMaskedVideo", () => {
       audio: "AAAA",
       bufferSize: 8192,
       faceMasked: true,
+      faceMaskStatus: "masked",
+    });
+  });
+
+  test("video が null なら画像を変えず no_face を記録する", async () => {
+    redisMock.lindex.mockResolvedValueOnce(
+      JSON.stringify({
+        source: "PLAYBACK",
+        video: "data:image/jpeg;base64,original",
+        audio: "AAAA",
+      }),
+    );
+    redisMock.lset.mockResolvedValueOnce("OK");
+
+    await streamsRedis.setMaskedVideo("PLAYBACK", 4, null, "no_face");
+
+    const [, , value] = redisMock.lset.mock.calls[0];
+    expect(JSON.parse(value)).toMatchObject({
+      video: "data:image/jpeg;base64,original",
+      faceMasked: true,
+      faceMaskStatus: "no_face",
     });
   });
 

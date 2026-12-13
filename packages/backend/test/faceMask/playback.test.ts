@@ -22,15 +22,13 @@ const makeDeps = (
     return typeof entry === "string" ? entry : JSON.stringify(entry);
   }),
   setMaskedVideo: vi.fn(async () => undefined),
-  maskImage: vi.fn(async ({ base64 }) => ({
-    requestId: "test",
-    base64: `masked-${base64}`,
-    mimeType: "image/jpeg" as const,
-    width: 100,
-    height: 50,
+  mask: vi.fn(async ({ base64 }) => ({
+    masked: true,
+    imageBase64: `masked-${base64}`,
     facesDetected: 1,
     processingMs: 1,
-    warnings: [],
+    width: 100,
+    height: 50,
   })),
   emit: vi.fn(),
   now: vi.fn(() => 1000),
@@ -69,17 +67,20 @@ describe("startFaceMaskPlayback", () => {
       "PLAYBACK",
       0,
       jpeg("masked-AAA"),
+      "masked",
     );
     expect(deps.setMaskedVideo).toHaveBeenCalledWith(
       "PLAYBACK",
       4,
       jpeg("masked-CCC"),
+      "masked",
     );
-    expect(deps.maskImage).toHaveBeenCalledTimes(2);
+    expect(deps.mask).toHaveBeenCalledTimes(2);
     expect(deps.emit).toHaveBeenCalledWith("FACEMASK DONE", true);
     expect(result).toMatchObject({
       total: 5,
       masked: 2,
+      noFace: 0,
       skippedEmpty: 2,
       skippedMasked: 1,
       failed: 0,
@@ -93,28 +94,68 @@ describe("startFaceMaskPlayback", () => {
     const result = await startFaceMaskPlayback("c1", deps);
 
     expect(deps.stopPlayback).toHaveBeenCalledTimes(1);
-    expect(deps.maskImage).not.toHaveBeenCalled();
+    expect(deps.mask).not.toHaveBeenCalled();
     expect(deps.emit).toHaveBeenCalledWith("FACEMASK DONE", true);
-    expect(result).toMatchObject({ total: 0, masked: 0, failed: 0 });
+    expect(result).toMatchObject({ total: 0, masked: 0, noFace: 0, failed: 0 });
+  });
+
+  test("顔0件は画像を変更せず no_face を記録する", async () => {
+    const deps = makeDeps([{ video: jpeg("AAA") }], {
+      mask: vi.fn(async () => ({
+        masked: false,
+        facesDetected: 0,
+        processingMs: 1,
+      })),
+    });
+
+    const result = await startFaceMaskPlayback("c1", deps);
+
+    expect(deps.setMaskedVideo).toHaveBeenCalledWith(
+      "PLAYBACK",
+      0,
+      null,
+      "no_face",
+    );
+    expect(result).toMatchObject({
+      total: 1,
+      masked: 0,
+      noFace: 1,
+      failed: 0,
+    });
+    expect(deps.emit).toHaveBeenCalledWith("FACEMASK DONE", true);
+  });
+
+  test("顔検出だがマスク画像が無い場合は処理済みにしない", async () => {
+    const deps = makeDeps([{ video: jpeg("AAA") }], {
+      mask: vi.fn(async () => ({
+        masked: false,
+        facesDetected: 1,
+        processingMs: 1,
+      })),
+    });
+
+    const result = await startFaceMaskPlayback("c1", deps);
+
+    expect(deps.setMaskedVideo).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ masked: 0, noFace: 0, failed: 1 });
+    expect(deps.emit).toHaveBeenCalledWith("FACEMASK DONE", true);
   });
 
   test("1枚単位のマスク失敗はスキップして DONE を返す", async () => {
-    const maskImage = vi
+    const mask = vi
       .fn()
       .mockRejectedValueOnce(new RemoveFaceImageError("DECODE_FAILED", "bad"))
       .mockResolvedValueOnce({
-        requestId: "test",
-        base64: "masked-CCC",
-        mimeType: "image/jpeg",
-        width: 100,
-        height: 50,
+        masked: true,
+        imageBase64: "masked-CCC",
         facesDetected: 1,
         processingMs: 1,
-        warnings: [],
+        width: 100,
+        height: 50,
       });
     const deps = makeDeps(
       [{ video: jpeg("AAA") }, { video: jpeg("CCC") }],
-      { maskImage },
+      { mask },
     );
 
     const result = await startFaceMaskPlayback("c1", deps);
@@ -124,6 +165,7 @@ describe("startFaceMaskPlayback", () => {
       "PLAYBACK",
       1,
       jpeg("masked-CCC"),
+      "masked",
     );
     expect(deps.emit).toHaveBeenCalledWith("FACEMASK DONE", true);
     expect(result).toMatchObject({ total: 2, masked: 1, failed: 1 });
@@ -133,7 +175,7 @@ describe("startFaceMaskPlayback", () => {
     const deps = makeDeps(
       [{ video: jpeg("AAA") }, { video: jpeg("BBB") }],
       {
-        maskImage: vi.fn(async () => {
+        mask: vi.fn(async () => {
           throw new RemoveFaceImageError("BINARY_NOT_FOUND", "missing");
         }),
       },
@@ -171,7 +213,7 @@ describe("startFaceMaskPlayback", () => {
     const result = await startFaceMaskPlayback("c1", deps);
 
     expect(result).toBeNull();
-    expect(deps.maskImage).not.toHaveBeenCalled();
+    expect(deps.mask).not.toHaveBeenCalled();
     expect(deps.emit).toHaveBeenCalledWith(
       "FACEMASK ERROR 0 UNSUPPORTED_VIDEO",
       true,

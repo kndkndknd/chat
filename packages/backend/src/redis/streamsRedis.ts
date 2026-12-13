@@ -153,19 +153,24 @@ export const streamsRedis = {
   },
 
   // video をマスク済みJPEGへ置き換え、再実行時のスキップ用マーカーを付ける。
+  // video が null のときは画像を変更せず、顔0件などの処理済み状態だけを記録する。
   // リスト長は変えないため、meta の位置対応は維持される。
   async setMaskedVideo(
     name: string,
     index: number,
-    video: string,
+    video: string | null,
+    status: "masked" | "no_face" = "masked",
   ): Promise<void> {
     const raw = await redis.lindex(buffKey(name), index);
     if (raw === null) {
       throw new Error(`stream entry not found: ${name}[${index}]`);
     }
     const obj = JSON.parse(raw);
-    obj.video = video;
+    if (video !== null) {
+      obj.video = video;
+    }
     obj.faceMasked = true;
+    obj.faceMaskStatus = status;
     await redis.lset(buffKey(name), index, JSON.stringify(obj));
   },
 
