@@ -1,20 +1,40 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { fadeCmd, execChangeBPM, helpPrint, splitStop, execInit } = vi.hoisted(
-  () => ({
-    fadeCmd: vi.fn(),
-    execChangeBPM: vi.fn(),
-    helpPrint: vi.fn(),
-    splitStop: vi.fn(),
-    execInit: vi.fn(),
-  }),
-);
+const {
+  fadeCmd,
+  execChangeBPM,
+  helpPrint,
+  splitStop,
+  execInit,
+  handleFaceMaskCommand,
+  isPlaybackCommandBlocked,
+  isFaceMaskRunning,
+  splitPlaybackWithIndex,
+} = vi.hoisted(() => ({
+  fadeCmd: vi.fn(),
+  execChangeBPM: vi.fn(),
+  helpPrint: vi.fn(),
+  splitStop: vi.fn(),
+  execInit: vi.fn(),
+  handleFaceMaskCommand: vi.fn(),
+  isPlaybackCommandBlocked: vi.fn(() => false),
+  isFaceMaskRunning: vi.fn(() => false),
+  splitPlaybackWithIndex: vi.fn(),
+}));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
 vi.mock("../../../src/bpm/changeBpm", () => ({ execChangeBPM }));
 vi.mock("../../../src/cmd/help", () => ({ helpPrint }));
 vi.mock("../../../src/cmd/splitSpace/splitStop", () => ({ splitStop }));
 vi.mock("../../../src/cmd/execInit", () => ({ execInit }));
+vi.mock("../../../src/faceMask", () => ({
+  handleFaceMaskCommand,
+  isPlaybackCommandBlocked,
+}));
+vi.mock("../../../src/faceMask/state", () => ({ isFaceMaskRunning }));
+vi.mock("../../../src/cmd/splitSpace/splitPlaybackWithIndex", () => ({
+  splitPlaybackWithIndex,
+}));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
 import { ioState } from "../../../src/state/states/ioState";
@@ -22,6 +42,8 @@ import { ioState } from "../../../src/state/states/ioState";
 describe("splitSpace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isFaceMaskRunning.mockReturnValue(false);
+    isPlaybackCommandBlocked.mockReturnValue(false);
     ioState.io = {
       emit: vi.fn(),
       to: vi.fn(() => ({ emit: vi.fn() })),
@@ -68,5 +90,23 @@ describe("splitSpace", () => {
     expect(ioState.io?.emit).toHaveBeenCalledWith("timelapseFromServer", {
       cmd: "TRUE",
     });
+  });
+
+  it("FACEMASK PLAYBACK は専用ハンドラへ渡す", async () => {
+    await splitSpace(["FACEMASK", "PLAYBACK"], "c1");
+
+    expect(handleFaceMaskCommand).toHaveBeenCalledWith(
+      ["FACEMASK", "PLAYBACK"],
+      "c1",
+    );
+  });
+
+  it("FACEMASK 実行中は PLAYBACK <index> を無効化する", async () => {
+    isFaceMaskRunning.mockReturnValue(true);
+    isPlaybackCommandBlocked.mockReturnValue(true);
+
+    await splitSpace(["PLAYBACK", "1"], "c1");
+
+    expect(splitPlaybackWithIndex).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@ import {
   clearPlaybackFilter,
   setPlaybackFilter,
 } from "../stream/playbackFilter";
+import { isFaceMaskRunning } from "../faceMask/state";
 
 export const execStreamPreparation = async (
   source: string,
@@ -18,6 +19,11 @@ export const execStreamPreparation = async (
   forcedTarget?: string,
   recorderIndex?: number,
 ): Promise<void> => {
+  if (source === "PLAYBACK" && isFaceMaskRunning()) {
+    console.log("[faceMask] PLAYBACK blocked");
+    return;
+  }
+
   // PLAYBACK の開始時だけ絞り込み条件を更新する。継続要求は
   // streamReqFromClient 側でこの条件を引き継ぐ。
   if (source === "PLAYBACK") {

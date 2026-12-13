@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const {
   execStreamMock,
@@ -46,12 +46,18 @@ import {
   clearPlaybackFilter,
   getPlaybackFilter,
 } from "../../src/stream/playbackFilter";
+import { setFaceMaskRunning } from "../../src/faceMask/state";
 
 describe("execStreamPreparation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setFaceMaskRunning(false);
     streamState.target = {};
     clearPlaybackFilter();
+  });
+
+  afterEach(() => {
+    setFaceMaskRunning(false);
   });
 
   test("forcedTarget を target 配列と execStream の宛先に反映する", async () => {
@@ -109,6 +115,16 @@ describe("execStreamPreparation", () => {
       undefined,
       undefined,
     );
+    expect(getPlaybackFilter()).toBeNull();
+  });
+
+  test("FACEMASK 実行中は PLAYBACK の準備をしない", async () => {
+    setFaceMaskRunning(true);
+
+    await execStreamPreparation("PLAYBACK", "requester");
+
+    expect(execStreamMock).not.toHaveBeenCalled();
+    expect(streamState.target.PLAYBACK).toBeUndefined();
     expect(getPlaybackFilter()).toBeNull();
   });
 

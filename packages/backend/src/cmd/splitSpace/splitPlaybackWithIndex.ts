@@ -2,6 +2,7 @@ import { execStreamPreparation } from "../execStreamPreparation";
 import { clientState } from "../../state";
 import { streamsRedis } from "../../data";
 import { stringEmit } from "../../socket/ioEmit";
+import { isFaceMaskRunning } from "../../faceMask/state";
 
 /**
  * `PLAYBACK <client index>`:
@@ -11,6 +12,11 @@ import { stringEmit } from "../../socket/ioEmit";
  * 再生先は従来どおりランダムな stream client。
  */
 export const splitPlaybackWithIndex = async (recorderIndex: number) => {
+  if (isFaceMaskRunning()) {
+    console.log("[faceMask] PLAYBACK blocked");
+    return;
+  }
+
   if (!Number.isInteger(recorderIndex) || recorderIndex < 0) {
     stringEmit(`PLAYBACK: invalid client index ${recorderIndex}`, true);
     return;

@@ -61,6 +61,11 @@ import { splitPlaybackWithIndex } from "./splitPlaybackWithIndex";
 import { clearPlaybackFilter } from "../../stream/playbackFilter";
 
 import { execChangeBPM } from "../../bpm/changeBpm";
+import {
+  handleFaceMaskCommand,
+  isPlaybackCommandBlocked,
+} from "../../faceMask";
+import { isFaceMaskRunning } from "../../faceMask/state";
 
 
 export const splitSpace = async (
@@ -71,6 +76,32 @@ export const splitSpace = async (
   const arrTypeArr = getTypeArr(stringArr);
   // console.log(arrTypeArr)
   // console.log(stringArr)
+
+  if (stringArr[0] === "FACEMASK") {
+    handleFaceMaskCommand(stringArr, source);
+    return;
+  }
+
+  if (isFaceMaskRunning()) {
+    // FACEMASK 実行中は PLAYBACK 系の開始をすべて無効化する。
+    if (isPlaybackCommandBlocked(stringArr)) {
+      console.log("[faceMask] PLAYBACK blocked");
+      return;
+    }
+    if (
+      stringArr[0] === "CLEAR" &&
+      (stringArr[1] === "PLAYBACK" ||
+        stringArr[1] === "BUFFER" ||
+        stringArr[1] === "REDIS")
+    ) {
+      stringEmit(`CLEAR ${stringArr[1]}: FACEMASK RUNNING`, true, source);
+      return;
+    }
+    if (stringArr[0] === "INIT") {
+      stringEmit("INIT: FACEMASK RUNNING", true, source);
+      return;
+    }
+  }
 
   if (stringArr[0] === "MUTE" || stringArr[0] === "UNMUTE") {
     // MUTE ON / MUTE OFF / UNMUTE のような引数付き指定。

@@ -13,7 +13,7 @@ pnpm workspace（`packages/*`）です。
 | `packages/frontend` | Vite アプリ。ビルド成果物は `packages/backend/static` に出力され、backend が配信する。 |
 | `types/` | backend / frontend 共有の `.d.ts`。相対 import（例: backend から `../../../../types`）で参照する。 |
 | `crate/`, `packages/frontend/crate/` | wasm-bindgen の Rust クレート（`simulate` / `tuner`）。ビルドは手動（wasm-pack は package script に無い）。生成 glue `packages/frontend/src/wasm/simulate.js` は追跡対象。 |
-| `document/` | 設計・検証ドキュメント（`redis.md`, `WebSocket.md`, `WebRTC.md`, `WebRTC-E2E.md`, `voice.md`, `videoBuffer.md`, `faceDetect.md`, `gainController.md`, `tile.md`, `Timer.md`, `snowleopard.md`, `splitRandomRate.md`, `generateScenario.md`, `review.md`, `backend_test.md`, `frontend_test.md`, `frontend/quantize.md`）。 |
+| `document/` | 設計・検証ドキュメント（`redis.md`, `WebSocket.md`, `WebRTC.md`, `WebRTC-E2E.md`, `voice.md`, `videoBuffer.md`, `faceDetect.md`, `faceMask.md`, `gainController.md`, `tile.md`, `Timer.md`, `snowleopard.md`, `splitRandomRate.md`, `generateScenario.md`, `review.md`, `backend_test.md`, `frontend_test.md`, `frontend/quantize.md`）。 |
 | `docker/` | Redis / nginx の docker-compose。 |
 
 ## 動作環境とセットアップ
@@ -37,6 +37,18 @@ pnpm workspace（`packages/*`）です。
 | `DB_HOST` | 未設定 | Postgres 系外部 API（`http://<DB_HOST>:3030/...`）のホスト。 |
 | `MONGO_URL` | `mongodb://localhost:27017` | MongoDB 接続先。 |
 | `MONGO_DB` | `itsuki` | MongoDB データベース名。 |
+| `REMOVE_FACE_ENABLED` | `false` | `true` で `FACEMASK PLAYBACK` を有効化。 |
+| `REMOVE_FACE_BIN` | 未設定 | `remove-faces` バイナリの絶対パス。有効化時は必須。 |
+| `REMOVE_FACE_TIMEOUT_MS` | `60000` | 1画像あたりのSwift処理タイムアウト。 |
+| `REMOVE_FACE_CONCURRENCY` | `1` | 同時に起動するSwiftプロセス数。`FACEMASK` は逐次実行するため通常は1。 |
+| `REMOVE_FACE_MAX_QUEUE` | `4` | Swift処理の待ち行列上限。 |
+
+`FACEMASK PLAYBACK` はmacOS専用です。SwiftとNode.jsを同一Macで動かし、`REMOVE_FACE_BIN` にビルド済みバイナリを指定します。詳細は [`document/faceMask.md`](./document/faceMask.md) を参照してください。
+
+```dotenv
+REMOVE_FACE_ENABLED=true
+REMOVE_FACE_BIN=/Users/knd/removeFace/.build/remove-faces
+```
 
 frontend は `packages/frontend/.env.example` を参照。`VITE_CHAT_SYNC_URL`（既定 `wss://chat.knd.cloud/ws`）は `/webrtc` 用のシグナリング接続先で、変更には再ビルドが必要です。
 
@@ -113,6 +125,7 @@ pnpm install
 | `PREVIOUS` / `PREV` | 直前の再生内容を再実行。 |
 | `RECORD` / `REC` | クライアント側で映像・音声を保持（録画要求）。 |
 | `PLAYBACK` / `PLAYBACK <端末index>` | 保持した映像・音声を再生。引数ありは指定端末が録音したバッファのみを再生。 |
+| `FACEMASK PLAYBACK` | `streams:PLAYBACK:buff` の全画像をSwiftで白抜きして置換。実行中は `PLAYBACK` 不可。完了時に `FACEMASK DONE` を表示。 |
 | `VIDEOBUFFER` | 対象端末で 10 秒録画し、バックエンド (Redis) に直近 1 本を保持。 |
 | `PLAYVIDEOBUFFER` | 保持した録画を対象端末で再生。 |
 | `TIMELAPSE` | クライアントが定期送信している映像・音声を受信して再生。 |

@@ -22,6 +22,11 @@ import { mergeStreamTarget } from "../stream/mergeStreamTarget";
 import { execStreamPreparation } from "../cmd/execStreamPreparation";
 import { execEnter } from "./execEnter";
 import { execInit } from "./execInit";
+import {
+  handleFaceMaskCommand,
+  isPlaybackCommandBlocked,
+} from "../faceMask";
+import { isFaceMaskRunning } from "../faceMask/state";
 
 import { wholeEmit } from "../stream/wholeEmit";
 
@@ -36,6 +41,13 @@ export const receiveEnter = async (
   }
   cmdLogging(strings);
 
+  // FACEMASK 実行中は PLAYBACK 系の開始を無効化する。
+  // 再生中のバッファとマスク対象が混在しないようにするため、何も表示しない。
+  if (isPlaybackCommandBlocked(strings.split(" "))) {
+    console.log("[faceMask] PLAYBACK blocked");
+    return;
+  }
+
   if (strings === "CHATASYNC") {
     const clientIds = Object.keys(clientState.client).sort(
       (a, b) => clientState.client[a].index - clientState.client[b].index
@@ -44,6 +56,9 @@ export const receiveEnter = async (
     clientIds.forEach((cid, idx) => {
       stringEmit(messages[idx] ?? "", false, cid);
     });
+  } else if (strings === "FACEMASK") {
+    // 引数なしは usage を表示する。FACEMASK PLAYBACK は splitSpace 側で処理する。
+    handleFaceMaskCommand([strings], id);
   } else if (
     strings === "CHAT" ||
     strings === "RECORD" ||
@@ -99,6 +114,10 @@ export const receiveEnter = async (
   // ) {
   //   changeCmdParam(strings, id);
   } else if (strings === "INIT") {
+    if (isFaceMaskRunning()) {
+      stringEmit("INIT: FACEMASK RUNNING", true, id);
+      return;
+    }
     // 引数なしの INIT: 全バッファ削除 + Redis 永続化 state の初期化。
     // 完了すると execInit 内で "INIT DONE" を表示する。
     await execInit();

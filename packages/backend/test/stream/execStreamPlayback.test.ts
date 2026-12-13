@@ -95,10 +95,12 @@ import {
   getPlaybackFilter,
   setPlaybackFilter,
 } from "../../src/stream/playbackFilter";
+import { setFaceMaskRunning } from "../../src/faceMask/state";
 
 describe("execStream の再生絞り込み", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setFaceMaskRunning(false);
     clearPlaybackFilter();
     state.currentState.stream = {};
     state.streamState.random = { PLAYBACK: false };
@@ -113,6 +115,7 @@ describe("execStream の再生絞り込み", () => {
   });
 
   afterEach(() => {
+    setFaceMaskRunning(false);
     vi.restoreAllMocks();
   });
 
@@ -189,6 +192,16 @@ describe("execStream の再生絞り込み", () => {
     );
     expect(streamsRedisMock.get).toHaveBeenCalledWith("PLAYBACK", 1);
     expect(streamEmitMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("FACEMASK 実行中は PLAYBACK を送出しない", async () => {
+    setFaceMaskRunning(true);
+
+    await execStream("PLAYBACK");
+
+    expect(streamsRedisMock.get).not.toHaveBeenCalled();
+    expect(streamEmitMock).not.toHaveBeenCalled();
+    expect(state.currentState.stream.PLAYBACK).not.toBe(true);
   });
 
   test("絞り込み無しは従来どおりグローバル index で再生する", async () => {

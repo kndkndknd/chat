@@ -7,7 +7,7 @@
 - **テストランナー**: vitest 4.1.12（リポジトリルートの devDependency）
 - **対象**: `packages/backend/src/**` 配下で「値を返す純粋関数」と「値を返す state 依存関数」（純粋に近い計算ロジック）
 - **対象外**: 外部 I/O（Redis/Mongo/fs/sharp/spawn/werift/HTTP/socket等）に直接触れる関数。これらは `vi.mock` で差し替え不能なほど深く I/O と結合しているもの、または副作用が中心で戻り値を持たないものは除外。
-- **テスト規模**: 86 ファイル / 392 ケース（全合格）
+- **テスト規模**: 97 ファイル / 466 ケース（全合格）
 
 実行コマンド:
 ```bash
@@ -25,7 +25,7 @@ pnpm -F backend exec vitest run
 - `setupFiles: ["./test/setup.ts"]`
 
 ### `packages/backend/test/setup.ts`
-`ioredis` をグローバルにモック。`src/state/states/*` は import 時に `createPersistedState` 経由で Redis を触るため、setup でこれを潰しておかないと state を import した瞬間に実 Redis 接続を試みる。`MockRedis` クラスで `get/set/del/incr/rpush/lpop/lindex/llen/lrange/sadd/sismember/smembers/exists/quit/disconnect/on/off/once` を no-op 化。
+`ioredis` をグローバルにモック。`src/state/states/*` は import 時に `createPersistedState` 経由で Redis を触るため、setup でこれを潰しておかないと state を import した瞬間に実 Redis 接続を試みる。`MockRedis` クラスで `get/set/del/incr/rpush/lpop/lindex/lset/llen/lrange/sadd/sismember/smembers/exists/quit/disconnect/on/off/once` を no-op 化。
 
 ## テスト方針
 

@@ -1,14 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { execEnter, execStop, execStreamPreparation, loadScenario, execScenario, execInit } =
-  vi.hoisted(() => ({
-    execEnter: vi.fn(),
-    execStop: vi.fn(),
-    execStreamPreparation: vi.fn(),
-    loadScenario: vi.fn(),
-    execScenario: vi.fn(),
-    execInit: vi.fn(),
-  }));
+const {
+  execEnter,
+  execStop,
+  execStreamPreparation,
+  loadScenario,
+  execScenario,
+  execInit,
+  handleFaceMaskCommand,
+  isPlaybackCommandBlocked,
+  isFaceMaskRunning,
+} = vi.hoisted(() => ({
+  execEnter: vi.fn(),
+  execStop: vi.fn(),
+  execStreamPreparation: vi.fn(),
+  loadScenario: vi.fn(),
+  execScenario: vi.fn(),
+  execInit: vi.fn(),
+  handleFaceMaskCommand: vi.fn(),
+  isPlaybackCommandBlocked: vi.fn(() => false),
+  isFaceMaskRunning: vi.fn(() => false),
+}));
 
 vi.mock("../../src/cmd/execEnter", () => ({ execEnter }));
 vi.mock("../../src/cmd/execStop", () => ({ execStop }));
@@ -16,6 +28,11 @@ vi.mock("../../src/cmd/execStreamPreparation", () => ({ execStreamPreparation })
 vi.mock("../../src/scenario/loadScenario", () => ({ loadScenario }));
 vi.mock("../../src/scenario/execScenario", () => ({ execScenario }));
 vi.mock("../../src/cmd/execInit", () => ({ execInit }));
+vi.mock("../../src/faceMask", () => ({
+  handleFaceMaskCommand,
+  isPlaybackCommandBlocked,
+}));
+vi.mock("../../src/faceMask/state", () => ({ isFaceMaskRunning }));
 
 import { receiveEnter } from "../../src/cmd/receiveEnter";
 import { streamState } from "../../src/state/states/streamState";
@@ -24,6 +41,8 @@ import { ioState } from "../../src/state/states/ioState";
 describe("receiveEnter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isFaceMaskRunning.mockReturnValue(false);
+    isPlaybackCommandBlocked.mockReturnValue(false);
     streamState.floating = false;
     loadScenario.mockResolvedValue({ timetable: {} });
     ioState.io = {
@@ -79,5 +98,30 @@ describe("receiveEnter", () => {
     await receiveEnter("FACEDETECT", "c1");
 
     expect(execEnter).toHaveBeenCalledWith("FACEDETECT", "c1");
+  });
+
+  it("FACEMASK 単体は usage 用ハンドラへ渡す", async () => {
+    await receiveEnter("FACEMASK", "c1");
+
+    expect(handleFaceMaskCommand).toHaveBeenCalledWith(["FACEMASK"], "c1");
+  });
+
+  it("FACEMASK 実行中は PLAYBACK 系を開始しない", async () => {
+    isPlaybackCommandBlocked.mockReturnValue(true);
+
+    await receiveEnter("PLAYBACK", "c1");
+    await receiveEnter("PLAYBACK 1", "c1");
+    await receiveEnter("ALL PLAYBACK", "c1");
+    await receiveEnter("1 PLAYBACK", "c1");
+
+    expect(execStreamPreparation).not.toHaveBeenCalled();
+  });
+
+  it("FACEMASK 実行中は INIT を実行しない", async () => {
+    isFaceMaskRunning.mockReturnValue(true);
+
+    await receiveEnter("INIT", "c1");
+
+    expect(execInit).not.toHaveBeenCalled();
   });
 });

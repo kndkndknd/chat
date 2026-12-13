@@ -25,4 +25,6 @@ export const helpList = {
   PREVIOUS: "STOPする直前に再生されていた内容をまとめて再生する。PREVでも可",
   INSERT:
     "自宅のサーバのDBにPLAYBACK等を保存する INSERT (STREAM名) (場所) (日付)の形式で実行する",
+  FACEMASK:
+    "PLAYBACKバッファの全画像をSwiftで白抜きして置き換える。FACEMASK PLAYBACK で実行する",
 };

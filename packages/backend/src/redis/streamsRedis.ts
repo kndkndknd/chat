@@ -146,6 +146,29 @@ export const streamsRedis = {
     return raw !== null ? deserializeStream(raw) : null;
   },
 
+  // 生JSONをそのまま返す。顔マスクでは audio の Base64 を
+  // ArrayBuffer へ変換し直さず、video だけを差し替えるために使う。
+  async getRaw(name: string, index: number): Promise<string | null> {
+    return redis.lindex(buffKey(name), index);
+  },
+
+  // video をマスク済みJPEGへ置き換え、再実行時のスキップ用マーカーを付ける。
+  // リスト長は変えないため、meta の位置対応は維持される。
+  async setMaskedVideo(
+    name: string,
+    index: number,
+    video: string,
+  ): Promise<void> {
+    const raw = await redis.lindex(buffKey(name), index);
+    if (raw === null) {
+      throw new Error(`stream entry not found: ${name}[${index}]`);
+    }
+    const obj = JSON.parse(raw);
+    obj.video = video;
+    obj.faceMasked = true;
+    await redis.lset(buffKey(name), index, JSON.stringify(obj));
+  },
+
   async getLength(name: string): Promise<number> {
     return redis.llen(buffKey(name));
   },
