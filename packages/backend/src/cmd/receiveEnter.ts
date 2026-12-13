@@ -21,6 +21,7 @@ import { mergeStreamTarget } from "../stream/mergeStreamTarget";
 
 import { execStreamPreparation } from "../cmd/execStreamPreparation";
 import { execEnter } from "./execEnter";
+import { execInit } from "./execInit";
 
 import { wholeEmit } from "../stream/wholeEmit";
 
@@ -96,6 +97,10 @@ export const receiveEnter = async (
   //   strings === "EMOJI"
   // ) {
   //   changeCmdParam(strings, id);
+  } else if (strings === "INIT") {
+    // 引数なしの INIT: 全バッファ削除 + Redis 永続化 state の初期化。
+    // 完了すると execInit 内で "INIT DONE" を表示する。
+    await execInit();
   } else if (strings === "START" || strings === "SCENARIO") {
     const scenario = await loadScenario();
     await execScenario(scenario);

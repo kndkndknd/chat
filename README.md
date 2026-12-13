@@ -164,7 +164,7 @@ pnpm install
 | `BPM <数値>` | BPM を変更。 |
 | `BEAT <数値\|RANDOM> [stream]` | ビート分割再生。 |
 | `BUFFER` / `BUFFERSIZE <数値>` | basisBufferSize を変更。 |
-| `CLEAR` / `INIT <BUFFER\|REDIS\|stream\|INDEX>` | Redis のバッファ / index を初期化。 |
+| `CLEAR` / `INIT <BUFFER\|REDIS\|stream\|INDEX>` | Redis のバッファ / index を初期化。引数なしの `INIT` は全ストリームバッファを消去し、`state:*` を初期値へ戻してから `INIT DONE` を表示。 |
 | `FADE ...` | フェード制御（`FADE IN/OUT [秒]`, `FADE OFF`, `FADE <cmd>`）。 |
 | `GAIN <key> [値]` | ゲイン値の設定・表示。値は 0〜2 にクランプ。`gainFromClient` の未知キー・範囲外値は拒否。`CLICK` 以外のゲインは発音中の音量へ即時反映。詳細は [gainController.md](./document/gainController.md)。 |
 | `GET` / `YOUTUBE ...` | ライブストリーム取得（`GET LIVESTREAM [query]`）。 |
