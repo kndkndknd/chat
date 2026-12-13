@@ -29,6 +29,18 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
+  face-mask:
+    build: ../services/face-mask
+    container_name: face-mask
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8091:8091"
+    environment:
+      - FACE_MASK_MODEL=/models/face_landmarker.task
+      - FACE_MASK_MAX_FACES=${FACE_MASK_MAX_FACES:-8}
+      - FACE_MASK_MIN_CONFIDENCE=${FACE_MASK_MIN_CONFIDENCE:-0.5}
+      - FACE_MASK_SIDECAR_TOKEN=${FACE_MASK_SIDECAR_TOKEN:-}
+      - OMP_NUM_THREADS=1
 
 volumes:
   redis_data:
