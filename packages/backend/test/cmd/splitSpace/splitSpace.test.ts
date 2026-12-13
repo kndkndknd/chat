@@ -48,6 +48,11 @@ vi.mock("../../../src/stream/uploadModule/uploadStream", () => ({
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
 import { ioState } from "../../../src/state/states/ioState";
+import {
+  beginUpload,
+  endUpload,
+  isUploading,
+} from "../../../src/stream/uploadModule/uploadState";
 
 describe("splitSpace", () => {
   beforeEach(() => {
@@ -139,5 +144,23 @@ describe("splitSpace", () => {
 
     await splitSpace(["UPLOAD", "OTHER"], "c1");
     expect(uploadStream).toHaveBeenCalledWith(["UPLOAD", "OTHER"]);
+  });
+
+  it("UPLOAD中は同じストリームの二重UPLOADを拒否する", async () => {
+    beginUpload("DUP");
+
+    await splitSpace(["UPLOAD", "DUP"], "c1");
+
+    expect(uploadStream).not.toHaveBeenCalled();
+    endUpload("DUP");
+  });
+
+  it("UPLOAD完了後にUPLOAD中フラグを解除する", async () => {
+    uploadStream.mockResolvedValueOnce("MY UPLOADED");
+
+    await splitSpace(["UPLOAD", "MY"], "c1");
+
+    expect(uploadStream).toHaveBeenCalledWith(["UPLOAD", "MY"]);
+    expect(isUploading("MY")).toBe(false);
   });
 });

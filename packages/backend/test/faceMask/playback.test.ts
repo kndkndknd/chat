@@ -15,6 +15,7 @@ const makeDeps = (
   overrides: Partial<FaceMaskPlaybackDeps> = {},
 ): FaceMaskPlaybackDeps => ({
   ensureReady: vi.fn(async () => undefined),
+  isStreamUploading: vi.fn(() => false),
   isStreamAvailable: vi.fn(async () => true),
   stopStream: vi.fn(),
   getLength: vi.fn(async () => entries.length),
@@ -145,6 +146,21 @@ describe("startFaceMaskPlayback", () => {
 
     resolveAvailable(false);
     await expect(first).resolves.toBeNull();
+  });
+
+  test("UPLOAD中のストリームは UPLOAD_IN_PROGRESS", async () => {
+    const deps = makeDeps([], {
+      isStreamUploading: vi.fn(() => true),
+    });
+
+    const result = await startFaceMaskStream("MY_UPLOAD", "c1", deps);
+
+    expect(result).toBeNull();
+    expect(deps.stopStream).not.toHaveBeenCalled();
+    expect(deps.emit).toHaveBeenCalledWith(
+      "FACEMASK ERROR UPLOAD_IN_PROGRESS",
+      true,
+    );
   });
 
   test("未知のストリームは INVALID_STREAM", async () => {

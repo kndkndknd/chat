@@ -28,6 +28,10 @@ import { getTimeLine } from "./getTimeLine";
 import { connectTest, switchCramp } from "../../arduinoAccess/arduinoAccess";
 // import { uploadStreamModule } from "../../stream/uploadModule/uploadStream";
 import { uploadStream } from "../../stream/uploadModule/uploadStream";
+import {
+  beginUpload,
+  endUpload,
+} from "../../stream/uploadModule/uploadState";
 // import { voiceEmit } from "../voiceEmit";
 
 import { loadScenario } from "../../scenario/loadScenario";
@@ -447,13 +451,23 @@ export const splitSpace = async (
       timelapseEmit("GET");
     }
   } else if (stringArr[0] === "UPLOAD" && stringArr.length == 2) {
-    voiceEmit(stringArr.join(" "), source);
+    const streamName = stringArr[1];
+    if (!beginUpload(streamName)) {
+      stringEmit(`UPLOAD ${streamName}: ALREADY UPLOADING`, true, source);
+      return;
+    }
 
-    // const uploadResult = await uploadStream(stringArr);
-    // uploadStream(stringArr, io);
-    const result = await uploadStream(stringArr);
-    console.log(result);
-    stringEmit(result, true);
+    try {
+      voiceEmit(stringArr.join(" "), source);
+
+      // const uploadResult = await uploadStream(stringArr);
+      // uploadStream(stringArr, io);
+      const result = await uploadStream(stringArr);
+      console.log(result);
+      stringEmit(result, true);
+    } finally {
+      endUpload(streamName);
+    }
   } else if (stringArr[0] === "VOSK") {
     splitVoskCmd(stringArr.splice(1), arrTypeArr.splice(1));
   } else if (stringArr[0].includes(":")) {

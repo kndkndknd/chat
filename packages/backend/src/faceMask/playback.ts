@@ -1,5 +1,6 @@
 import { streamsRedis, streamList } from "../data";
 import { stopStream as stopTargetStream } from "../cmd/splitSpace/stopStream";
+import { isUploading } from "../stream/uploadModule/uploadState";
 import { RemoveFaceImageError } from "../removeFaceImage/errors";
 import { stringEmit } from "../socket/ioEmit";
 import {
@@ -22,6 +23,7 @@ type PlaybackEntry = {
 
 export type FaceMaskPlaybackDeps = {
   ensureReady: () => Promise<void>;
+  isStreamUploading: (name: string) => boolean;
   isStreamAvailable: (name: string) => Promise<boolean>;
   stopStream: (name: FaceMaskTargetStream) => void;
   getLength: (name: string) => Promise<number>;
@@ -63,6 +65,7 @@ const FATAL_SERVICE_CODES = new Set([
 
 const defaultDeps: FaceMaskPlaybackDeps = {
   ensureReady: () => faceMaskProvider.ensureReady(),
+  isStreamUploading: (name) => isUploading(name),
   isStreamAvailable: async (name) => {
     // PLAYBACK / TIMELAPSE は空でも実行可能。UPLOAD / RECORD AS で
     // 追加された動的ストリームだけ、streamList と Redis の両方を確認する。
@@ -164,6 +167,11 @@ export const startFaceMaskStream = async (
 
   try {
     started = deps.now();
+    if (deps.isStreamUploading(stream)) {
+      deps.emit("FACEMASK ERROR UPLOAD_IN_PROGRESS", true);
+      return null;
+    }
+
     let available = false;
     try {
       available = await deps.isStreamAvailable(stream);

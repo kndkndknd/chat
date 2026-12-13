@@ -57,6 +57,11 @@ FACEMASK <UPLOAD/RECORD AS のストリーム名>
 `UPLOAD <実行中のストリーム名>` はRedisキーを丸ごと差し替えるため、
 `FACEMASK` 実行中はブロックする。別ストリームのUPLOADは許可する。
 
+逆に、同じストリームのUPLOADが進行中の場合は `FACEMASK` を開始しない。
+UPLOAD開始時にストリーム名をプロセス内へ記録し、完了時に解除する。
+`FACEMASK` 実行時に対象がUPLOAD中なら
+`FACEMASK ERROR UPLOAD_IN_PROGRESS` を返す。
+
 コマンド入力に対してはメッセージを出さず、サーバーログだけに残す。
 `STOP` / `STOP PLAYBACK` / `STOP TIMELAPSE` は許可する。`STOP` は音声・ストリームを
 止めるが、`FACEMASK` ジョブ自体は継続する。
@@ -72,10 +77,11 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 1. 選択されたプロバイダの準備状態を検証する。
    - `sidecar`: `/health` と `protocolVersion` を確認
    - `swift`: `REMOVE_FACE_ENABLED` / `REMOVE_FACE_BIN` / `image --version` を確認
-2. 対象ストリームが `streamList` と `streams:keys` に存在するか確認する。
-3. 再生中の対象ストリームを `stopStream(<target>)` で停止する。
-4. 実行開始時の `LLEN(<target>)` を取得する。
-5. 0 から `LLEN - 1` まで順に処理する。
+2. 対象ストリームがUPLOAD中でないか確認する。
+3. 対象ストリームが `streamList` と `streams:keys` に存在するか確認する。
+4. 再生中の対象ストリームを `stopStream(<target>)` で停止する。
+5. 実行開始時の `LLEN(<target>)` を取得する。
+6. 0 から `LLEN - 1` まで順に処理する。
    - `LINDEX streams:<target>:buff <index>` で生JSONを取得
    - `faceMasked === true`、または `faceMaskStatus` が `masked` / `no_face` ならスキップ
    - `video` が空ならスキップ
@@ -84,10 +90,10 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
    - 顔あり: 返ってきたBase64 JPEGにData URLプレフィックスを付け直し、
      `video` を置き換え、`faceMaskStatus: "masked"` を付ける
    - 顔0件: `video` は変更せず、`faceMaskStatus: "no_face"` を付ける
-6. `FACEMASK DONE` を送信する。
+7. `FACEMASK DONE` を送信する。
 
 `audio`、`bufferSize`、`duration`、`timestamp`、`recordIndex`、`recorderIndex`、`id`
-などのフィールドは保持する。`streams:PLAYBACK:meta` は変更しない。
+などのフィールドは保持する。`streams:<target>:meta` は変更しない。
 `LSET` でリスト長は変わらないため、metaとの位置対応は維持される。
 
 ### プロバイダ
@@ -132,6 +138,7 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 | Swiftバイナリ無効・不在・プロトコル不一致 | 停止して `FACEMASK ERROR <code>` |
 | sidecar 不達・401・protocol不一致 | 停止して `FACEMASK ERROR <code>` |
 | 対象ストリームが存在しない / `CHAT` / `INTERNET` | 停止して `FACEMASK ERROR INVALID_STREAM` |
+| 対象ストリームがUPLOAD中 | 停止して `FACEMASK ERROR UPLOAD_IN_PROGRESS` |
 | 実行中の再入力 | `FACEMASK BUSY` |
 
 1枚単位の失敗件数はコンソールに記録するが、画面には `FACEMASK DONE` のみを出す。
@@ -258,8 +265,9 @@ REMOVE_FACE_PROTOCOL_VERSION=1
 - 実行中に `RECORD AS` / `TIMELAPSE TRUE` で追加されたフレームは今回の対象外。
   次回の `FACEMASK` で処理される。
 - 実行中のストリームへの `UPLOAD` はRedisキーを差し替えるためブロックする。
-  逆に、`UPLOAD` の完了前に `FACEMASK` を実行すると、旧データまたは未完成の
-  ストリームが対象になる可能性がある。`UPLOADED` 表示後に実行する。
+  UPLOAD中のストリームへの `FACEMASK` も `UPLOAD_IN_PROGRESS` で拒否する。
+  通常は `UPLOADED` 表示後に実行する。
+- 同じストリームの二重UPLOADは `UPLOAD <stream>: ALREADY UPLOADING` で拒否する。
 - ストリーム名は1トークンで指定する。空白を含む名前は指定できない
   （`UPLOAD` コマンドも1トークンのファイル名を前提にしている）。
 
@@ -286,6 +294,7 @@ packages/backend/src/
     command.ts                  # FACEMASKコマンド
     index.ts
   redis/streamsRedis.ts          # getRaw / setMaskedVideo
+  stream/uploadModule/uploadState.ts # UPLOAD中ストリームの記録
   cmd/receiveEnter.ts             # FACEMASK / 対象ストリーム / INIT
   cmd/splitSpace/index.ts         # FACEMASK コマンド、対象ストリーム/CLEAR/UPLOAD ガード
   cmd/splitSpace/splitPlaybackWithIndex.ts
