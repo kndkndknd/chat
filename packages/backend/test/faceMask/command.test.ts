@@ -1,20 +1,22 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-const { stringEmitMock, startFaceMaskPlaybackMock } = vi.hoisted(() => ({
+const { stringEmitMock, startFaceMaskStreamMock } = vi.hoisted(() => ({
   stringEmitMock: vi.fn(),
-  startFaceMaskPlaybackMock: vi.fn(),
+  startFaceMaskStreamMock: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
   stringEmit: stringEmitMock,
 }));
 vi.mock("../../src/faceMask/playback", () => ({
-  startFaceMaskPlayback: startFaceMaskPlaybackMock,
+  startFaceMaskStream: startFaceMaskStreamMock,
 }));
 
 import {
   handleFaceMaskCommand,
   isPlaybackCommandBlocked,
+  isStreamCommandBlocked,
+  isTimelapseCommandBlocked,
 } from "../../src/faceMask/command";
 import { setFaceMaskRunning } from "../../src/faceMask/state";
 
@@ -24,51 +26,93 @@ afterEach(() => {
 });
 
 describe("handleFaceMaskCommand", () => {
-  test("FACEMASK PLAYBACK でジョブを開始する", () => {
+  test("FACEMASK PLAYBACK でPLAYBACKジョブを開始する", () => {
     handleFaceMaskCommand(["FACEMASK", "PLAYBACK"], "c1");
 
-    expect(startFaceMaskPlaybackMock).toHaveBeenCalledWith("c1");
+    expect(startFaceMaskStreamMock).toHaveBeenCalledWith("PLAYBACK", "c1");
+    expect(stringEmitMock).not.toHaveBeenCalled();
+  });
+
+  test("FACEMASK TIMELAPSE でTIMELAPSEジョブを開始する", () => {
+    handleFaceMaskCommand(["FACEMASK", "TIMELAPSE"], "c1");
+
+    expect(startFaceMaskStreamMock).toHaveBeenCalledWith("TIMELAPSE", "c1");
     expect(stringEmitMock).not.toHaveBeenCalled();
   });
 
   test("引数なし・不正な対象は usage を返す", () => {
     handleFaceMaskCommand(["FACEMASK"], "c1");
-    handleFaceMaskCommand(["FACEMASK", "TIMELAPSE"], "c1");
+    handleFaceMaskCommand(["FACEMASK", "CHAT"], "c1");
+    handleFaceMaskCommand(["FACEMASK", "PLAYBACK", "extra"], "c1");
 
-    expect(startFaceMaskPlaybackMock).not.toHaveBeenCalled();
+    expect(startFaceMaskStreamMock).not.toHaveBeenCalled();
     expect(stringEmitMock).toHaveBeenCalledWith(
-      "FACEMASK: usage FACEMASK PLAYBACK",
+      "FACEMASK: usage FACEMASK PLAYBACK|TIMELAPSE",
       true,
       "c1",
     );
-    expect(stringEmitMock).toHaveBeenCalledTimes(2);
+    expect(stringEmitMock).toHaveBeenCalledTimes(3);
   });
 });
 
-describe("isPlaybackCommandBlocked", () => {
+describe("isStreamCommandBlocked", () => {
   test("実行中でなければ何もブロックしない", () => {
-    expect(isPlaybackCommandBlocked(["PLAYBACK"])).toBe(false);
-    expect(isPlaybackCommandBlocked(["ALL", "PLAYBACK"])).toBe(false);
+    expect(isStreamCommandBlocked(["PLAYBACK"])).toBe(false);
+    expect(isStreamCommandBlocked(["TIMELAPSE"])).toBe(false);
   });
 
-  test("実行中は PLAYBACK 系をすべてブロックする", () => {
-    setFaceMaskRunning(true);
+  test("PLAYBACK実行中はPLAYBACK系をすべてブロックする", () => {
+    setFaceMaskRunning(true, "PLAYBACK");
 
-    expect(isPlaybackCommandBlocked(["PLAYBACK"])).toBe(true);
-    expect(isPlaybackCommandBlocked(["PLAYBACK", "1"])).toBe(true);
-    expect(isPlaybackCommandBlocked(["ALL", "PLAYBACK"])).toBe(true);
-    expect(isPlaybackCommandBlocked(["PA", "PLAYBACK"])).toBe(true);
-    expect(isPlaybackCommandBlocked(["1", "PLAYBACK"])).toBe(true);
-    expect(isPlaybackCommandBlocked(["1,2", "PLAYBACK"])).toBe(true);
-    expect(isPlaybackCommandBlocked(["1-3", "PLAYBACK"])).toBe(true);
+    expect(isStreamCommandBlocked(["PLAYBACK"])).toBe(true);
+    expect(isStreamCommandBlocked(["PLAYBACK", "1"])).toBe(true);
+    expect(isStreamCommandBlocked(["ALL", "PLAYBACK"])).toBe(true);
+    expect(isStreamCommandBlocked(["PA", "PLAYBACK"])).toBe(true);
+    expect(isStreamCommandBlocked(["1", "PLAYBACK"])).toBe(true);
+    expect(isStreamCommandBlocked(["1,2", "PLAYBACK"])).toBe(true);
+    expect(isStreamCommandBlocked(["1-3", "PLAYBACK"])).toBe(true);
+    expect(isStreamCommandBlocked(["TIMELAPSE"])).toBe(false);
+  });
+
+  test("TIMELAPSE実行中はTIMELAPSE再生をブロックし、録画制御は許可する", () => {
+    setFaceMaskRunning(true, "TIMELAPSE");
+
+    expect(isStreamCommandBlocked(["TIMELAPSE"])).toBe(true);
+    expect(isStreamCommandBlocked(["TIMELAPSE", ""])).toBe(true);
+    expect(isStreamCommandBlocked(["ALL", "TIMELAPSE"])).toBe(true);
+    expect(isStreamCommandBlocked(["PA", "TIMELAPSE"])).toBe(true);
+    expect(isStreamCommandBlocked(["1", "TIMELAPSE"])).toBe(true);
+    expect(isStreamCommandBlocked(["TIMELAPSE", "TRUE"])).toBe(false);
+    expect(isStreamCommandBlocked(["TIMELAPSE", "FALSE"])).toBe(false);
+    expect(isStreamCommandBlocked(["TIMELAPSE", "ON"])).toBe(false);
+    expect(isStreamCommandBlocked(["TIMELAPSE", "GET"])).toBe(false);
+    expect(isStreamCommandBlocked(["PLAYBACK"])).toBe(false);
   });
 
   test("STOP / CLEAR / FACEMASK はブロックしない", () => {
-    setFaceMaskRunning(true);
+    setFaceMaskRunning(true, "PLAYBACK");
 
-    expect(isPlaybackCommandBlocked(["STOP", "PLAYBACK"])).toBe(false);
-    expect(isPlaybackCommandBlocked(["CLEAR", "PLAYBACK"])).toBe(false);
-    expect(isPlaybackCommandBlocked(["FACEMASK", "PLAYBACK"])).toBe(false);
-    expect(isPlaybackCommandBlocked(["CHAT"])).toBe(false);
+    expect(isStreamCommandBlocked(["STOP", "PLAYBACK"])).toBe(false);
+    expect(isStreamCommandBlocked(["CLEAR", "PLAYBACK"])).toBe(false);
+    expect(isStreamCommandBlocked(["FACEMASK", "PLAYBACK"])).toBe(false);
+    expect(isStreamCommandBlocked(["CHAT"])).toBe(false);
+  });
+});
+
+describe("後方互換ラッパー", () => {
+  test("isPlaybackCommandBlocked はPLAYBACK実行中だけ判定する", () => {
+    setFaceMaskRunning(true, "TIMELAPSE");
+    expect(isPlaybackCommandBlocked(["PLAYBACK"])).toBe(false);
+
+    setFaceMaskRunning(true, "PLAYBACK");
+    expect(isPlaybackCommandBlocked(["PLAYBACK"])).toBe(true);
+  });
+
+  test("isTimelapseCommandBlocked はTIMELAPSE実行中だけ判定する", () => {
+    setFaceMaskRunning(true, "PLAYBACK");
+    expect(isTimelapseCommandBlocked(["TIMELAPSE"])).toBe(false);
+
+    setFaceMaskRunning(true, "TIMELAPSE");
+    expect(isTimelapseCommandBlocked(["TIMELAPSE"])).toBe(true);
   });
 });

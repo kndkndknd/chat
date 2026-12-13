@@ -16,7 +16,7 @@ import { streamEmit, stringEmit } from "../socket/ioEmit";
 import { tileMeta } from "../clientSetting/tileLayout";
 import { randomRateForStream } from "./sampleRateRandomize";
 import { clearPlaybackFilter } from "./playbackFilter";
-import { isFaceMaskRunning } from "../faceMask/state";
+import { getFaceMaskRunningStream } from "../faceMask/state";
 
 // バッファ取得結果から送出用の最小フィールドを組み立てる。
 // 取得できなかった場合は basisBufferSize の無音で埋める（従来動作）。
@@ -66,8 +66,8 @@ export const execStream = async (
   target?: string,
   recorderIndex?: number,
 ) => {
-  if (source === "PLAYBACK" && isFaceMaskRunning()) {
-    console.log("[faceMask] PLAYBACK blocked");
+  if (source === getFaceMaskRunningStream()) {
+    console.log(`[faceMask] ${source} playback blocked`);
     return;
   }
 

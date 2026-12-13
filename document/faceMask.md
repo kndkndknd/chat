@@ -1,6 +1,6 @@
-# FACEMASK PLAYBACK
+# FACEMASK（PLAYBACK / TIMELAPSE）
 
-`streams:PLAYBACK:buff` に保存された全画像を白抜きし、
+`streams:PLAYBACK:buff` / `streams:TIMELAPSE:buff` に保存された全画像を白抜きし、
 Redis 上の `video` をマスク済みJPEGへ置き換える機能。
 
 画像処理プロバイダは `FACEMASK_PROVIDER` で選択する。
@@ -9,7 +9,7 @@ Redis 上の `video` をマスク済みJPEGへ置き換える機能。
 - `swift`: macOS Vision の `remove-faces` バイナリ
 
 - Status: 実装済み
-- 対象: `PLAYBACK` のみ（`chats` / `TIMELAPSE` / `RECORD AS` は対象外）
+- 対象: `PLAYBACK` / `TIMELAPSE`（`chats` / `RECORD AS` は対象外）
 - 実行環境: Linux sidecar（Docker）または macOS + Swift
 
 ---
@@ -18,33 +18,40 @@ Redis 上の `video` をマスク済みJPEGへ置き換える機能。
 
 ```text
 FACEMASK PLAYBACK
+FACEMASK TIMELAPSE
 ```
 
-- `FACEMASK` 単体、`PLAYBACK` 以外の引数は usage を表示する。
+- `FACEMASK` 単体、`PLAYBACK` / `TIMELAPSE` 以外の引数は usage を表示する。
 - 実行はバックグラウンドで行い、コマンド入力はすぐ戻る。
 - 実行中の再入力は `FACEMASK BUSY` を返す。
 - 全件処理後、全端末へ `FACEMASK DONE` を送信する。
 - 致命的エラー時は `FACEMASK ERROR <index> <code>` を送信し、`DONE` は送らない。
 
-### 実行中の PLAYBACK ロック
+### 実行中の対象ストリームロック
 
-`FACEMASK` 実行中は `PLAYBACK` 系の開始をすべて無効化する。
+`FACEMASK PLAYBACK` 実行中は `PLAYBACK` 系、`FACEMASK TIMELAPSE` 実行中は
+`TIMELAPSE` 系の再生開始を無効化する。
 
-- `PLAYBACK`
-- `PLAYBACK <client index>`
-- `ALL PLAYBACK`
-- `<n> PLAYBACK`
-- `PA PLAYBACK`
+対象ストリームの再生コマンド:
+
+- `PLAYBACK` / `TIMELAPSE`
+- `PLAYBACK <client index>` / `TIMELAPSE <client index>`
+- `ALL PLAYBACK` / `ALL TIMELAPSE`
+- `<n> PLAYBACK` / `<n> TIMELAPSE`
+- `PA PLAYBACK` / `PA TIMELAPSE`
 - `PREVIOUS` / `+` 由来の再生
 - `faceDetectScenario` などのシナリオからの再生
 - `streamReqFromClient` の継続要求
 
-コマンド入力に対してはメッセージを出さず、サーバーログだけに残す。
-`STOP` / `STOP PLAYBACK` は許可する。`STOP` は音声・ストリームを止めるが、
-`FACEMASK` ジョブ自体は継続する。
+`TIMELAPSE TRUE` / `FALSE` / `ON` / `OFF` / `GET` / `FETCH` は録画制御なので
+`FACEMASK TIMELAPSE` 実行中でも許可する。
 
-`CLEAR PLAYBACK` / `CLEAR BUFFER` / `CLEAR REDIS` / `INIT` は実行中ブロックする。
-`CLEAR INDEX` はリストを縮めないため許可する。
+コマンド入力に対してはメッセージを出さず、サーバーログだけに残す。
+`STOP` / `STOP PLAYBACK` / `STOP TIMELAPSE` は許可する。`STOP` は音声・ストリームを
+止めるが、`FACEMASK` ジョブ自体は継続する。
+
+`CLEAR PLAYBACK` / `CLEAR TIMELAPSE`（実行中の対象） / `CLEAR BUFFER` /
+`CLEAR REDIS` / `INIT` は実行中ブロックする。`CLEAR INDEX` はリストを縮めないため許可する。
 HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返す。
 
 ---
@@ -54,10 +61,10 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 1. 選択されたプロバイダの準備状態を検証する。
    - `sidecar`: `/health` と `protocolVersion` を確認
    - `swift`: `REMOVE_FACE_ENABLED` / `REMOVE_FACE_BIN` / `image --version` を確認
-2. 再生中の `PLAYBACK` を `stopStream("PLAYBACK")` で停止する。
-3. 実行開始時の `LLEN("PLAYBACK")` を取得する。
+2. 再生中の対象ストリームを `stopStream(<target>)` で停止する。
+3. 実行開始時の `LLEN(<target>)` を取得する。
 4. 0 から `LLEN - 1` まで順に処理する。
-   - `LINDEX streams:PLAYBACK:buff <index>` で生JSONを取得
+   - `LINDEX streams:<target>:buff <index>` で生JSONを取得
    - `faceMasked === true`、または `faceMaskStatus` が `masked` / `no_face` ならスキップ
    - `video` が空ならスキップ
    - `video` が `data:image/jpeg;base64,` で始まらなければ停止
@@ -92,8 +99,8 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 - 再実行時は `faceMasked === true` または `faceMaskStatus` が
   `masked` / `no_face` のフレームをスキップする。
 - 失敗したフレームはマーカーを付けないため、次回再試行される。
-- 実行中に `RECORD` で追加されたフレームはマーカーがないため、次回の
-  `FACEMASK PLAYBACK` で処理される。
+- 実行中に `RECORD` / `TIMELAPSE TRUE` で追加されたフレームはマーカーがないため、
+  次回の `FACEMASK` で処理される。
 - 強制的に再マスクするコマンドは用意していない。
 
 ---
@@ -216,7 +223,7 @@ REMOVE_FACE_PROTOCOL_VERSION=1
   - sidecar 640×360: 1000枚で約20秒
   - Swift 640×360: 1000枚で約2.7分
   - Swift 1920×621: 1000枚で約35分
-- 実行中は `PLAYBACK` を停止するため、その間は再生できない。
+- 実行中は対象ストリームを停止するため、その間は対象ストリームを再生できない。
 - `REMOVE_FACE_CONCURRENCY` を増やしても、`FACEMASK` 自体は逐次実行する。
   並列化する場合は別途ジョブ側の変更が必要。
 - 実行中にサーバーが再起動すると、途中までマスクされた状態で止まる。
@@ -235,8 +242,8 @@ REMOVE_FACE_PROTOCOL_VERSION=1
   再実行する必要がある。
 - `Express.json()` の100KB上限は変更していない。HTTP APIは提供しない。
 - `FACEMASK` は `FACEDETECT`（ブラウザのface-api.js）とは独立している。
-- 実行中に `RECORD` / `RECORD AS` で追加されたフレームは今回の対象外。
-  次回の `FACEMASK PLAYBACK` で処理される。
+- 実行中に `RECORD` / `RECORD AS` / `TIMELAPSE TRUE` で追加されたフレームは
+  今回の対象外。次回の `FACEMASK` で処理される。
 
 ---
 
@@ -255,9 +262,10 @@ packages/backend/src/
     config.ts                   # FACEMASK_PROVIDER / sidecar設定
     provider.ts                 # swift / sidecar の切替
     sidecarClient.ts            # /v1/mask HTTPクライアント
-    state.ts
-    playback.ts
-    command.ts
+    types.ts                    # FaceMaskTargetStream (PLAYBACK / TIMELAPSE)
+    state.ts                    # 実行中ストリーム
+    playback.ts                 # 対象ストリームの全画像を処理
+    command.ts                  # FACEMASKコマンド
     index.ts
   redis/streamsRedis.ts          # getRaw / setMaskedVideo
   cmd/receiveEnter.ts             # FACEMASK / PLAYBACK / INIT

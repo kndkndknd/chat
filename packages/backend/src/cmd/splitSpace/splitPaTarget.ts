@@ -11,7 +11,7 @@ import { chatPreparation } from "../../stream/chatPreparation";
 import { splitQuantize } from "./splitQuantize";
 import { numPaSwitch } from "./numPaSwitch";
 import { pickupPaCmdTarget } from "../pickupCmdTarget";
-import { isFaceMaskRunning } from "../../faceMask/state";
+import { getFaceMaskRunningStream } from "../../faceMask/state";
 
 
 
@@ -44,8 +44,8 @@ export const splitPaTarget = (
       stringEmit("target is not PA client")
     }
   } else if (streamList.includes(stringArr[1])) {
-    if (stringArr[1] === "PLAYBACK" && isFaceMaskRunning()) {
-      console.log("[faceMask] PLAYBACK blocked");
+    if (stringArr[1] === getFaceMaskRunningStream()) {
+      console.log(`[faceMask] ${stringArr[1]} playback blocked`);
       return;
     }
     streamState.pa[stringArr[1]] = true

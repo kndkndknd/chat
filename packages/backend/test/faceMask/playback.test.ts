@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   JPEG_DATA_URL_PREFIX,
   startFaceMaskPlayback,
+  startFaceMaskStream,
   type FaceMaskPlaybackDeps,
 } from "../../src/faceMask/playback";
 import { isFaceMaskRunning, setFaceMaskRunning } from "../../src/faceMask/state";
@@ -14,7 +15,7 @@ const makeDeps = (
   overrides: Partial<FaceMaskPlaybackDeps> = {},
 ): FaceMaskPlaybackDeps => ({
   ensureReady: vi.fn(async () => undefined),
-  stopPlayback: vi.fn(),
+  stopStream: vi.fn(),
   getLength: vi.fn(async () => entries.length),
   getRaw: vi.fn(async (_name: string, index: number) => {
     const entry = entries[index];
@@ -62,7 +63,7 @@ describe("startFaceMaskPlayback", () => {
     const result = await startFaceMaskPlayback("c1", deps);
 
     expect(deps.ensureReady).toHaveBeenCalledTimes(1);
-    expect(deps.stopPlayback).toHaveBeenCalledTimes(1);
+    expect(deps.stopStream).toHaveBeenCalledWith("PLAYBACK");
     expect(deps.setMaskedVideo).toHaveBeenCalledWith(
       "PLAYBACK",
       0,
@@ -93,10 +94,33 @@ describe("startFaceMaskPlayback", () => {
 
     const result = await startFaceMaskPlayback("c1", deps);
 
-    expect(deps.stopPlayback).toHaveBeenCalledTimes(1);
+    expect(deps.stopStream).toHaveBeenCalledWith("PLAYBACK");
     expect(deps.mask).not.toHaveBeenCalled();
     expect(deps.emit).toHaveBeenCalledWith("FACEMASK DONE", true);
     expect(result).toMatchObject({ total: 0, masked: 0, noFace: 0, failed: 0 });
+  });
+
+  test("TIMELAPSEストリームを対象にできる", async () => {
+    const deps = makeDeps([{ video: jpeg("AAA") }]);
+
+    const result = await startFaceMaskStream("TIMELAPSE", "c1", deps);
+
+    expect(deps.stopStream).toHaveBeenCalledWith("TIMELAPSE");
+    expect(deps.getLength).toHaveBeenCalledWith("TIMELAPSE");
+    expect(deps.getRaw).toHaveBeenCalledWith("TIMELAPSE", 0);
+    expect(deps.setMaskedVideo).toHaveBeenCalledWith(
+      "TIMELAPSE",
+      0,
+      jpeg("masked-AAA"),
+      "masked",
+    );
+    expect(result).toMatchObject({
+      stream: "TIMELAPSE",
+      total: 1,
+      masked: 1,
+      failed: 0,
+    });
+    expect(deps.emit).toHaveBeenCalledWith("FACEMASK DONE", true);
   });
 
   test("顔0件は画像を変更せず no_face を記録する", async () => {
@@ -202,7 +226,7 @@ describe("startFaceMaskPlayback", () => {
     const result = await startFaceMaskPlayback("c1", deps);
 
     expect(result).toBeNull();
-    expect(deps.stopPlayback).not.toHaveBeenCalled();
+    expect(deps.stopStream).not.toHaveBeenCalled();
     expect(deps.emit).toHaveBeenCalledWith("FACEMASK ERROR DISABLED", true);
     expect(isFaceMaskRunning()).toBe(false);
   });

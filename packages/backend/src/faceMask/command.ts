@@ -1,32 +1,57 @@
 import { stringEmit } from "../socket/ioEmit";
-import { startFaceMaskPlayback } from "./playback";
-import { isFaceMaskRunning } from "./state";
+import { startFaceMaskStream } from "./playback";
+import { getFaceMaskRunningStream } from "./state";
+import { isFaceMaskTargetStream } from "./types";
 
-const USAGE = "FACEMASK: usage FACEMASK PLAYBACK";
+const USAGE = "FACEMASK: usage FACEMASK PLAYBACK|TIMELAPSE";
+
+const TIMELAPSE_CONTROL_ARGS = new Set([
+  "TRUE",
+  "FALSE",
+  "ON",
+  "OFF",
+  "GET",
+  "FETCH",
+]);
 
 export const handleFaceMaskCommand = (
   args: string[],
   source?: string,
 ): void => {
-  if (args.length !== 2 || args[1] !== "PLAYBACK") {
+  const stream = args[1];
+  if (args.length !== 2 || !stream || !isFaceMaskTargetStream(stream)) {
     stringEmit(USAGE, true, source);
     return;
   }
-  void startFaceMaskPlayback(source);
+  void startFaceMaskStream(stream, source);
 };
 
 /**
- * FACEMASK 実行中に PLAYBACK 系のコマンドを無効化するための判定。
- * 数値ターゲット（1 PLAYBACK / 1,2 PLAYBACK / 1-3 PLAYBACK）、
- * ALL PLAYBACK、PA PLAYBACK を含む。
+ * FACEMASK 実行中に対象ストリームの再生コマンドを無効化するための判定。
+ *
+ * - PLAYBACK: PLAYBACK / PLAYBACK <n> / ALL PLAYBACK / PA PLAYBACK など
+ * - TIMELAPSE: TIMELAPSE / ALL TIMELAPSE / <n> TIMELAPSE など
+ *   TIMELAPSE TRUE / FALSE / ON / OFF / GET / FETCH は録画制御なので許可する。
  */
-export const isPlaybackCommandBlocked = (args: string[]): boolean => {
-  if (!isFaceMaskRunning()) return false;
+export const isStreamCommandBlocked = (args: string[]): boolean => {
+  const stream = getFaceMaskRunningStream();
+  if (!stream) return false;
 
   const first = args[0];
   const second = args[1];
-  if (first === "PLAYBACK") return true;
-  if (second !== "PLAYBACK") return false;
+
+  if (first === stream) {
+    if (stream === "PLAYBACK") return true;
+    return !TIMELAPSE_CONTROL_ARGS.has(second ?? "");
+  }
+
+  if (second !== stream) return false;
   if (first === "ALL" || first === "PA") return true;
   return typeof first === "string" && /^[0-9,\-]+$/.test(first);
 };
+
+export const isPlaybackCommandBlocked = (args: string[]): boolean =>
+  getFaceMaskRunningStream() === "PLAYBACK" && isStreamCommandBlocked(args);
+
+export const isTimelapseCommandBlocked = (args: string[]): boolean =>
+  getFaceMaskRunningStream() === "TIMELAPSE" && isStreamCommandBlocked(args);

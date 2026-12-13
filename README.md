@@ -50,7 +50,7 @@ pnpm workspace（`packages/*`）です。
 | `REMOVE_FACE_CONCURRENCY` | `1` | 同時に起動するSwiftプロセス数。`FACEMASK` は逐次実行するため通常は1。 |
 | `REMOVE_FACE_MAX_QUEUE` | `4` | Swift処理の待ち行列上限。 |
 
-`FACEMASK PLAYBACK` の既定プロバイダは Linux 向け MediaPipe sidecar です。sidecar は Docker Compose で起動します。macOS Vision を使う場合は `FACEMASK_PROVIDER=swift` と `REMOVE_FACE_BIN` を設定します。詳細は [`document/faceMask.md`](./document/faceMask.md) を参照してください。
+`FACEMASK PLAYBACK` / `FACEMASK TIMELAPSE` の既定プロバイダは Linux 向け MediaPipe sidecar です。sidecar は Docker Compose で起動します。macOS Vision を使う場合は `FACEMASK_PROVIDER=swift` と `REMOVE_FACE_BIN` を設定します。詳細は [`document/faceMask.md`](./document/faceMask.md) を参照してください。
 
 ```dotenv
 FACEMASK_PROVIDER=sidecar
@@ -139,7 +139,7 @@ pnpm install
 | `PREVIOUS` / `PREV` | 直前の再生内容を再実行。 |
 | `RECORD` / `REC` | クライアント側で映像・音声を保持（録画要求）。 |
 | `PLAYBACK` / `PLAYBACK <端末index>` | 保持した映像・音声を再生。引数ありは指定端末が録音したバッファのみを再生。 |
-| `FACEMASK PLAYBACK` | `streams:PLAYBACK:buff` の全画像を白抜きして置換。プロバイダは `FACEMASK_PROVIDER`（既定 sidecar）。実行中は `PLAYBACK` 不可。完了時に `FACEMASK DONE` を表示。 |
+| `FACEMASK PLAYBACK` / `FACEMASK TIMELAPSE` | 対象ストリーム（`PLAYBACK` / `TIMELAPSE`）の全画像を白抜きして置換。プロバイダは `FACEMASK_PROVIDER`（既定 sidecar）。実行中は対象ストリームの再生不可。完了時に `FACEMASK DONE` を表示。 |
 | `VIDEOBUFFER` | 対象端末で 10 秒録画し、バックエンド (Redis) に直近 1 本を保持。 |
 | `PLAYVIDEOBUFFER` | 保持した録画を対象端末で再生。 |
 | `TIMELAPSE` | クライアントが定期送信している映像・音声を受信して再生。 |

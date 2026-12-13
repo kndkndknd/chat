@@ -7,8 +7,9 @@ const {
   splitStop,
   execInit,
   handleFaceMaskCommand,
-  isPlaybackCommandBlocked,
+  isStreamCommandBlocked,
   isFaceMaskRunning,
+  getFaceMaskRunningStream,
   splitPlaybackWithIndex,
 } = vi.hoisted(() => ({
   fadeCmd: vi.fn(),
@@ -17,8 +18,9 @@ const {
   splitStop: vi.fn(),
   execInit: vi.fn(),
   handleFaceMaskCommand: vi.fn(),
-  isPlaybackCommandBlocked: vi.fn(() => false),
+  isStreamCommandBlocked: vi.fn(() => false),
   isFaceMaskRunning: vi.fn(() => false),
+  getFaceMaskRunningStream: vi.fn(() => "PLAYBACK"),
   splitPlaybackWithIndex: vi.fn(),
 }));
 
@@ -29,9 +31,12 @@ vi.mock("../../../src/cmd/splitSpace/splitStop", () => ({ splitStop }));
 vi.mock("../../../src/cmd/execInit", () => ({ execInit }));
 vi.mock("../../../src/faceMask", () => ({
   handleFaceMaskCommand,
-  isPlaybackCommandBlocked,
+  isStreamCommandBlocked,
 }));
-vi.mock("../../../src/faceMask/state", () => ({ isFaceMaskRunning }));
+vi.mock("../../../src/faceMask/state", () => ({
+  isFaceMaskRunning,
+  getFaceMaskRunningStream,
+}));
 vi.mock("../../../src/cmd/splitSpace/splitPlaybackWithIndex", () => ({
   splitPlaybackWithIndex,
 }));
@@ -43,7 +48,8 @@ describe("splitSpace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     isFaceMaskRunning.mockReturnValue(false);
-    isPlaybackCommandBlocked.mockReturnValue(false);
+    isStreamCommandBlocked.mockReturnValue(false);
+    getFaceMaskRunningStream.mockReturnValue("PLAYBACK");
     ioState.io = {
       emit: vi.fn(),
       to: vi.fn(() => ({ emit: vi.fn() })),
@@ -101,9 +107,18 @@ describe("splitSpace", () => {
     );
   });
 
+  it("FACEMASK TIMELAPSE は専用ハンドラへ渡す", async () => {
+    await splitSpace(["FACEMASK", "TIMELAPSE"], "c1");
+
+    expect(handleFaceMaskCommand).toHaveBeenCalledWith(
+      ["FACEMASK", "TIMELAPSE"],
+      "c1",
+    );
+  });
+
   it("FACEMASK 実行中は PLAYBACK <index> を無効化する", async () => {
     isFaceMaskRunning.mockReturnValue(true);
-    isPlaybackCommandBlocked.mockReturnValue(true);
+    isStreamCommandBlocked.mockReturnValue(true);
 
     await splitSpace(["PLAYBACK", "1"], "c1");
 

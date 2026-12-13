@@ -1,5 +1,5 @@
 import { streamsRedis } from "../data";
-import { stopStream } from "../cmd/splitSpace/stopStream";
+import { stopStream as stopTargetStream } from "../cmd/splitSpace/stopStream";
 import { RemoveFaceImageError } from "../removeFaceImage/errors";
 import { stringEmit } from "../socket/ioEmit";
 import {
@@ -9,6 +9,7 @@ import {
 } from "./provider";
 import { FaceMaskSidecarError } from "./sidecarClient";
 import { isFaceMaskRunning, setFaceMaskRunning } from "./state";
+import type { FaceMaskTargetStream } from "./types";
 
 export const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
 
@@ -21,7 +22,7 @@ type PlaybackEntry = {
 
 export type FaceMaskPlaybackDeps = {
   ensureReady: () => Promise<void>;
-  stopPlayback: () => void;
+  stopStream: (name: FaceMaskTargetStream) => void;
   getLength: (name: string) => Promise<number>;
   getRaw: (name: string, index: number) => Promise<string | null>;
   setMaskedVideo: (
@@ -36,6 +37,7 @@ export type FaceMaskPlaybackDeps = {
 };
 
 export type FaceMaskPlaybackResult = {
+  stream: FaceMaskTargetStream;
   total: number;
   masked: number;
   noFace: number;
@@ -60,7 +62,7 @@ const FATAL_SERVICE_CODES = new Set([
 
 const defaultDeps: FaceMaskPlaybackDeps = {
   ensureReady: () => faceMaskProvider.ensureReady(),
-  stopPlayback: () => stopStream("PLAYBACK"),
+  stopStream: (name) => stopTargetStream(name),
   getLength: (name) => streamsRedis.getLength(name),
   getRaw: (name, index) => streamsRedis.getRaw(name, index),
   setMaskedVideo: (name, index, video, status) =>
@@ -92,9 +94,12 @@ const isJpegDataUrl = (value: unknown): value is string =>
   value.startsWith(JPEG_DATA_URL_PREFIX) &&
   value.length > JPEG_DATA_URL_PREFIX.length;
 
-const readTotal = async (deps: FaceMaskPlaybackDeps): Promise<number> => {
+const readTotal = async (
+  deps: FaceMaskPlaybackDeps,
+  stream: FaceMaskTargetStream,
+): Promise<number> => {
   try {
-    return await deps.getLength("PLAYBACK");
+    return await deps.getLength(stream);
   } catch {
     throw new FaceMaskFatalError("REDIS_ERROR");
   }
@@ -102,11 +107,12 @@ const readTotal = async (deps: FaceMaskPlaybackDeps): Promise<number> => {
 
 const readEntry = async (
   deps: FaceMaskPlaybackDeps,
+  stream: FaceMaskTargetStream,
   index: number,
 ): Promise<string> => {
   let raw: string | null;
   try {
-    raw = await deps.getRaw("PLAYBACK", index);
+    raw = await deps.getRaw(stream, index);
   } catch {
     throw new FaceMaskFatalError("REDIS_ERROR", index);
   }
@@ -117,7 +123,8 @@ const readEntry = async (
 };
 
 /**
- * streams:PLAYBACK:buff の全エントリを順にマスクし、video を置き換える。
+ * 対象ストリーム（PLAYBACK / TIMELAPSE）の全エントリを順にマスクし、
+ * video を置き換える。
  *
  * - 実行開始時の LLEN をスナップショットする
  * - faceMasked: true、または faceMaskStatus が処理済みのエントリはスキップする
@@ -125,7 +132,8 @@ const readEntry = async (
  * - 1枚単位のマスク失敗はスキップし、最後に FACEMASK DONE を送る
  * - 非JPEG、Redisエラー、JSON破損は停止して FACEMASK ERROR を送る
  */
-export const startFaceMaskPlayback = async (
+export const startFaceMaskStream = async (
+  stream: FaceMaskTargetStream,
   source?: string,
   overrides: Partial<FaceMaskPlaybackDeps> = {},
 ): Promise<FaceMaskPlaybackResult | null> => {
@@ -136,7 +144,7 @@ export const startFaceMaskPlayback = async (
     return null;
   }
 
-  setFaceMaskRunning(true);
+  setFaceMaskRunning(true, stream);
   let started = 0;
   let total = 0;
   let masked = 0;
@@ -149,11 +157,11 @@ export const startFaceMaskPlayback = async (
     started = deps.now();
     // プロバイダが使えない場合は再生を止める前に失敗させる。
     await deps.ensureReady();
-    deps.stopPlayback();
-    total = await readTotal(deps);
+    deps.stopStream(stream);
+    total = await readTotal(deps, stream);
 
     for (let i = 0; i < total; i++) {
-      const raw = await readEntry(deps, i);
+      const raw = await readEntry(deps, stream, i);
 
       let entry: PlaybackEntry;
       try {
@@ -216,7 +224,7 @@ export const startFaceMaskPlayback = async (
       try {
         if (result.masked && result.imageBase64) {
           await deps.setMaskedVideo(
-            "PLAYBACK",
+            stream,
             i,
             `${JPEG_DATA_URL_PREFIX}${result.imageBase64}`,
             "masked",
@@ -224,7 +232,7 @@ export const startFaceMaskPlayback = async (
           masked += 1;
         } else {
           // 顔0件。画像は変更せず、再実行時のスキップ用に no_face を記録する。
-          await deps.setMaskedVideo("PLAYBACK", i, null, "no_face");
+          await deps.setMaskedVideo(stream, i, null, "no_face");
           noFace += 1;
         }
       } catch {
@@ -235,11 +243,13 @@ export const startFaceMaskPlayback = async (
     deps.emit("FACEMASK DONE", true);
     const elapsedMs = deps.now() - started;
     console.log(
-      `[faceMask] done total=${total} masked=${masked} noFace=${noFace} ` +
-        `skippedEmpty=${skippedEmpty} skippedMasked=${skippedMasked} ` +
-        `failed=${failed} elapsedMs=${elapsedMs}`,
+      `[faceMask] done stream=${stream} total=${total} masked=${masked} ` +
+        `noFace=${noFace} skippedEmpty=${skippedEmpty} ` +
+        `skippedMasked=${skippedMasked} failed=${failed} ` +
+        `elapsedMs=${elapsedMs}`,
     );
     return {
+      stream,
       total,
       masked,
       noFace,
@@ -272,3 +282,10 @@ export const startFaceMaskPlayback = async (
     setFaceMaskRunning(false);
   }
 };
+
+// 既存の呼び出し・テスト用の PLAYBACK ラッパー。
+export const startFaceMaskPlayback = (
+  source?: string,
+  overrides: Partial<FaceMaskPlaybackDeps> = {},
+): Promise<FaceMaskPlaybackResult | null> =>
+  startFaceMaskStream("PLAYBACK", source, overrides);

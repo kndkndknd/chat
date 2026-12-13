@@ -118,14 +118,15 @@ describe("execStreamPreparation", () => {
     expect(getPlaybackFilter()).toBeNull();
   });
 
-  test("FACEMASK 実行中は PLAYBACK の準備をしない", async () => {
-    setFaceMaskRunning(true);
+  test("FACEMASK 実行中は対象ストリームの準備をしない", async () => {
+    setFaceMaskRunning(true, "TIMELAPSE");
 
-    await execStreamPreparation("PLAYBACK", "requester");
-
+    await execStreamPreparation("TIMELAPSE", "requester");
     expect(execStreamMock).not.toHaveBeenCalled();
-    expect(streamState.target.PLAYBACK).toBeUndefined();
-    expect(getPlaybackFilter()).toBeNull();
+
+    // 対象外の PLAYBACK は通常どおり準備できる。
+    await execStreamPreparation("PLAYBACK", "requester");
+    expect(execStreamMock).toHaveBeenCalledTimes(1);
   });
 
   test("recorderIndex をフィルタに記録して execStream へ渡す", async () => {

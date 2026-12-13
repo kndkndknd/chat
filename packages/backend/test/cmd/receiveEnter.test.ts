@@ -8,7 +8,7 @@ const {
   execScenario,
   execInit,
   handleFaceMaskCommand,
-  isPlaybackCommandBlocked,
+  isStreamCommandBlocked,
   isFaceMaskRunning,
 } = vi.hoisted(() => ({
   execEnter: vi.fn(),
@@ -18,7 +18,7 @@ const {
   execScenario: vi.fn(),
   execInit: vi.fn(),
   handleFaceMaskCommand: vi.fn(),
-  isPlaybackCommandBlocked: vi.fn(() => false),
+  isStreamCommandBlocked: vi.fn(() => false),
   isFaceMaskRunning: vi.fn(() => false),
 }));
 
@@ -30,7 +30,7 @@ vi.mock("../../src/scenario/execScenario", () => ({ execScenario }));
 vi.mock("../../src/cmd/execInit", () => ({ execInit }));
 vi.mock("../../src/faceMask", () => ({
   handleFaceMaskCommand,
-  isPlaybackCommandBlocked,
+  isStreamCommandBlocked,
 }));
 vi.mock("../../src/faceMask/state", () => ({ isFaceMaskRunning }));
 
@@ -42,7 +42,7 @@ describe("receiveEnter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     isFaceMaskRunning.mockReturnValue(false);
-    isPlaybackCommandBlocked.mockReturnValue(false);
+    isStreamCommandBlocked.mockReturnValue(false);
     streamState.floating = false;
     loadScenario.mockResolvedValue({ timetable: {} });
     ioState.io = {
@@ -106,13 +106,14 @@ describe("receiveEnter", () => {
     expect(handleFaceMaskCommand).toHaveBeenCalledWith(["FACEMASK"], "c1");
   });
 
-  it("FACEMASK 実行中は PLAYBACK 系を開始しない", async () => {
-    isPlaybackCommandBlocked.mockReturnValue(true);
+  it("FACEMASK 実行中は対象ストリームの再生を開始しない", async () => {
+    isStreamCommandBlocked.mockReturnValue(true);
 
     await receiveEnter("PLAYBACK", "c1");
     await receiveEnter("PLAYBACK 1", "c1");
     await receiveEnter("ALL PLAYBACK", "c1");
     await receiveEnter("1 PLAYBACK", "c1");
+    await receiveEnter("TIMELAPSE", "c1");
 
     expect(execStreamPreparation).not.toHaveBeenCalled();
   });

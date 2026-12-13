@@ -24,7 +24,7 @@ import { execEnter } from "./execEnter";
 import { execInit } from "./execInit";
 import {
   handleFaceMaskCommand,
-  isPlaybackCommandBlocked,
+  isStreamCommandBlocked,
 } from "../faceMask";
 import { isFaceMaskRunning } from "../faceMask/state";
 
@@ -41,10 +41,10 @@ export const receiveEnter = async (
   }
   cmdLogging(strings);
 
-  // FACEMASK 実行中は PLAYBACK 系の開始を無効化する。
+  // FACEMASK 実行中は対象ストリームの再生開始を無効化する。
   // 再生中のバッファとマスク対象が混在しないようにするため、何も表示しない。
-  if (isPlaybackCommandBlocked(strings.split(" "))) {
-    console.log("[faceMask] PLAYBACK blocked");
+  if (isStreamCommandBlocked(strings.split(" "))) {
+    console.log("[faceMask] stream playback blocked");
     return;
   }
 

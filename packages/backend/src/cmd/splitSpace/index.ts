@@ -63,9 +63,12 @@ import { clearPlaybackFilter } from "../../stream/playbackFilter";
 import { execChangeBPM } from "../../bpm/changeBpm";
 import {
   handleFaceMaskCommand,
-  isPlaybackCommandBlocked,
+  isStreamCommandBlocked,
 } from "../../faceMask";
-import { isFaceMaskRunning } from "../../faceMask/state";
+import {
+  getFaceMaskRunningStream,
+  isFaceMaskRunning,
+} from "../../faceMask/state";
 
 
 export const splitSpace = async (
@@ -83,16 +86,17 @@ export const splitSpace = async (
   }
 
   if (isFaceMaskRunning()) {
-    // FACEMASK 実行中は PLAYBACK 系の開始をすべて無効化する。
-    if (isPlaybackCommandBlocked(stringArr)) {
-      console.log("[faceMask] PLAYBACK blocked");
+    // FACEMASK 実行中は対象ストリームの再生開始を無効化する。
+    if (isStreamCommandBlocked(stringArr)) {
+      console.log("[faceMask] stream playback blocked");
       return;
     }
+    const runningStream = getFaceMaskRunningStream();
     if (
       stringArr[0] === "CLEAR" &&
-      (stringArr[1] === "PLAYBACK" ||
-        stringArr[1] === "BUFFER" ||
-        stringArr[1] === "REDIS")
+      (stringArr[1] === "BUFFER" ||
+        stringArr[1] === "REDIS" ||
+        (runningStream !== null && stringArr[1] === runningStream))
     ) {
       stringEmit(`CLEAR ${stringArr[1]}: FACEMASK RUNNING`, true, source);
       return;
