@@ -121,9 +121,17 @@ describe("validateMessage", () => {
       }),
     ).toBe(true);
     expect(
-      isFaceDetectData({ x: 1, width: 100, height: 100 }),
+      isFaceDetectData({
+        x: 1,
+        width: 100,
+        height: 100,
+        expression: "happy",
+      }),
     ).toBe(true);
     expect(isFaceDetectData({ x: 1 })).toBe(false);
+    expect(
+      isFaceDetectData({ x: 1, width: 100, height: 100 }),
+    ).toBe(false);
     expect(isRelayRegisterData({ role: "sender" })).toBe(true);
     expect(isRelayRegisterData({ role: "other" })).toBe(false);
     expect(

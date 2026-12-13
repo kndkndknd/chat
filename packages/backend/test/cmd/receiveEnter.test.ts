@@ -74,4 +74,10 @@ describe("receiveEnter", () => {
     await receiveEnter("FLOATING", "c1");
     expect(streamState.floating).toBe(false);
   });
+
+  it("FACEDETECT を execEnter へ渡す", async () => {
+    await receiveEnter("FACEDETECT", "c1");
+
+    expect(execEnter).toHaveBeenCalledWith("FACEDETECT", "c1");
+  });
 });

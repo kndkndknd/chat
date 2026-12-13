@@ -219,8 +219,8 @@
 
 ### 10.1 顔検出ループ
 - **ファイル**: `frontend/src/faceApi/index.ts`
-- **値**: 100ms（再帰 `setTimeout`）
-- **動作**: `detectAllFaces()` を100msごとに実行。正面顔検出で `faceDetectFromClient` emit。`blockFaceDetection(durationMs)` のブロック期間中は抑止。
+- **値**: 350ms（再帰 `setTimeout`）
+- **動作**: `detectAllFaces()` を350msごとに実行。正面顔検出で `faceDetectFromClient` emit。`blockFaceDetection(durationMs)` のブロック期間中は抑止。
 
 ### 10.2 非正面フラッシュ（1Hz 点滅）
 - **ファイル**: `frontend/src/faceApi/index.ts`
@@ -337,7 +337,7 @@
 | タイムラプス周期 | 60,000ms | initialize.ts | チャンク録音 |
 | タイムラプスGET | 5,000ms | socket.ts | 手動取得 |
 | バッファ録画リトライ | 250ms ×40 | socket.ts | ストリーム初期化待ち |
-| 顔検出ループ | 100ms | faceApi/index.ts | フレーム間隔 |
+| 顔検出ループ | 350ms | faceApi/index.ts | フレーム間隔 |
 | フラッシュ点滅 | 500ms | faceApi/index.ts | 非正面1Hz |
 | `SNAPSHOT_DURATION_MS` | 1,000ms | faceApi/index.ts | スナップ表示 |
 | テキスト消去 | 500ms | textEvent.ts | 自動消去 |
@@ -352,7 +352,7 @@
 
 1. **指数バックオフ**: WebSocket（フロント）と WebRTC（バックエンド）はいずれも基準1秒×2^attempt・上限30秒。
 2. **時刻予約**: `src/schedule/` が `HH:MM(:SS)` 指定やログ JSON からの予約実行を担当する。
-3. **周期実行**: シナリオ50分、センサ500ms、顔検出100ms など階層的な周期。
+3. **周期実行**: シナリオ50分、センサ500ms、顔検出350ms など階層的な周期。
 4. **グリッド/量子化**: 音楽系遅延はすべて BPM 由来またはグリッド整列（ヒューマナイズのためのランダムジッター含む）。
 5. **フロント/バック協調**: スナップショット表示(1秒)・顔検出ブロック(シナリオ長+90秒)などを socket イベントで同期。
 6. **レート制限**: カウンター・クールダウン、録画要求リトライ、Mongo挿入間隔。

@@ -139,6 +139,7 @@ pnpm install
 | コマンド | 概要 |
 | --- | --- |
 | `SELF` | その端末のみで発音する self フラグをトグル。 |
+| `FACEDETECT` | その端末の顔認識をトグルし、`FACEDETECT true` / `FACEDETECT false` を表示。 |
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
 | `TORCH` / `BLINK` | 端末の照明を点灯（STEADY）／点滅（BLINK）。 |

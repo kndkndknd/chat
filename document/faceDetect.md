@@ -19,13 +19,13 @@ connectFromClient 成功
                                                 └─ facedetection false → stopFaceDetection()
                                                         │
                                                         ▼
-                                                 face-api.js 検出ループ（250ms 間隔）
+                                                 face-api.js 検出ループ（350ms 間隔）
                                                         │
                                           正面判定が 200ms 継続（frontalSince）
                                                         │
                                                         ▼ emit + 1フレーム表示 + 90秒点滅無効
 faceDetectFromClient <──────────────────────────────────┘
-  { x, width, height }
+  { x, width, height, expression }
   │
   ├─ countersRedis.increment("faceDetect")
   │
@@ -47,7 +47,7 @@ faceDetectScenario(id)
 
 - `tiny_face_detector_model-*` — 顔検出
 - `face_landmark_68_tiny_model-*` — 68点ランドマーク
-- `face_expression_model-*` — 表情認識（**現状ロード・推論のみで結果は未使用**）
+- `face_expression_model-*` — 表情認識（最も確率の高い表情名をバックエンドの分岐に使用）
 
 URI は `MODEL_URL = "/models"`。Express の static 配信から取得する。
 
@@ -64,7 +64,7 @@ URI は `MODEL_URL = "/models"`。Express の static 配信から取得する。
 | `MODEL_URL` | `/models` | モデル配信パス |
 | `FRONTAL_RATIO` | `0.4` | 顔の向きの許容範囲（正面±40%） |
 | `FRONTAL_CONFIRM_MS` | `200` | 正面判定の継続確認時間 |
-| `DETECT_INTERVAL_MS` | `250` | 検出ループ間隔 |
+| `DETECT_INTERVAL_MS` | `350` | 検出ループ間隔 |
 | `FLASH_DISABLE_MS` | `90 * 1000` | 認識成立後に点滅を無効化する時間 |
 | `SNAPSHOT_DURATION_MS` | `1000` | スナップショットの表示時間 |
 
@@ -97,7 +97,7 @@ let faceDetectBlockedUntil = 0;
 
 #### `detectLoop()`
 
-`setTimeout(detectLoop, DETECT_INTERVAL_MS)` による 250ms 間隔の疑似ループ。
+`setTimeout(detectLoop, DETECT_INTERVAL_MS)` による 350ms 間隔の疑似ループ。
 
 1. **ブロック中**: `Date.now() < faceDetectBlockedUntil` の間は推論（`detectAllFaces`）も emit も行わず、キャンバスをクリアして点滅を止め、次のループへ。
 2. `video.readyState >= 2 && video.videoWidth > 0` のとき検出を実行:
@@ -130,7 +130,7 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
 - **正面**:
   - `wasFrontal === false` のとき、`frontalSince` が未設定なら現在時刻を記録するだけ（確定はまだしない）。
   - すでに `frontalSince` があり、`Date.now() - frontalSince >= FRONTAL_CONFIRM_MS` なら**認識成立**:
-    1. `faceDetectFromClient` を `{x, width, height}` で送信（`detection.box` の値。`y` は送らない）
+    1. `faceDetectFromClient` を `{x, width, height, expression}` で送信（`detection.box` の値。`y` は送らない）。`expression` は最も確率の高い表情名。
     2. `showCapturedFrame()` でカメラ映像を1フレームだけ全画面に1秒間表示
     3. `flashDisabledUntil = now + FLASH_DISABLE_MS`（90秒間点滅を無効化）
     4. `wasFrontal = true`
@@ -183,6 +183,13 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
 - 接続成立直後に `emitClientSettings(id)` が現在値を送信し、フロントの `clientSettingsFromServer` ハンドラが
   `initFaceDetection()` / `stopFaceDetection()` を切り替える。
 
+### コマンドによる切り替え
+
+`FACEDETECT` を入力すると、その端末（入力したクライアント）の
+`clientState.client[id].facedetection` をトグルし、`clientSettingsFromServer` を送信して
+`initFaceDetection()` / `stopFaceDetection()` を切り替える。あわせて
+`stringsFromServer` で `FACEDETECT true` / `FACEDETECT false` を表示する。
+
 ---
 
 ## バックエンド実装
@@ -198,7 +205,13 @@ const frontalOffset = (noseTip.x - faceCenterX) / halfFaceWidth; // 中央=0、�
 - `connectFromClient` 成功時に `emitClientSettings(id)` を呼ぶ。
 - `faceDetectFromClient` 受信時:
   1. `countersRedis.increment("faceDetect")` でカウンタ加算（ログ出力のみ）
-  2. `await faceDetectScenario(id)` を実行
+  2. `branchFaceExpression(data.expression)` で表情名による分岐（分岐内は未実装）
+  3. `await faceDetectScenario(id)` を実行
+
+### `scenario/faceExpressionBranch.ts`
+
+- `branchFaceExpression(expression)` が `neutral` / `happy` / `sad` / `angry` / `fearful` / `disgusted` / `surprised` で分岐する。
+- 分岐内の処理は現状空（`break` のみ）。
 
 ### `scenario/faceDetectScenario.ts`
 
@@ -268,12 +281,12 @@ socketState.socket.on("clientSettingsFromServer", (data) => {
 ```json
 {
   "type": "faceDetectFromClient",
-  "data": { "x": 120, "width": 80, "height": 80 }
+  "data": { "x": 120, "width": 80, "height": 80, "expression": "happy" }
 }
 ```
 
-- 正面が 200ms 継続して認識成立した瞬間にのみ送信（`detection.box` の `{x, width, height}`。`y` は未送信）。
-- サーバーはカウンタ加算の後、`faceDetectScenario(id)` を実行する。
+- 正面が 200ms 継続して認識成立した瞬間にのみ送信（`detection.box` の `{x, width, height}` と、最も確率の高い表情名 `expression`。`y` は未送信）。
+- サーバーはカウンタ加算の後、`branchFaceExpression(expression)` で表情別の分岐を行い、続けて `faceDetectScenario(id)` を実行する。
 
 ### サーバー → クライアント: `faceDetectBlockFromServer`（現状未使用）
 
@@ -292,25 +305,25 @@ socketState.socket.on("clientSettingsFromServer", (data) => {
 
 ```
 T=0.00s   正面に入る（frontalSince 記録、点滅停止。emit はまだしない）
-T≈0.25s   次の検出でも正面 → 認識成立
+T≈0.35s   次の検出でも正面 → 認識成立
           - faceDetectFromClient 送信
           - カメラ1フレームを1秒間表示
           - 90秒間は点滅を無効化
-T≈0.25s   サーバー: faceDetect カウンタ加算 → faceDetectScenario
+T≈0.35s   サーバー: faceDetect カウンタ加算 → faceDetectScenario
           - 全停止 → CHAT 開始 → 録画リクエスト
           - recent バッファを検出端末で再生
           - M5 rotation 点滅開始
-T≈15.25s  playRestBuffers（today / yesterday）
-T≈40.25s  stopStream（全ストリーム停止）
-T≈60.25s  M5 rotation 停止
+T≈15.35s  playRestBuffers（today / yesterday）
+T≈40.35s  stopStream（全ストリーム停止）
+T≈60.35s  M5 rotation 停止
 ```
 
 ---
 
 ## 既知の挙動・留意点
 
-- **確定タイミング**: 検出ループが 250ms 間隔のため、確認は「正面判定開始から 200ms 以上経過した最初の検出サイクル」で行われる。公称では正面判定開始の 250ms 後（推論時間分の遅延あり）に成立し、実際に正面を向いてからは最大で約 0.5秒かかる。
-- **表情データは未使用**: `withFaceExpressions()` を呼ぶが結果は使っていない。ランドマークも描画のみ。
+- **確定タイミング**: 検出ループが 350ms 間隔のため、確認は「正面判定開始から 200ms 以上経過した最初の検出サイクル」で行われる。公称では正面判定開始の 350ms 後（推論時間分の遅延あり）に成立し、実際に正面を向いてからは最大で約 0.7秒かかる。
+- **表情データの用途**: `withFaceExpressions()` の結果から最も確率の高い表情名を `expression` として送信し、バックエンドの `branchFaceExpression` で分岐する（分岐内は未実装）。ランドマークも描画のみ。
 - **`detection.box.y` は未送信**: 縦位置が必要になったら追加する。
 - **ブロック通知は無効**: サーバー側 emit がコメントアウトのため `blockFaceDetection` は現状到達しないコード。
 - **`yesterdayLoaded` は常に false**: `scenarioItsuki` の更新処理がコメントアウトされており、yesterday 再生は現状到達しない。
@@ -326,7 +339,7 @@ T≈60.25s  M5 rotation 停止
 
 - 旧・来訪フラグ方式（`personDetectState` の 15分タイマー、`POST /api/persondetect`、`personDetectState.flag` との AND）は廃止。`app.ts` のハンドラはコメントアウトで残置。
 - 送信間引きは 30秒クールダウン方式から「正面 200ms 継続の確認 + 認識後の90秒点滅無効（+ 将来の `faceDetectBlockFromServer`）」に変更。
-- 検出ループは 100ms → 250ms に間引き。
+- 検出ループは 100ms → 350ms に間引き。
 - 認識時のサーバー処理は「ランダムな過去タイムスタンプの PLAYBACK 再生」から「`faceDetectScenario` による録画 + recent/today/yesterday 再生」に変更。
 
 ---
@@ -338,6 +351,7 @@ T≈60.25s  M5 rotation 停止
 - `packages/backend/src/clientSetting/connectFromClient.ts` — 接続時の `client.facedetection` 決定
 - `packages/backend/src/clientSetting/clientSettingsEmit.ts` — `clientSettingsFromServer` の送信
 - `packages/backend/src/socket/wsServer.ts` — 接続時送信、`faceDetectFromClient` 受信処理
+- `packages/backend/src/scenario/faceExpressionBranch.ts` — 表情名による分岐（分岐内は未実装）
 - `packages/backend/src/scenario/faceDetectScenario.ts` — 認識後のシナリオ実行
 - `packages/backend/src/scenario/faceDetectScenario.json` — シナリオ定義（ステップ）
 - `packages/backend/src/state/states/itsukiState.ts` — `faceDetect.yesterdayLoaded` 保持

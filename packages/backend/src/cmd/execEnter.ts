@@ -10,6 +10,7 @@ import { clientState, bpmState, streamState, flagState } from "../state";
 import { quantizeCmd } from "../stream/quantize";
 import { stringEmit, emojiEmit, torchCmdEmit, voiceEmit } from "../socket/ioEmit";
 import { setMute } from "./mute";
+import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
 
 import { parameterList } from "../data";
 import { sinewaveChange } from "./sinewaveChange";
@@ -108,6 +109,17 @@ export const execEnter = async (
     client.self = !client.self;
     console.log("SELF: ", client.self);
     stringEmit("SELF " + client.self, true, id);
+  } else if (strings === "FACEDETECT") {
+    // その端末の顔認識をトグルし、現在値を表示する。
+    // clientSettingsFromServer でフロントの init/stop を切り替える。
+    const client = clientState.client[id];
+    if (!client) {
+      stringEmit("FACEDETECT: client is not registered", true, id);
+      return;
+    }
+    client.facedetection = !client.facedetection;
+    emitClientSettings(id);
+    stringEmit(`FACEDETECT ${client.facedetection}`, true, id);
   } else if (strings === "SINEWAVE") {
     const frequency = 20 + Math.random() * 19980;
     voiceEmit(frequency + "Hz", id);

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   loopToggle: vi.fn(),
   sinewaveChange: vi.fn(),
   m5Switch: vi.fn(),
+  clientSettingEmit: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -24,7 +25,7 @@ vi.mock("../../src/socket/ioEmit", () => ({
   bpmEmit: vi.fn(),
   chatEmit: vi.fn(),
   chatReqEmit: vi.fn(),
-  clientSettingEmit: vi.fn(),
+  clientSettingEmit: mocks.clientSettingEmit,
   cmdEmit: vi.fn(),
   emitChangeBPM: vi.fn(),
   emojiEmit: mocks.emojiEmit,
@@ -175,6 +176,51 @@ describe("execEnter", () => {
 
     expect(clientState.client.c1.self).toBe(true);
     expect(mocks.stringEmit).toHaveBeenCalledWith("SELF true", true, "c1");
+  });
+
+  it("FACEDETECT は対象クライアントの顔認識をトグルして表示する", async () => {
+    clientState.client.c1 = {
+      index: 1,
+      facedetection: false,
+      hanged: false,
+    } as any;
+
+    await execEnter("FACEDETECT", "c1");
+
+    expect(clientState.client.c1.facedetection).toBe(true);
+    expect(mocks.clientSettingEmit).toHaveBeenCalledWith(
+      { facedetection: true, hanged: false },
+      "c1",
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT true",
+      true,
+      "c1",
+    );
+
+    await execEnter("FACEDETECT", "c1");
+
+    expect(clientState.client.c1.facedetection).toBe(false);
+    expect(mocks.clientSettingEmit).toHaveBeenCalledWith(
+      { facedetection: false, hanged: false },
+      "c1",
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT false",
+      true,
+      "c1",
+    );
+  });
+
+  it("FACEDETECT は未登録クライアントでは切り替えない", async () => {
+    await execEnter("FACEDETECT", "missing");
+
+    expect(mocks.clientSettingEmit).not.toHaveBeenCalled();
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT: client is not registered",
+      true,
+      "missing",
+    );
   });
 
   it("NUMBER は各クライアントの index を表示する", async () => {

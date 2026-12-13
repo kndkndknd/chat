@@ -70,6 +70,7 @@ export const receiveEnter = async (
     strings === "FILTER" ||
     strings === "QUANTIZE" ||
     strings === "SELF" ||
+    strings === "FACEDETECT" ||
     strings === "TORCH" ||
     strings === "BLINK" ||
     Object.keys(parameterList).includes(strings) ||
