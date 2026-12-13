@@ -1,7 +1,7 @@
-# FACEMASK（PLAYBACK / TIMELAPSE）
+# FACEMASK（PLAYBACK / TIMELAPSE / UPLOAD）
 
-`streams:PLAYBACK:buff` / `streams:TIMELAPSE:buff` に保存された全画像を白抜きし、
-Redis 上の `video` をマスク済みJPEGへ置き換える機能。
+`PLAYBACK` / `TIMELAPSE`、または `UPLOAD` / `RECORD AS` で追加されたストリームの
+全画像を白抜きし、Redis 上の `video` をマスク済みJPEGへ置き換える機能。
 
 画像処理プロバイダは `FACEMASK_PROVIDER` で選択する。
 
@@ -9,7 +9,8 @@ Redis 上の `video` をマスク済みJPEGへ置き換える機能。
 - `swift`: macOS Vision の `remove-faces` バイナリ
 
 - Status: 実装済み
-- 対象: `PLAYBACK` / `TIMELAPSE`（`chats` / `RECORD AS` は対象外）
+- 対象: `PLAYBACK` / `TIMELAPSE` / `UPLOAD`・`RECORD AS` で追加されたストリーム
+- 対象外: `CHAT` / `INTERNET` / 存在しないストリーム
 - 実行環境: Linux sidecar（Docker）または macOS + Swift
 
 ---
@@ -19,9 +20,17 @@ Redis 上の `video` をマスク済みJPEGへ置き換える機能。
 ```text
 FACEMASK PLAYBACK
 FACEMASK TIMELAPSE
+FACEMASK <UPLOAD/RECORD AS のストリーム名>
 ```
 
-- `FACEMASK` 単体、`PLAYBACK` / `TIMELAPSE` 以外の引数は usage を表示する。
+- `FACEMASK` 単体、または引数過多は usage を表示する。
+- ストリーム名は1トークンで指定する。
+- `streamList` に存在し、Redis の `streams:keys` に登録されている
+  再生可能ストリームだけを対象にする。
+- 存在しないストリーム、`CHAT`、`INTERNET` は
+  `FACEMASK ERROR INVALID_STREAM` を返す。
+- 音声のみのUPLOADストリームは全フレームの `video` が空なので、
+  スキップして `FACEMASK DONE` になる。
 - 実行はバックグラウンドで行い、コマンド入力はすぐ戻る。
 - 実行中の再入力は `FACEMASK BUSY` を返す。
 - 全件処理後、全端末へ `FACEMASK DONE` を送信する。
@@ -29,22 +38,24 @@ FACEMASK TIMELAPSE
 
 ### 実行中の対象ストリームロック
 
-`FACEMASK PLAYBACK` 実行中は `PLAYBACK` 系、`FACEMASK TIMELAPSE` 実行中は
-`TIMELAPSE` 系の再生開始を無効化する。
+`FACEMASK <stream>` 実行中は、そのストリームの再生開始を無効化する。
 
 対象ストリームの再生コマンド:
 
-- `PLAYBACK` / `TIMELAPSE`
+- `PLAYBACK` / `TIMELAPSE` / `<UPLOAD名>`
 - `PLAYBACK <client index>` / `TIMELAPSE <client index>`
-- `ALL PLAYBACK` / `ALL TIMELAPSE`
-- `<n> PLAYBACK` / `<n> TIMELAPSE`
-- `PA PLAYBACK` / `PA TIMELAPSE`
+- `ALL PLAYBACK` / `ALL TIMELAPSE` / `ALL <UPLOAD名>`
+- `<n> PLAYBACK` / `<n> TIMELAPSE` / `<n> <UPLOAD名>`
+- `PA PLAYBACK` / `PA TIMELAPSE` / `PA <UPLOAD名>`
 - `PREVIOUS` / `+` 由来の再生
 - `faceDetectScenario` などのシナリオからの再生
 - `streamReqFromClient` の継続要求
 
 `TIMELAPSE TRUE` / `FALSE` / `ON` / `OFF` / `GET` / `FETCH` は録画制御なので
 `FACEMASK TIMELAPSE` 実行中でも許可する。
+
+`UPLOAD <実行中のストリーム名>` はRedisキーを丸ごと差し替えるため、
+`FACEMASK` 実行中はブロックする。別ストリームのUPLOADは許可する。
 
 コマンド入力に対してはメッセージを出さず、サーバーログだけに残す。
 `STOP` / `STOP PLAYBACK` / `STOP TIMELAPSE` は許可する。`STOP` は音声・ストリームを
@@ -61,9 +72,10 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 1. 選択されたプロバイダの準備状態を検証する。
    - `sidecar`: `/health` と `protocolVersion` を確認
    - `swift`: `REMOVE_FACE_ENABLED` / `REMOVE_FACE_BIN` / `image --version` を確認
-2. 再生中の対象ストリームを `stopStream(<target>)` で停止する。
-3. 実行開始時の `LLEN(<target>)` を取得する。
-4. 0 から `LLEN - 1` まで順に処理する。
+2. 対象ストリームが `streamList` と `streams:keys` に存在するか確認する。
+3. 再生中の対象ストリームを `stopStream(<target>)` で停止する。
+4. 実行開始時の `LLEN(<target>)` を取得する。
+5. 0 から `LLEN - 1` まで順に処理する。
    - `LINDEX streams:<target>:buff <index>` で生JSONを取得
    - `faceMasked === true`、または `faceMaskStatus` が `masked` / `no_face` ならスキップ
    - `video` が空ならスキップ
@@ -72,7 +84,7 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
    - 顔あり: 返ってきたBase64 JPEGにData URLプレフィックスを付け直し、
      `video` を置き換え、`faceMaskStatus: "masked"` を付ける
    - 顔0件: `video` は変更せず、`faceMaskStatus: "no_face"` を付ける
-5. `FACEMASK DONE` を送信する。
+6. `FACEMASK DONE` を送信する。
 
 `audio`、`bufferSize`、`duration`、`timestamp`、`recordIndex`、`recorderIndex`、`id`
 などのフィールドは保持する。`streams:PLAYBACK:meta` は変更しない。
@@ -119,6 +131,7 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 | `LINDEX` / `LSET` / `LLEN` の失敗 | 停止して `FACEMASK ERROR <index> REDIS_ERROR` |
 | Swiftバイナリ無効・不在・プロトコル不一致 | 停止して `FACEMASK ERROR <code>` |
 | sidecar 不達・401・protocol不一致 | 停止して `FACEMASK ERROR <code>` |
+| 対象ストリームが存在しない / `CHAT` / `INTERNET` | 停止して `FACEMASK ERROR INVALID_STREAM` |
 | 実行中の再入力 | `FACEMASK BUSY` |
 
 1枚単位の失敗件数はコンソールに記録するが、画面には `FACEMASK DONE` のみを出す。
@@ -242,8 +255,13 @@ REMOVE_FACE_PROTOCOL_VERSION=1
   再実行する必要がある。
 - `Express.json()` の100KB上限は変更していない。HTTP APIは提供しない。
 - `FACEMASK` は `FACEDETECT`（ブラウザのface-api.js）とは独立している。
-- 実行中に `RECORD` / `RECORD AS` / `TIMELAPSE TRUE` で追加されたフレームは
-  今回の対象外。次回の `FACEMASK` で処理される。
+- 実行中に `RECORD AS` / `TIMELAPSE TRUE` で追加されたフレームは今回の対象外。
+  次回の `FACEMASK` で処理される。
+- 実行中のストリームへの `UPLOAD` はRedisキーを差し替えるためブロックする。
+  逆に、`UPLOAD` の完了前に `FACEMASK` を実行すると、旧データまたは未完成の
+  ストリームが対象になる可能性がある。`UPLOADED` 表示後に実行する。
+- ストリーム名は1トークンで指定する。空白を含む名前は指定できない
+  （`UPLOAD` コマンドも1トークンのファイル名を前提にしている）。
 
 ---
 
@@ -262,14 +280,14 @@ packages/backend/src/
     config.ts                   # FACEMASK_PROVIDER / sidecar設定
     provider.ts                 # swift / sidecar の切替
     sidecarClient.ts            # /v1/mask HTTPクライアント
-    types.ts                    # FaceMaskTargetStream (PLAYBACK / TIMELAPSE)
+    types.ts                    # FaceMaskTargetStream（任意のストリーム名）
     state.ts                    # 実行中ストリーム
     playback.ts                 # 対象ストリームの全画像を処理
     command.ts                  # FACEMASKコマンド
     index.ts
   redis/streamsRedis.ts          # getRaw / setMaskedVideo
-  cmd/receiveEnter.ts             # FACEMASK / PLAYBACK / INIT
-  cmd/splitSpace/index.ts         # FACEMASK コマンド、PLAYBACK/CLEAR ガード
+  cmd/receiveEnter.ts             # FACEMASK / 対象ストリーム / INIT
+  cmd/splitSpace/index.ts         # FACEMASK コマンド、対象ストリーム/CLEAR/UPLOAD ガード
   cmd/splitSpace/splitPlaybackWithIndex.ts
   cmd/execStreamPreparation.ts
   stream/execStream.ts

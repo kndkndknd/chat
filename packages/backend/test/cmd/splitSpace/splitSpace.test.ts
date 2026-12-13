@@ -11,6 +11,7 @@ const {
   isFaceMaskRunning,
   getFaceMaskRunningStream,
   splitPlaybackWithIndex,
+  uploadStream,
 } = vi.hoisted(() => ({
   fadeCmd: vi.fn(),
   execChangeBPM: vi.fn(),
@@ -22,6 +23,7 @@ const {
   isFaceMaskRunning: vi.fn(() => false),
   getFaceMaskRunningStream: vi.fn(() => "PLAYBACK"),
   splitPlaybackWithIndex: vi.fn(),
+  uploadStream: vi.fn(),
 }));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
@@ -39,6 +41,9 @@ vi.mock("../../../src/faceMask/state", () => ({
 }));
 vi.mock("../../../src/cmd/splitSpace/splitPlaybackWithIndex", () => ({
   splitPlaybackWithIndex,
+}));
+vi.mock("../../../src/stream/uploadModule/uploadStream", () => ({
+  uploadStream,
 }));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
@@ -123,5 +128,16 @@ describe("splitSpace", () => {
     await splitSpace(["PLAYBACK", "1"], "c1");
 
     expect(splitPlaybackWithIndex).not.toHaveBeenCalled();
+  });
+
+  it("FACEMASK 実行中は同じストリームへのUPLOADをブロックする", async () => {
+    isFaceMaskRunning.mockReturnValue(true);
+    getFaceMaskRunningStream.mockReturnValue("MY_UPLOAD");
+
+    await splitSpace(["UPLOAD", "MY_UPLOAD"], "c1");
+    expect(uploadStream).not.toHaveBeenCalled();
+
+    await splitSpace(["UPLOAD", "OTHER"], "c1");
+    expect(uploadStream).toHaveBeenCalledWith(["UPLOAD", "OTHER"]);
   });
 });

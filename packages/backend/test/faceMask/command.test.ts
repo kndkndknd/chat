@@ -40,18 +40,24 @@ describe("handleFaceMaskCommand", () => {
     expect(stringEmitMock).not.toHaveBeenCalled();
   });
 
-  test("引数なし・不正な対象は usage を返す", () => {
+  test("FACEMASK <UPLOAD名> で動的ストリームのジョブを開始する", () => {
+    handleFaceMaskCommand(["FACEMASK", "MY_UPLOAD"], "c1");
+
+    expect(startFaceMaskStreamMock).toHaveBeenCalledWith("MY_UPLOAD", "c1");
+    expect(stringEmitMock).not.toHaveBeenCalled();
+  });
+
+  test("引数なし・引数過多は usage を返す", () => {
     handleFaceMaskCommand(["FACEMASK"], "c1");
-    handleFaceMaskCommand(["FACEMASK", "CHAT"], "c1");
     handleFaceMaskCommand(["FACEMASK", "PLAYBACK", "extra"], "c1");
 
     expect(startFaceMaskStreamMock).not.toHaveBeenCalled();
     expect(stringEmitMock).toHaveBeenCalledWith(
-      "FACEMASK: usage FACEMASK PLAYBACK|TIMELAPSE",
+      "FACEMASK: usage FACEMASK <stream>",
       true,
       "c1",
     );
-    expect(stringEmitMock).toHaveBeenCalledTimes(3);
+    expect(stringEmitMock).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -87,6 +93,18 @@ describe("isStreamCommandBlocked", () => {
     expect(isStreamCommandBlocked(["TIMELAPSE", "ON"])).toBe(false);
     expect(isStreamCommandBlocked(["TIMELAPSE", "GET"])).toBe(false);
     expect(isStreamCommandBlocked(["PLAYBACK"])).toBe(false);
+  });
+
+  test("動的ストリーム実行中はそのストリームの再生をブロックする", () => {
+    setFaceMaskRunning(true, "MY_UPLOAD");
+
+    expect(isStreamCommandBlocked(["MY_UPLOAD"])).toBe(true);
+    expect(isStreamCommandBlocked(["MY_UPLOAD", "ANY"])).toBe(true);
+    expect(isStreamCommandBlocked(["ALL", "MY_UPLOAD"])).toBe(true);
+    expect(isStreamCommandBlocked(["PA", "MY_UPLOAD"])).toBe(true);
+    expect(isStreamCommandBlocked(["1", "MY_UPLOAD"])).toBe(true);
+    expect(isStreamCommandBlocked(["PLAYBACK"])).toBe(false);
+    expect(isStreamCommandBlocked(["TIMELAPSE"])).toBe(false);
   });
 
   test("STOP / CLEAR / FACEMASK はブロックしない", () => {

@@ -15,6 +15,7 @@ const makeDeps = (
   overrides: Partial<FaceMaskPlaybackDeps> = {},
 ): FaceMaskPlaybackDeps => ({
   ensureReady: vi.fn(async () => undefined),
+  isStreamAvailable: vi.fn(async () => true),
   stopStream: vi.fn(),
   getLength: vi.fn(async () => entries.length),
   getRaw: vi.fn(async (_name: string, index: number) => {
@@ -98,6 +99,83 @@ describe("startFaceMaskPlayback", () => {
     expect(deps.mask).not.toHaveBeenCalled();
     expect(deps.emit).toHaveBeenCalledWith("FACEMASK DONE", true);
     expect(result).toMatchObject({ total: 0, masked: 0, noFace: 0, failed: 0 });
+  });
+
+  test("UPLOADで追加された動的ストリームを対象にできる", async () => {
+    const deps = makeDeps([{ video: jpeg("AAA") }]);
+
+    const result = await startFaceMaskStream("MY_UPLOAD", "c1", deps);
+
+    expect(deps.isStreamAvailable).toHaveBeenCalledWith("MY_UPLOAD");
+    expect(deps.stopStream).toHaveBeenCalledWith("MY_UPLOAD");
+    expect(deps.getLength).toHaveBeenCalledWith("MY_UPLOAD");
+    expect(deps.getRaw).toHaveBeenCalledWith("MY_UPLOAD", 0);
+    expect(deps.setMaskedVideo).toHaveBeenCalledWith(
+      "MY_UPLOAD",
+      0,
+      jpeg("masked-AAA"),
+      "masked",
+    );
+    expect(result).toMatchObject({ stream: "MY_UPLOAD", masked: 1 });
+  });
+
+  test("ストリーム検証中も二重起動しない", async () => {
+    let resolveAvailable: (value: boolean) => void = () => undefined;
+    const firstDeps = makeDeps([], {
+      isStreamAvailable: vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveAvailable = resolve;
+          }),
+      ),
+    });
+    const first = startFaceMaskStream("MY_UPLOAD", "c1", firstDeps);
+    // startFaceMaskStream が running を立てるまで待つ。
+    await Promise.resolve();
+    const secondDeps = makeDeps([]);
+
+    const second = await startFaceMaskStream("MY_UPLOAD", "c2", secondDeps);
+
+    expect(second).toBeNull();
+    expect(secondDeps.emit).toHaveBeenCalledWith(
+      "FACEMASK BUSY",
+      true,
+      "c2",
+    );
+
+    resolveAvailable(false);
+    await expect(first).resolves.toBeNull();
+  });
+
+  test("未知のストリームは INVALID_STREAM", async () => {
+    const deps = makeDeps([], {
+      isStreamAvailable: vi.fn(async () => false),
+    });
+
+    const result = await startFaceMaskStream("UNKNOWN", "c1", deps);
+
+    expect(result).toBeNull();
+    expect(deps.stopStream).not.toHaveBeenCalled();
+    expect(deps.emit).toHaveBeenCalledWith(
+      "FACEMASK ERROR INVALID_STREAM",
+      true,
+    );
+  });
+
+  test("ストリーム確認のRedisエラーは REDIS_ERROR", async () => {
+    const deps = makeDeps([], {
+      isStreamAvailable: vi.fn(async () => {
+        throw new Error("redis down");
+      }),
+    });
+
+    const result = await startFaceMaskStream("MY_UPLOAD", "c1", deps);
+
+    expect(result).toBeNull();
+    expect(deps.emit).toHaveBeenCalledWith(
+      "FACEMASK ERROR REDIS_ERROR",
+      true,
+    );
   });
 
   test("TIMELAPSEストリームを対象にできる", async () => {

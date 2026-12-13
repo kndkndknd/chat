@@ -1,11 +1,13 @@
-export type FaceMaskTargetStream = "PLAYBACK" | "TIMELAPSE";
+// PLAYBACK / TIMELAPSE / UPLOAD・RECORD AS で追加されたストリーム名。
+export type FaceMaskTargetStream = string;
 
-export const FACE_MASK_TARGET_STREAMS: readonly FaceMaskTargetStream[] = [
-  "PLAYBACK",
-  "TIMELAPSE",
-];
-
+// コマンドの1トークンとして受け付けられるストリーム名か。
+// 実際に対象として存在するかは startFaceMaskStream 側で
+// streamList / streams:keys を確認する。
 export const isFaceMaskTargetStream = (
   value: string,
 ): value is FaceMaskTargetStream =>
-  (FACE_MASK_TARGET_STREAMS as readonly string[]).includes(value);
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 128 &&
+  !/\s/.test(value);

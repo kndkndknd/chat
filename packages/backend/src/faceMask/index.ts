@@ -38,7 +38,6 @@ export {
   setFaceMaskRunning,
 } from "./state";
 export {
-  FACE_MASK_TARGET_STREAMS,
   isFaceMaskTargetStream,
   type FaceMaskTargetStream,
 } from "./types";

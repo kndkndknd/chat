@@ -101,6 +101,16 @@ export const splitSpace = async (
       stringEmit(`CLEAR ${stringArr[1]}: FACEMASK RUNNING`, true, source);
       return;
     }
+    // 同じストリームへのUPLOADはRedisキーを丸ごと差し替えるため、
+    // FACEMASK中のLSETと競合しないようブロックする。
+    if (
+      stringArr[0] === "UPLOAD" &&
+      runningStream !== null &&
+      stringArr[1] === runningStream
+    ) {
+      stringEmit(`UPLOAD ${stringArr[1]}: FACEMASK RUNNING`, true, source);
+      return;
+    }
     if (stringArr[0] === "INIT") {
       stringEmit("INIT: FACEMASK RUNNING", true, source);
       return;

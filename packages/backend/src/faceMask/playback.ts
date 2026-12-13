@@ -1,4 +1,4 @@
-import { streamsRedis } from "../data";
+import { streamsRedis, streamList } from "../data";
 import { stopStream as stopTargetStream } from "../cmd/splitSpace/stopStream";
 import { RemoveFaceImageError } from "../removeFaceImage/errors";
 import { stringEmit } from "../socket/ioEmit";
@@ -22,6 +22,7 @@ type PlaybackEntry = {
 
 export type FaceMaskPlaybackDeps = {
   ensureReady: () => Promise<void>;
+  isStreamAvailable: (name: string) => Promise<boolean>;
   stopStream: (name: FaceMaskTargetStream) => void;
   getLength: (name: string) => Promise<number>;
   getRaw: (name: string, index: number) => Promise<string | null>;
@@ -62,6 +63,13 @@ const FATAL_SERVICE_CODES = new Set([
 
 const defaultDeps: FaceMaskPlaybackDeps = {
   ensureReady: () => faceMaskProvider.ensureReady(),
+  isStreamAvailable: async (name) => {
+    // PLAYBACK / TIMELAPSE は空でも実行可能。UPLOAD / RECORD AS で
+    // 追加された動的ストリームだけ、streamList と Redis の両方を確認する。
+    if (name === "PLAYBACK" || name === "TIMELAPSE") return true;
+    if (!streamList.includes(name)) return false;
+    return streamsRedis.hasKey(name);
+  },
   stopStream: (name) => stopTargetStream(name),
   getLength: (name) => streamsRedis.getLength(name),
   getRaw: (name, index) => streamsRedis.getRaw(name, index),
@@ -144,6 +152,7 @@ export const startFaceMaskStream = async (
     return null;
   }
 
+  // 検証中に別のFACEMASKが入らないよう、awaitより先に実行中フラグを立てる。
   setFaceMaskRunning(true, stream);
   let started = 0;
   let total = 0;
@@ -155,6 +164,17 @@ export const startFaceMaskStream = async (
 
   try {
     started = deps.now();
+    let available = false;
+    try {
+      available = await deps.isStreamAvailable(stream);
+    } catch {
+      throw new FaceMaskFatalError("REDIS_ERROR");
+    }
+    if (!available) {
+      deps.emit("FACEMASK ERROR INVALID_STREAM", true);
+      return null;
+    }
+
     // プロバイダが使えない場合は再生を止める前に失敗させる。
     await deps.ensureReady();
     deps.stopStream(stream);

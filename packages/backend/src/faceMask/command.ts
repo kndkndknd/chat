@@ -3,7 +3,7 @@ import { startFaceMaskStream } from "./playback";
 import { getFaceMaskRunningStream } from "./state";
 import { isFaceMaskTargetStream } from "./types";
 
-const USAGE = "FACEMASK: usage FACEMASK PLAYBACK|TIMELAPSE";
+const USAGE = "FACEMASK: usage FACEMASK <stream>";
 
 const TIMELAPSE_CONTROL_ARGS = new Set([
   "TRUE",
@@ -41,8 +41,10 @@ export const isStreamCommandBlocked = (args: string[]): boolean => {
   const second = args[1];
 
   if (first === stream) {
-    if (stream === "PLAYBACK") return true;
-    return !TIMELAPSE_CONTROL_ARGS.has(second ?? "");
+    if (stream === "TIMELAPSE") {
+      return !TIMELAPSE_CONTROL_ARGS.has(second ?? "");
+    }
+    return true;
   }
 
   if (second !== stream) return false;

@@ -26,5 +26,5 @@ export const helpList = {
   INSERT:
     "自宅のサーバのDBにPLAYBACK等を保存する INSERT (STREAM名) (場所) (日付)の形式で実行する",
   FACEMASK:
-    "PLAYBACK / TIMELAPSE バッファの全画像を白抜きして置き換える。FACEMASK PLAYBACK または FACEMASK TIMELAPSE で実行する",
+    "指定ストリームの全画像を白抜きして置き換える。FACEMASK PLAYBACK / FACEMASK TIMELAPSE / FACEMASK <UPLOAD名> で実行する",
 };
