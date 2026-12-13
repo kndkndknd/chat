@@ -361,6 +361,21 @@ cmdLogging("START");
 
 ステート系 (`state:*`) のキーには触らないため、永続化された設定値は維持される。
 
+### INIT コマンド (`src/cmd/execInit.ts`)
+引数なしで `INIT` を入力すると `receiveEnter` 経由で `execInit()` を呼ぶ
+(末尾スペース付きの `INIT ` は `splitSpace` から同じ関数を呼ぶ)。
+
+1. `initRedis()` で全ストリームバッファ / `chats` / VIDEOBUFFER を削除し、各 index を 0 にする。
+2. `resetAllStates()` (`src/redis/stateRedis.ts`) で `state:*` を持つ全ステートを
+   生成時の初期値へ戻し、Redis の `state:*` も初期値で上書きする。
+3. 動的に追加されたストリーム (`CHAT` / `INTERNET` を除く) は
+   `restoreStreamListFromKeys` で state 側の既定値を補う。
+4. 接続中の端末へ `gainFromServer` / `muteReqFromServer` を送り、
+   最後に `INIT DONE` を表示する (失敗時は `INIT FAILED`)。
+
+`resetAllStates` は `createPersistedState` が生成時に保存した初期値のスナップショットを使う。
+変更は in-memory の base を直接書き換えるため、Proxy の debounce 保存と競合しない。
+
 ---
 
 ## エラーハンドリングと注意事項

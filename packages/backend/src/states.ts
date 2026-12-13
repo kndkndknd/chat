@@ -20,6 +20,8 @@ export const helpList = {
   UNMUTE: "全端末の音声出力のミュートを解除する",
   RANDOM: "PLAYBACKやUPLOADコマンドで取得した音声・映像の順序をランダムにする",
   HELP: "このコマンド",
+  INIT:
+    "全ストリームバッファを消去し、Redis に永続化している state を初期値に戻す。完了後に INIT DONE を表示する",
   PREVIOUS: "STOPする直前に再生されていた内容をまとめて再生する。PREVでも可",
   INSERT:
     "自宅のサーバのDBにPLAYBACK等を保存する INSERT (STREAM名) (場所) (日付)の形式で実行する",

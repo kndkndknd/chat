@@ -62,6 +62,49 @@ function deepMerge(target: any, source: any): void {
 
 const loaders: Array<() => Promise<void>> = [];
 
+type PersistedEntry = {
+  key: string;
+  base: Record<string, any>;
+  initial: unknown;
+};
+
+// createPersistedState で作られた state と、その生成時点の初期値。
+// resetAllStates が初期値へ戻すために保持する。
+const persistedStates: PersistedEntry[] = [];
+
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+const isPlainObject = (value: unknown): value is Record<string, any> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+// target を defaults の内容へ「その場で」戻す。外部が保持している参照
+// (cmdState.GAIN など) を壊さないよう、オブジェクトは再帰的に、
+// 配列は中身を置き換える。defaults に無いキーは削除する。
+function restoreInPlace(target: any, defaults: any): void {
+  if (Array.isArray(target) && Array.isArray(defaults)) {
+    target.length = 0;
+    target.push(...clone(defaults));
+    return;
+  }
+  if (!isPlainObject(target) || !isPlainObject(defaults)) return;
+
+  for (const key of Object.keys(target)) {
+    if (!(key in defaults)) delete target[key];
+  }
+  for (const key of Object.keys(defaults)) {
+    const value = defaults[key];
+    const current = target[key];
+    if (
+      (Array.isArray(value) && Array.isArray(current)) ||
+      (isPlainObject(value) && isPlainObject(current))
+    ) {
+      restoreInPlace(current, value);
+    } else {
+      target[key] = clone(value);
+    }
+  }
+}
+
 export function createPersistedState<T extends object>(
   key: string,
   base: T,
@@ -72,6 +115,12 @@ export function createPersistedState<T extends object>(
       .set(`state:${key}`, JSON.stringify(base))
       .catch((e) => console.error(`Redis save error for state:${key}:`, e));
   }, debounceMs);
+
+  persistedStates.push({
+    key,
+    base: base as Record<string, any>,
+    initial: clone(base),
+  });
 
   const load = async (): Promise<void> => {
     try {
@@ -95,4 +144,26 @@ export function createPersistedState<T extends object>(
 
 export async function loadAllStates(): Promise<void> {
   await Promise.all(loaders.map((load) => load()));
+}
+
+/**
+ * createPersistedState で Redis (state:*) に永続化している全 state を
+ * 生成時の初期値へ戻し、Redis 側も初期値で上書きする。
+ *
+ * base を直接書き換えるため Proxy の debounce 保存とは競合しない
+ * (遅延保存が走っても同じ base = 初期値が保存される)。
+ * 戻り値は初期化した state キーの配列。
+ */
+export async function resetAllStates(): Promise<string[]> {
+  const keys: string[] = [];
+  for (const { key, base, initial } of persistedStates) {
+    restoreInPlace(base, initial);
+    keys.push(key);
+    try {
+      await redis.set(`state:${key}`, JSON.stringify(base));
+    } catch (e) {
+      console.error(`Redis save error for state:${key}:`, e);
+    }
+  }
+  return keys;
 }

@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { execEnter, execStop, execStreamPreparation, loadScenario, execScenario } =
+const { execEnter, execStop, execStreamPreparation, loadScenario, execScenario, execInit } =
   vi.hoisted(() => ({
     execEnter: vi.fn(),
     execStop: vi.fn(),
     execStreamPreparation: vi.fn(),
     loadScenario: vi.fn(),
     execScenario: vi.fn(),
+    execInit: vi.fn(),
   }));
 
 vi.mock("../../src/cmd/execEnter", () => ({ execEnter }));
@@ -14,6 +15,7 @@ vi.mock("../../src/cmd/execStop", () => ({ execStop }));
 vi.mock("../../src/cmd/execStreamPreparation", () => ({ execStreamPreparation }));
 vi.mock("../../src/scenario/loadScenario", () => ({ loadScenario }));
 vi.mock("../../src/scenario/execScenario", () => ({ execScenario }));
+vi.mock("../../src/cmd/execInit", () => ({ execInit }));
 
 import { receiveEnter } from "../../src/cmd/receiveEnter";
 import { streamState } from "../../src/state/states/streamState";
@@ -50,6 +52,12 @@ describe("receiveEnter", () => {
     await receiveEnter("STOP", "c1");
 
     expect(execStop).toHaveBeenCalledWith("", "ALL");
+  });
+
+  it("INIT は execInit を実行する", async () => {
+    await receiveEnter("INIT", "c1");
+
+    expect(execInit).toHaveBeenCalledTimes(1);
   });
 
   it("START はシナリオを読み込んで実行する", async () => {

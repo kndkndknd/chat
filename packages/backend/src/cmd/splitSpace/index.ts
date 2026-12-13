@@ -48,6 +48,7 @@ import { clampGain, isGainKey } from "../gainValue";
 import { glitchParam } from "./glitchParam";
 
 import { initRedis } from "../../redis/initRedis";
+import { execInit } from "../execInit";
 
 import { splitBeat } from "../../stream/quantize/splitBeat";
 import { splitRandomRate } from "./splitRandomRate";
@@ -246,7 +247,10 @@ export const splitSpace = async (
     streamState.basisBufferSize = bufferSizeChange(input);
     stringEmit(`BufferSize: ${streamState.basisBufferSize}`);
   } else if (stringArr[0] === "CLEAR" || stringArr[0] === "INIT") {
-    if (stringArr[1] === "BUFFER" || stringArr[1] === "REDIS") {
+    if (stringArr[0] === "INIT" && !stringArr[1]) {
+      // "INIT " のように末尾スペース付きで送られた場合も引数なし INIT とする。
+      await execInit();
+    } else if (stringArr[1] === "BUFFER" || stringArr[1] === "REDIS") {
       const allKeys = await streamsRedis.getAllKeys();
       for (const stream of allKeys) {
         if (
