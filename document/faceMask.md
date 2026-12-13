@@ -48,7 +48,6 @@ FACEMASK <UPLOAD/RECORD AS のストリーム名>
 - `<n> PLAYBACK` / `<n> TIMELAPSE` / `<n> <UPLOAD名>`
 - `PA PLAYBACK` / `PA TIMELAPSE` / `PA <UPLOAD名>`
 - `PREVIOUS` / `+` 由来の再生
-- `faceDetectScenario` などのシナリオからの再生
 - `streamReqFromClient` の継続要求
 
 `TIMELAPSE TRUE` / `FALSE` / `ON` / `OFF` / `GET` / `FETCH` は録画制御なので

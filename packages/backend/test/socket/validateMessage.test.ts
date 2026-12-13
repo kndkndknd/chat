@@ -132,6 +132,57 @@ describe("validateMessage", () => {
     expect(
       isFaceDetectData({ x: 1, width: 100, height: 100 }),
     ).toBe(false);
+    expect(
+      isFaceDetectData({
+        faces: [
+          {
+            trackId: 1,
+            x: 1,
+            y: 2,
+            width: 100,
+            height: 120,
+            expression: "neutral",
+            score: 0.9,
+          },
+          {
+            trackId: 2,
+            x: 200,
+            y: 20,
+            width: 90,
+            height: 110,
+            expression: "happy",
+            score: 0.8,
+          },
+        ],
+      }),
+    ).toBe(true);
+    expect(isFaceDetectData({ faces: [] })).toBe(false);
+    expect(
+      isFaceDetectData({
+        faces: [
+          {
+            x: 1,
+            y: 2,
+            width: 0,
+            height: 120,
+            expression: "neutral",
+          },
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      isFaceDetectData({
+        faces: Array.from({ length: 9 }, (_, i) => ({
+          trackId: i + 1,
+          x: i,
+          y: i,
+          width: 10,
+          height: 10,
+          expression: "neutral",
+        })),
+      }),
+    ).toBe(false);
+    expect(isFaceDetectData({ faces: "invalid" })).toBe(false);
     expect(isRelayRegisterData({ role: "sender" })).toBe(true);
     expect(isRelayRegisterData({ role: "other" })).toBe(false);
     expect(

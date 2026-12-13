@@ -31,8 +31,6 @@ import {
 import { removeClientState } from "../clientSetting/disconnectFromClient";
 import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
 import { countersRedis } from "../redis/streamsRedis";
-import { faceDetectScenario } from "../scenario/faceDetectScenario";
-import { branchFaceExpression } from "../scenario/faceExpressionBranch";
 import { workletBufferFromClient } from "../stream/audioWorklet/workletBufferFromClient";
 import { mediaUploadFromClient } from "../media/mediaUploadFromClient";
 import { getVideoBuffer } from "../media/videoBufferStore";
@@ -292,12 +290,11 @@ export const wsServer = (
             console.warn("invalid faceDetectFromClient data:", id);
             break;
           }
-          console.log("faceDetectFromClient", data);
+          const faceCount = data.faces?.length ?? 1;
+          console.log("faceDetectFromClient", id, "faces:", faceCount, data);
           countersRedis.increment("faceDetect").then((count) => {
             console.log("faceDetect count:", count);
           });
-          branchFaceExpression(data.expression);
-          await faceDetectScenario(id);
           break;
         }
 

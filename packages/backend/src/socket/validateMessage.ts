@@ -133,19 +133,60 @@ export const isWholeData = (value: unknown): value is WholeData =>
   value.bufferSize > 0 &&
   value.bufferSize <= MAX_BUFFER_SIZE;
 
-export type FaceDetectData = {
+export type FaceDetectFace = {
+  trackId?: number;
   x: number;
+  y?: number;
   width: number;
   height: number;
   expression: string;
+  score?: number;
 };
 
-export const isFaceDetectData = (value: unknown): value is FaceDetectData =>
+export type FaceDetectData = {
+  faces?: FaceDetectFace[];
+  // 旧形式（単一顔）との互換用
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  expression?: string;
+};
+
+export const MAX_FACE_DETECT_FACES = 8;
+
+const isFaceDetectFace = (value: unknown): value is FaceDetectFace =>
   isRecord(value) &&
   isFiniteNumber(value.x) &&
+  (value.y === undefined || isFiniteNumber(value.y)) &&
   isFiniteNumber(value.width) &&
+  value.width > 0 &&
   isFiniteNumber(value.height) &&
-  typeof value.expression === "string";
+  value.height > 0 &&
+  typeof value.expression === "string" &&
+  (value.trackId === undefined ||
+    (isFiniteNumber(value.trackId) && Number.isInteger(value.trackId))) &&
+  (value.score === undefined || isFiniteNumber(value.score));
+
+export const isFaceDetectData = (value: unknown): value is FaceDetectData => {
+  if (!isRecord(value)) return false;
+
+  if (value.faces !== undefined) {
+    return (
+      Array.isArray(value.faces) &&
+      value.faces.length > 0 &&
+      value.faces.length <= MAX_FACE_DETECT_FACES &&
+      value.faces.every(isFaceDetectFace)
+    );
+  }
+
+  return (
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.width) &&
+    isFiniteNumber(value.height) &&
+    typeof value.expression === "string"
+  );
+};
 
 export type RelayRegisterData = { role: "sender" | "receiver" };
 

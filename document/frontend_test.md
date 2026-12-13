@@ -7,7 +7,7 @@
 - **テストランナー**: vitest 4.1.12（リポジトリルートの devDependency）
 - **対象**: `packages/frontend/src/**` 配下で「値を返す純粋関数」と「値を返す state 依存関数」（純粋に近い計算ロジック）。GAIN UI は最小のDOMスタブで初期化・イベント・送信内容を検証します。
 - **対象外**: 実ブラウザのDOM描画 / Web Audio API / Canvas / WebSocket / WebRTC / face-api.js / vosk-browser / MediaStream など、ブラウザ API に深く結合した関数。これらは戻り値を持たない / `void` の関数も多く、本テストではスコープ外。
-- **テスト規模**: 24 ファイル / 129 ケース（すべて合格）
+- **テスト規模**: 25 ファイル / 137 ケース（すべて合格）
 
 実行コマンド:
 ```bash
@@ -54,6 +54,7 @@ pnpm -F frontend exec vitest run
 
 | テストファイル | 対象関数 | ソース | ケース内容 |
 |---|---|---|---|
+| `test/faceApi/tracking.test.ts` | `updateFaceTracks` / `takeFaceDetectPayload` / `iou` | `src/faceApi/tracking.ts` | IoU / 200ms継続で確定 / 同顔のマッチング / 複数顔バッチ / 1トラック1回通知 / 送信間隔 / 消失後の再検知 / 最大8顔 |
 | `test/socket/SocketFacade/class.test.ts` | `SocketFacade` | `src/socket/SocketFacade.ts` | 接続時購読 / on→handler / connected で id 保存 / OPEN 時のみ emit / 指数バックオフ再接続 / close で停止 / connect 即時再接続 / disconnect 通知 |
 | `test/socket/SocketFacade/serialize.test.ts` | `serialize` | `src/socket/SocketFacade.ts` | { type, data } JSON 化 / ArrayBuffer マーカ変換 / ネスト ArrayBuffer / data=undefined / 8KB を超える ArrayBuffer (CHUNK 境界) |
 | `test/socket/SocketFacade/deserialize.test.ts` | `deserialize` | 同上 | 通常 JSON / __type=ArrayBuffer 復元（バイト一致） / ネスト ArrayBuffer / serialize→deserialize ラウンドトリップ |
@@ -131,7 +132,7 @@ beforeEach(async () => {
 - **Web Audio API**: `webaudio/sound/click` / `accelarateOsc` / `gpsOsc` / `webaudio/init/initAudio`（実AudioContext接続）。`bass` / `feedback` / `metronome` / `simulate` / `sinewave` / `whitenoise` / `applyGlobalGain` は state とモックノードで検証済み。
 - **WebSocket / SocketFacade**: `connectWebSocket` / `cmdMessage` / `SocketFacade.{constructor,_connect,emit,connect}`（クラスメソッド）
 - **MediaStream / Recording**: `recording/*` / `scriptProcessor/*` / `stream/init/initAudioStream` / `stream/play/playAudioStream` / `stream/play/streamPlay` / `stream/socketFromServer/*` / `stream/chatReq`
-- **WebRTC / face-api**: `faceApi/index` / `initialize.ts` / `initializeSnowleopard.ts`
+- **WebRTC / face-api**: `faceApi/index` / `initialize.ts` / `initializeSnowleopard.ts`（`faceApi/tracking` の純粋関数はテスト対象）
 - **navigator API**: `gps/index`（Geolocation） / `sensor/index`（DeviceMotionEvent）
 - **その他**: `voice/index`（未使用の speechSynthesis ヘルパー。`voice.ts` 本体は `test/voice/voice.test.ts` でテスト） / `clientMode/clockMode` / `socket.ts` / `cmd/*` / `quantize/quantizePlay` / `quantize/old_setQuantize`
 

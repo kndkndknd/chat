@@ -26,7 +26,7 @@ import { chatReq, recordReqFromServer, streamPlay, playAudioStream } from "./str
 import { setGainUI } from "./ui/gainUI";
 import { applyGlobalGain } from "./webaudio/params/applyGlobalGain";
 import { wholeCmd } from "./cmd/wholeCmd";
-import { initFaceDetection, stopFaceDetection, blockFaceDetection } from "./faceApi";
+import { initFaceDetection, stopFaceDetection } from "./faceApi";
 import { recordAll, uploadRecording, playRecording } from "./mediaRecorder";
 import { bpmFromServer } from "./quantize/bpmFromServer";
 import {
@@ -431,14 +431,6 @@ export const socket = (): void => {
   socketState.socket.on("personDetectFromServer", () => {
     flickering();
   });
-
-  // faceDetectScenario 実行中〜終了後の一定時間、顔認識をブロックする。
-  socketState.socket.on(
-    "faceDetectBlockFromServer",
-    (data: { durationMs: number }) => {
-      blockFaceDetection(data.durationMs);
-    },
-  );
 
   socketState.socket.on(
     "clientSettingsFromServer",
