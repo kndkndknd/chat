@@ -146,6 +146,12 @@ describe("splitSpace", () => {
     expect(uploadStream).toHaveBeenCalledWith(["UPLOAD", "OTHER"]);
   });
 
+  it("UPLOAD はマスク済みストリームを拒否する", async () => {
+    await splitSpace(["UPLOAD", "PLAYBACK_MASKED"], "c1");
+
+    expect(uploadStream).not.toHaveBeenCalled();
+  });
+
   it("UPLOAD中は同じストリームの二重UPLOADを拒否する", async () => {
     beginUpload("DUP");
 

@@ -18,6 +18,7 @@ import { sampleRateRandomize } from "./sampleRateRandomize";
 import { gridTimeoutVal } from "./gridTimeoutVal";
 import { chatEmit, chatReqEmit, erasePrintEmit } from "../socket/ioEmit";
 import { tileMeta } from "../clientSetting/tileLayout";
+import { isMaskedStreamName } from "../faceMask/streamName";
 
 export const chatReceive = async (
   buffer?: buffStateType
@@ -25,6 +26,10 @@ export const chatReceive = async (
   if (buffer !== undefined) {
     if (buffer.source !== "CHAT" && !streamList.includes(buffer.source)) {
       console.warn("rejected unknown stream source:", buffer.source);
+      return;
+    }
+    if (isMaskedStreamName(buffer.source)) {
+      console.warn("rejected read-only masked stream source:", buffer.source);
       return;
     }
     switch (buffer.source) {

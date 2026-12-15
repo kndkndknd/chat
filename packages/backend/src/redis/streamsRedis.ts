@@ -1,5 +1,6 @@
 import { redis } from "./client";
 import { buffStateType } from "../../../../types";
+import { getMaskedBaseStream } from "../faceMask/streamName";
 
 const KEYS_SET = "streams:keys";
 
@@ -84,13 +85,12 @@ export function serializeStream(buff: buffStateType): string {
   });
 }
 
-export function deserializeStream(raw: string): buffStateType {
-  const obj = JSON.parse(raw);
+const toBuffState = (obj: any, video: unknown): buffStateType => {
   const buf = Buffer.from(obj.audio, "base64");
   return {
     source: obj.source,
     audio: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
-    video: obj.video,
+    video: video as string,
     bufferSize: obj.bufferSize,
     duration: obj.duration,
     from: obj.from,
@@ -101,7 +101,29 @@ export function deserializeStream(raw: string): buffStateType {
     recorderIndex: obj.recorderIndex,
     id: obj.id,
   };
+};
+
+export function deserializeStream(raw: string): buffStateType {
+  const obj = JSON.parse(raw);
+  return toBuffState(obj, obj.video);
 }
+
+const deserializeStreamFor = (
+  raw: string,
+  useMaskedVideo: boolean,
+): buffStateType => {
+  const obj = JSON.parse(raw);
+  const video =
+    useMaskedVideo &&
+    typeof obj.maskedVideo === "string" &&
+    obj.maskedVideo.length > 0
+      ? obj.maskedVideo
+      : obj.video;
+  return toBuffState(obj, video);
+};
+
+const resolveBaseStream = (name: string): string =>
+  getMaskedBaseStream(name) ?? name;
 
 export const streamsRedis = {
   async hasKey(name: string): Promise<boolean> {
@@ -142,18 +164,20 @@ export const streamsRedis = {
   },
 
   async get(name: string, index: number): Promise<buffStateType | null> {
-    const raw = await redis.lindex(buffKey(name), index);
-    return raw !== null ? deserializeStream(raw) : null;
+    const base = getMaskedBaseStream(name);
+    const raw = await redis.lindex(buffKey(base ?? name), index);
+    return raw !== null ? deserializeStreamFor(raw, base !== null) : null;
   },
 
   // 生JSONをそのまま返す。顔マスクでは audio の Base64 を
-  // ArrayBuffer へ変換し直さず、video だけを差し替えるために使う。
+  // ArrayBuffer へ変換し直さず、別フィールドへ保存するために使う。
   async getRaw(name: string, index: number): Promise<string | null> {
-    return redis.lindex(buffKey(name), index);
+    return redis.lindex(buffKey(resolveBaseStream(name)), index);
   },
 
-  // video をマスク済みJPEGへ置き換え、再実行時のスキップ用マーカーを付ける。
-  // video が null のときは画像を変更せず、顔0件などの処理済み状態だけを記録する。
+  // マスク済みJPEGと処理状態を元の video とは別フィールドへ保存する。
+  // 元の video は変更しない。video が null のときは maskedVideo を消し、
+  // 顔0件などの処理済み状態だけを記録する。
   // リスト長は変えないため、meta の位置対応は維持される。
   async setMaskedVideo(
     name: string,
@@ -161,21 +185,50 @@ export const streamsRedis = {
     video: string | null,
     status: "masked" | "no_face" = "masked",
   ): Promise<void> {
-    const raw = await redis.lindex(buffKey(name), index);
+    const target = resolveBaseStream(name);
+    const raw = await redis.lindex(buffKey(target), index);
     if (raw === null) {
       throw new Error(`stream entry not found: ${name}[${index}]`);
     }
     const obj = JSON.parse(raw);
     if (video !== null) {
-      obj.video = video;
+      obj.maskedVideo = video;
+    } else {
+      delete obj.maskedVideo;
     }
-    obj.faceMasked = true;
     obj.faceMaskStatus = status;
-    await redis.lset(buffKey(name), index, JSON.stringify(obj));
+    await redis.lset(buffKey(target), index, JSON.stringify(obj));
+  },
+
+  // マスク済みデータだけを削除し、元エントリと video は残す。
+  async clearMaskedFields(name: string): Promise<void> {
+    const target = resolveBaseStream(name);
+    const raws = await redis.lrange(buffKey(target), 0, -1);
+    for (let i = 0; i < raws.length; i++) {
+      let obj: any;
+      try {
+        obj = JSON.parse(raws[i]);
+      } catch {
+        continue;
+      }
+      if (typeof obj !== "object" || obj === null || Array.isArray(obj)) {
+        continue;
+      }
+      let changed = false;
+      for (const field of ["maskedVideo", "faceMaskStatus", "faceMasked"]) {
+        if (Object.prototype.hasOwnProperty.call(obj, field)) {
+          delete obj[field];
+          changed = true;
+        }
+      }
+      if (changed) {
+        await redis.lset(buffKey(target), i, JSON.stringify(obj));
+      }
+    }
   },
 
   async getLength(name: string): Promise<number> {
-    return redis.llen(buffKey(name));
+    return redis.llen(buffKey(resolveBaseStream(name)));
   },
 
   async shift(name: string): Promise<buffStateType | null> {
@@ -184,6 +237,11 @@ export const streamsRedis = {
   },
 
   async clear(name: string): Promise<void> {
+    const maskedBase = getMaskedBaseStream(name);
+    if (maskedBase !== null) {
+      await this.clearMaskedFields(maskedBase);
+      return;
+    }
     await Promise.all([
       redis.del(buffKey(name)),
       redis.del(metaKey(name)),
@@ -191,7 +249,8 @@ export const streamsRedis = {
   },
 
   async getRandom(name: string): Promise<buffStateType | null> {
-    const len = await redis.llen(buffKey(name));
+    const target = resolveBaseStream(name);
+    const len = await redis.llen(buffKey(target));
     if (len === 0) return null;
     return this.get(name, Math.floor(Math.random() * len));
   },
@@ -221,9 +280,10 @@ export const streamsRedis = {
     name: string,
     timestamp: number,
   ): Promise<{ entry: buffStateType; firstIndex: number } | null> {
-    const raws = await redis.lrange(buffKey(name), 0, -1);
+    const base = getMaskedBaseStream(name);
+    const raws = await redis.lrange(buffKey(base ?? name), 0, -1);
     if (raws.length === 0) return null;
-    const entries = raws.map(deserializeStream);
+    const entries = raws.map((raw) => deserializeStreamFor(raw, base !== null));
     if (entries.every((e) => e.timestamp === undefined)) return null;
 
     let closestDiff = Infinity;
@@ -273,20 +333,22 @@ export const streamsRedis = {
   // 旧データ（meta 未作成）や手動スクリプトで main を書き換えた場合は
   // ここで一度だけ meta を再構築する。
   async ensureMeta(name: string): Promise<void> {
+    const target = resolveBaseStream(name);
     const [buffLen, metaLen] = await Promise.all([
-      redis.llen(buffKey(name)),
-      redis.llen(metaKey(name)),
+      redis.llen(buffKey(target)),
+      redis.llen(metaKey(target)),
     ]);
     if (buffLen === metaLen) return;
     if (buffLen === 0) {
-      if (metaLen > 0) await redis.del(metaKey(name));
+      if (metaLen > 0) await redis.del(metaKey(target));
       return;
     }
-    await this.rebuildMeta(name);
+    await this.rebuildMeta(target);
   },
 
   async rebuildMeta(name: string): Promise<void> {
-    const raws = await redis.lrange(buffKey(name), 0, -1);
+    const target = resolveBaseStream(name);
+    const raws = await redis.lrange(buffKey(target), 0, -1);
     const metas = raws.map((raw) => {
       try {
         const obj = JSON.parse(raw);
@@ -300,17 +362,18 @@ export const streamsRedis = {
       }
     });
     // 再構築中の push と競合した場合は長さ不一致が残るので、次回また再構築される。
-    await redis.del(metaKey(name));
+    await redis.del(metaKey(target));
     const CHUNK = 1000;
     for (let i = 0; i < metas.length; i += CHUNK) {
-      await redis.rpush(metaKey(name), ...metas.slice(i, i + CHUNK));
+      await redis.rpush(metaKey(target), ...metas.slice(i, i + CHUNK));
     }
-    console.log(`[streamsRedis] rebuilt meta: ${name} (${metas.length} entries)`);
+    console.log(`[streamsRedis] rebuilt meta: ${target} (${metas.length} entries)`);
   },
 
   async readMeta(name: string): Promise<streamMetaType[]> {
-    await this.ensureMeta(name);
-    const raws = await redis.lrange(metaKey(name), 0, -1);
+    const target = resolveBaseStream(name);
+    await this.ensureMeta(target);
+    const raws = await redis.lrange(metaKey(target), 0, -1);
     return raws.map(parseStreamMeta);
   },
 

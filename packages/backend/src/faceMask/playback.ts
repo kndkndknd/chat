@@ -9,7 +9,9 @@ import {
   type FaceMaskProviderResult,
 } from "./provider";
 import { FaceMaskSidecarError } from "./sidecarClient";
+import { registerMaskedStream } from "./maskedStream";
 import { isFaceMaskRunning, setFaceMaskRunning } from "./state";
+import { isMaskedStreamName } from "./streamName";
 import type { FaceMaskTargetStream } from "./types";
 
 export const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
@@ -34,6 +36,7 @@ export type FaceMaskPlaybackDeps = {
     video: string | null,
     status: "masked" | "no_face",
   ) => Promise<void>;
+  registerMaskedStream: (stream: string) => Promise<void>;
   mask: (input: FaceMaskProviderInput) => Promise<FaceMaskProviderResult>;
   emit: (text: string, timeout?: boolean, target?: string) => void;
   now: () => number;
@@ -78,6 +81,7 @@ const defaultDeps: FaceMaskPlaybackDeps = {
   getRaw: (name, index) => streamsRedis.getRaw(name, index),
   setMaskedVideo: (name, index, video, status) =>
     streamsRedis.setMaskedVideo(name, index, video, status),
+  registerMaskedStream: (stream) => registerMaskedStream(stream),
   mask: (input) => faceMaskProvider.mask(input),
   emit: (text, timeout, target) => stringEmit(text, timeout, target),
   now: () => Date.now(),
@@ -135,10 +139,11 @@ const readEntry = async (
 
 /**
  * 対象ストリーム（PLAYBACK / TIMELAPSE）の全エントリを順にマスクし、
- * video を置き換える。
+ * video を上書きせず maskedVideo / faceMaskStatus へ保存する。
+ * 実行時に対象ストリームの <stream>_MASKED を再生用ストリームとして登録する。
  *
  * - 実行開始時の LLEN をスナップショットする
- * - faceMasked: true、または faceMaskStatus が処理済みのエントリはスキップする
+ * - faceMaskStatus が処理済み（または旧 faceMasked: true）のエントリはスキップする
  * - video が空ならスキップする
  * - 1枚単位のマスク失敗はスキップし、最後に FACEMASK DONE を送る
  * - 非JPEG、Redisエラー、JSON破損は停止して FACEMASK ERROR を送る
@@ -167,6 +172,10 @@ export const startFaceMaskStream = async (
 
   try {
     started = deps.now();
+    if (isMaskedStreamName(stream)) {
+      deps.emit("FACEMASK ERROR INVALID_STREAM", true);
+      return null;
+    }
     if (deps.isStreamUploading(stream)) {
       deps.emit("FACEMASK ERROR UPLOAD_IN_PROGRESS", true);
       return null;
@@ -185,6 +194,11 @@ export const startFaceMaskStream = async (
 
     // プロバイダが使えない場合は再生を止める前に失敗させる。
     await deps.ensureReady();
+    try {
+      await deps.registerMaskedStream(stream);
+    } catch {
+      throw new FaceMaskFatalError("REDIS_ERROR");
+    }
     deps.stopStream(stream);
     total = await readTotal(deps, stream);
 
@@ -202,9 +216,9 @@ export const startFaceMaskStream = async (
       }
 
       if (
-        entry.faceMasked === true ||
         entry.faceMaskStatus === "masked" ||
-        entry.faceMaskStatus === "no_face"
+        entry.faceMaskStatus === "no_face" ||
+        entry.faceMasked === true
       ) {
         skippedMasked += 1;
         continue;

@@ -73,6 +73,10 @@ import {
   getFaceMaskRunningStream,
   isFaceMaskRunning,
 } from "../../faceMask/state";
+import {
+  isMaskedStreamName,
+  toMaskedStreamName,
+} from "../../faceMask/streamName";
 
 
 export const splitSpace = async (
@@ -100,7 +104,9 @@ export const splitSpace = async (
       stringArr[0] === "CLEAR" &&
       (stringArr[1] === "BUFFER" ||
         stringArr[1] === "REDIS" ||
-        (runningStream !== null && stringArr[1] === runningStream))
+        (runningStream !== null &&
+          (stringArr[1] === runningStream ||
+            stringArr[1] === toMaskedStreamName(runningStream))))
     ) {
       stringEmit(`CLEAR ${stringArr[1]}: FACEMASK RUNNING`, true, source);
       return;
@@ -452,6 +458,10 @@ export const splitSpace = async (
     }
   } else if (stringArr[0] === "UPLOAD" && stringArr.length == 2) {
     const streamName = stringArr[1];
+    if (isMaskedStreamName(streamName)) {
+      stringEmit(`UPLOAD ${streamName}: MASKED STREAM IS READ ONLY`, true, source);
+      return;
+    }
     if (!beginUpload(streamName)) {
       stringEmit(`UPLOAD ${streamName}: ALREADY UPLOADING`, true, source);
       return;

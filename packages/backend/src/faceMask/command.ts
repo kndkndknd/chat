@@ -1,6 +1,7 @@
 import { stringEmit } from "../socket/ioEmit";
 import { startFaceMaskStream } from "./playback";
 import { getFaceMaskRunningStream } from "./state";
+import { toMaskedStreamName } from "./streamName";
 import { isFaceMaskTargetStream } from "./types";
 
 const USAGE = "FACEMASK: usage FACEMASK <stream>";
@@ -39,6 +40,7 @@ export const isStreamCommandBlocked = (args: string[]): boolean => {
 
   const first = args[0];
   const second = args[1];
+  const maskedStream = toMaskedStreamName(stream);
 
   if (first === stream) {
     if (stream === "TIMELAPSE") {
@@ -47,7 +49,10 @@ export const isStreamCommandBlocked = (args: string[]): boolean => {
     return true;
   }
 
-  if (second !== stream) return false;
+  // マスク済みストリームは元ストリームのデータを読むため、実行中は再生しない。
+  if (first === maskedStream) return true;
+
+  if (second !== stream && second !== maskedStream) return false;
   if (first === "ALL" || first === "PA") return true;
   return typeof first === "string" && /^[0-9,\-]+$/.test(first);
 };

@@ -139,7 +139,7 @@ pnpm install
 | `PREVIOUS` / `PREV` | 直前の再生内容を再実行。 |
 | `RECORD` / `REC` | クライアント側で映像・音声を保持（録画要求）。 |
 | `PLAYBACK` / `PLAYBACK <端末index>` | 保持した映像・音声を再生。引数ありは指定端末が録音したバッファのみを再生。 |
-| `FACEMASK <stream>` | 対象ストリーム（`PLAYBACK` / `TIMELAPSE` / `UPLOAD`・`RECORD AS` の追加ストリーム）の全画像を白抜きして置換。プロバイダは `FACEMASK_PROVIDER`（既定 sidecar）。実行中は対象ストリームの再生不可。完了時に `FACEMASK DONE` を表示。 |
+| `FACEMASK <stream>` | 対象ストリーム（`PLAYBACK` / `TIMELAPSE` / `UPLOAD`・`RECORD AS` の追加ストリーム）の全画像を白抜きし、元データを残したまま `maskedVideo` として保存。`<stream>_MASKED` を再生専用ストリームとして登録。プロバイダは `FACEMASK_PROVIDER`（既定 sidecar）。実行中は対象ストリームと `<stream>_MASKED` の再生不可。完了時に `FACEMASK DONE` を表示。 |
 | `VIDEOBUFFER` | 対象端末で 10 秒録画し、バックエンド (Redis) に直近 1 本を保持。 |
 | `PLAYVIDEOBUFFER` | 保持した録画を対象端末で再生。 |
 | `TIMELAPSE` | クライアントが定期送信している映像・音声を受信して再生。 |

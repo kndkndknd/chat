@@ -9,6 +9,7 @@ import {
   setPlaybackFilter,
 } from "../stream/playbackFilter";
 import { getFaceMaskRunningStream } from "../faceMask/state";
+import { isStreamBlockedByFaceMask } from "../faceMask/streamName";
 
 export const execStreamPreparation = async (
   source: string,
@@ -19,7 +20,7 @@ export const execStreamPreparation = async (
   forcedTarget?: string,
   recorderIndex?: number,
 ): Promise<void> => {
-  if (source === getFaceMaskRunningStream()) {
+  if (isStreamBlockedByFaceMask(source, getFaceMaskRunningStream())) {
     console.log(`[faceMask] ${source} playback blocked`);
     return;
   }

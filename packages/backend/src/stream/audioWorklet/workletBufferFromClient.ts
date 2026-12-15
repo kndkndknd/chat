@@ -3,6 +3,7 @@ import { chatReceive } from "../chatReceive";
 import { buffStateType } from "../../../../../types";
 import { pushStateStream } from "../pushStateStream";
 import { streamState, clientState } from "../../state";
+import { isMaskedStreamName } from "../../faceMask/streamName";
 
 export const workletBufferFromClient = async (
   data: {
@@ -16,6 +17,10 @@ export const workletBufferFromClient = async (
 ) => {
   if (data.source !== "CHAT" && !streamList.includes(data.source)) {
     console.warn("rejected unknown stream source:", data.source);
+    return;
+  }
+  if (isMaskedStreamName(data.source)) {
+    console.warn("rejected read-only masked stream source:", data.source);
     return;
   }
 

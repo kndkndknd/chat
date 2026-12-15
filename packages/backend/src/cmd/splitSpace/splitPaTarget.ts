@@ -12,6 +12,7 @@ import { splitQuantize } from "./splitQuantize";
 import { numPaSwitch } from "./numPaSwitch";
 import { pickupPaCmdTarget } from "../pickupCmdTarget";
 import { getFaceMaskRunningStream } from "../../faceMask/state";
+import { isStreamBlockedByFaceMask } from "../../faceMask/streamName";
 
 
 
@@ -44,7 +45,7 @@ export const splitPaTarget = (
       stringEmit("target is not PA client")
     }
   } else if (streamList.includes(stringArr[1])) {
-    if (stringArr[1] === getFaceMaskRunningStream()) {
+    if (isStreamBlockedByFaceMask(stringArr[1], getFaceMaskRunningStream())) {
       console.log(`[faceMask] ${stringArr[1]} playback blocked`);
       return;
     }

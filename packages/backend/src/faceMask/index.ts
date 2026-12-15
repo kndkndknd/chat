@@ -41,3 +41,11 @@ export {
   isFaceMaskTargetStream,
   type FaceMaskTargetStream,
 } from "./types";
+export {
+  MASKED_STREAM_SUFFIX,
+  getMaskedBaseStream,
+  isMaskedStreamName,
+  isStreamBlockedByFaceMask,
+  toMaskedStreamName,
+} from "./streamName";
+export { registerMaskedStream } from "./maskedStream";

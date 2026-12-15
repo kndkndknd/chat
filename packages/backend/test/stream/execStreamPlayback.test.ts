@@ -204,6 +204,15 @@ describe("execStream の再生絞り込み", () => {
     expect(state.currentState.stream.PLAYBACK).not.toBe(true);
   });
 
+  test("FACEMASK 実行中は PLAYBACK_MASKED も送出しない", async () => {
+    setFaceMaskRunning(true, "PLAYBACK");
+
+    await execStream("PLAYBACK_MASKED");
+
+    expect(streamsRedisMock.get).not.toHaveBeenCalled();
+    expect(streamEmitMock).not.toHaveBeenCalled();
+  });
+
   test("絞り込み無しは従来どおりグローバル index で再生する", async () => {
     setPlaybackFilter({ kind: "recorderIndex", index: 9 });
 

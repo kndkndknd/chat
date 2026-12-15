@@ -21,7 +21,7 @@ describe("streamsRedis getRaw / setMaskedVideo", () => {
     expect(redisMock.lindex).toHaveBeenCalledWith(buffKey("PLAYBACK"), 2);
   });
 
-  test("setMaskedVideo は video だけを置換し faceMasked を付ける", async () => {
+  test("setMaskedVideo は元の video を残し maskedVideo と faceMaskStatus を追加する", async () => {
     redisMock.lindex.mockResolvedValueOnce(
       JSON.stringify({
         source: "PLAYBACK",
@@ -44,21 +44,24 @@ describe("streamsRedis getRaw / setMaskedVideo", () => {
     const [key, index, value] = redisMock.lset.mock.calls[0];
     expect(key).toBe(buffKey("PLAYBACK"));
     expect(index).toBe(3);
-    expect(JSON.parse(value)).toMatchObject({
+    const saved = JSON.parse(value);
+    expect(saved).toMatchObject({
       source: "PLAYBACK",
-      video: "data:image/jpeg;base64,new",
+      video: "data:image/jpeg;base64,old",
+      maskedVideo: "data:image/jpeg;base64,new",
       audio: "AAAA",
       bufferSize: 8192,
-      faceMasked: true,
       faceMaskStatus: "masked",
     });
+    expect("faceMasked" in saved).toBe(false);
   });
 
-  test("video が null なら画像を変えず no_face を記録する", async () => {
+  test("video が null なら maskedVideo を消し no_face を記録する", async () => {
     redisMock.lindex.mockResolvedValueOnce(
       JSON.stringify({
         source: "PLAYBACK",
         video: "data:image/jpeg;base64,original",
+        maskedVideo: "stale",
         audio: "AAAA",
       }),
     );
@@ -69,9 +72,10 @@ describe("streamsRedis getRaw / setMaskedVideo", () => {
     const [, , value] = redisMock.lset.mock.calls[0];
     expect(JSON.parse(value)).toMatchObject({
       video: "data:image/jpeg;base64,original",
-      faceMasked: true,
       faceMaskStatus: "no_face",
     });
+    expect("maskedVideo" in JSON.parse(value)).toBe(false);
+    expect("faceMasked" in JSON.parse(value)).toBe(false);
   });
 
   test("エントリが無ければ LSET しない", async () => {
@@ -81,5 +85,104 @@ describe("streamsRedis getRaw / setMaskedVideo", () => {
       streamsRedis.setMaskedVideo("PLAYBACK", 0, "new"),
     ).rejects.toThrow("stream entry not found");
     expect(redisMock.lset).not.toHaveBeenCalled();
+  });
+});
+
+describe("streamsRedis masked stream", () => {
+  test("PLAYBACK_MASKED は元リストを読み、maskedVideo があれば video に使う", async () => {
+    redisMock.lindex.mockResolvedValueOnce(
+      JSON.stringify({
+        source: "PLAYBACK",
+        audio: "AAAA",
+        video: "data:image/jpeg;base64,original",
+        maskedVideo: "data:image/jpeg;base64,masked",
+        faceMaskStatus: "masked",
+        bufferSize: 8192,
+        duration: 0.1,
+      }),
+    );
+
+    const entry = await streamsRedis.get("PLAYBACK_MASKED", 0);
+
+    expect(redisMock.lindex).toHaveBeenCalledWith(buffKey("PLAYBACK"), 0);
+    expect(entry?.video).toBe("data:image/jpeg;base64,masked");
+  });
+
+  test("maskedVideo が無いフレームは元の video を使う", async () => {
+    redisMock.lindex.mockResolvedValueOnce(
+      JSON.stringify({
+        source: "PLAYBACK",
+        audio: "AAAA",
+        video: "data:image/jpeg;base64,original",
+        faceMaskStatus: "no_face",
+        bufferSize: 8192,
+        duration: 0.1,
+      }),
+    );
+
+    const entry = await streamsRedis.get("PLAYBACK_MASKED", 0);
+
+    expect(entry?.video).toBe("data:image/jpeg;base64,original");
+  });
+
+  test("PLAYBACK_MASKED の長さ・meta は元ストリームを参照する", async () => {
+    redisMock.llen.mockResolvedValueOnce(3);
+    const length = await streamsRedis.getLength("PLAYBACK_MASKED");
+    expect(length).toBe(3);
+    expect(redisMock.llen).toHaveBeenCalledWith(buffKey("PLAYBACK"));
+
+    redisMock.llen.mockResolvedValueOnce(1);
+    redisMock.llen.mockResolvedValueOnce(1);
+    redisMock.lrange.mockResolvedValueOnce([
+      JSON.stringify({ r: 2, c: 1, t: 100 }),
+    ]);
+
+    await expect(streamsRedis.readMeta("PLAYBACK_MASKED")).resolves.toEqual([
+      { recordIndex: 2, recorderIndex: 1, timestamp: 100 },
+    ]);
+    expect(redisMock.lrange).toHaveBeenCalledWith(
+      "streams:PLAYBACK:meta",
+      0,
+      -1,
+    );
+  });
+
+  test("CLEAR PLAYBACK_MASKED はマスク済みフィールドだけ削除する", async () => {
+    redisMock.lrange.mockResolvedValueOnce([
+      JSON.stringify({
+        source: "PLAYBACK",
+        audio: "AAAA",
+        video: "original",
+        maskedVideo: "masked",
+        faceMaskStatus: "masked",
+      }),
+      JSON.stringify({
+        source: "PLAYBACK",
+        audio: "BBBB",
+        video: "original2",
+      }),
+    ]);
+    redisMock.lset.mockResolvedValue("OK");
+
+    await streamsRedis.clear("PLAYBACK_MASKED");
+
+    expect(redisMock.del).not.toHaveBeenCalled();
+    expect(redisMock.lset).toHaveBeenCalledTimes(1);
+    const [key, index, value] = redisMock.lset.mock.calls[0];
+    expect(key).toBe(buffKey("PLAYBACK"));
+    expect(index).toBe(0);
+    const saved = JSON.parse(value);
+    expect(saved.video).toBe("original");
+    expect("maskedVideo" in saved).toBe(false);
+    expect("faceMaskStatus" in saved).toBe(false);
+  });
+
+  test("CLEAR PLAYBACK は従来どおり元データを削除する", async () => {
+    redisMock.del.mockResolvedValueOnce(1);
+
+    await streamsRedis.clear("PLAYBACK");
+
+    expect(redisMock.del).toHaveBeenCalledWith(buffKey("PLAYBACK"));
+    expect(redisMock.del).toHaveBeenCalledWith("streams:PLAYBACK:meta");
   });
 });

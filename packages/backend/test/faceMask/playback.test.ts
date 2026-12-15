@@ -25,6 +25,7 @@ const makeDeps = (
     return typeof entry === "string" ? entry : JSON.stringify(entry);
   }),
   setMaskedVideo: vi.fn(async () => undefined),
+  registerMaskedStream: vi.fn(async () => undefined),
   mask: vi.fn(async ({ base64 }) => ({
     masked: true,
     imageBase64: `masked-${base64}`,
@@ -52,7 +53,7 @@ describe("startFaceMaskPlayback", () => {
     vi.restoreAllMocks();
   });
 
-  test("未マスクのフレームだけを置換し、空と処理済みをスキップする", async () => {
+  test("未マスクのフレームだけを別データとして保存し、空と処理済みをスキップする", async () => {
     const entries: Entry[] = [
       { video: jpeg("AAA") },
       { video: jpeg("BBB"), faceMasked: true },
@@ -65,6 +66,7 @@ describe("startFaceMaskPlayback", () => {
     const result = await startFaceMaskPlayback("c1", deps);
 
     expect(deps.ensureReady).toHaveBeenCalledTimes(1);
+    expect(deps.registerMaskedStream).toHaveBeenCalledWith("PLAYBACK");
     expect(deps.stopStream).toHaveBeenCalledWith("PLAYBACK");
     expect(deps.setMaskedVideo).toHaveBeenCalledWith(
       "PLAYBACK",
@@ -159,6 +161,37 @@ describe("startFaceMaskPlayback", () => {
     expect(deps.stopStream).not.toHaveBeenCalled();
     expect(deps.emit).toHaveBeenCalledWith(
       "FACEMASK ERROR UPLOAD_IN_PROGRESS",
+      true,
+    );
+  });
+
+  test("マスク済みストリーム名は INVALID_STREAM で拒否する", async () => {
+    const deps = makeDeps([{ video: jpeg("AAA") }]);
+
+    const result = await startFaceMaskStream("PLAYBACK_MASKED", "c1", deps);
+
+    expect(result).toBeNull();
+    expect(deps.registerMaskedStream).not.toHaveBeenCalled();
+    expect(deps.stopStream).not.toHaveBeenCalled();
+    expect(deps.emit).toHaveBeenCalledWith(
+      "FACEMASK ERROR INVALID_STREAM",
+      true,
+    );
+  });
+
+  test("masked stream の登録失敗は REDIS_ERROR", async () => {
+    const deps = makeDeps([{ video: jpeg("AAA") }], {
+      registerMaskedStream: vi.fn(async () => {
+        throw new Error("redis down");
+      }),
+    });
+
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
+
+    expect(result).toBeNull();
+    expect(deps.stopStream).not.toHaveBeenCalled();
+    expect(deps.emit).toHaveBeenCalledWith(
+      "FACEMASK ERROR REDIS_ERROR",
       true,
     );
   });

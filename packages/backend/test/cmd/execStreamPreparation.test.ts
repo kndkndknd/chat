@@ -124,6 +124,9 @@ describe("execStreamPreparation", () => {
     await execStreamPreparation("TIMELAPSE", "requester");
     expect(execStreamMock).not.toHaveBeenCalled();
 
+    await execStreamPreparation("TIMELAPSE_MASKED", "requester");
+    expect(execStreamMock).not.toHaveBeenCalled();
+
     // 対象外の PLAYBACK は通常どおり準備できる。
     await execStreamPreparation("PLAYBACK", "requester");
     expect(execStreamMock).toHaveBeenCalledTimes(1);

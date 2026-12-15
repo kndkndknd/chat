@@ -17,6 +17,7 @@ import { tileMeta } from "../clientSetting/tileLayout";
 import { randomRateForStream } from "./sampleRateRandomize";
 import { clearPlaybackFilter } from "./playbackFilter";
 import { getFaceMaskRunningStream } from "../faceMask/state";
+import { isStreamBlockedByFaceMask } from "../faceMask/streamName";
 
 // バッファ取得結果から送出用の最小フィールドを組み立てる。
 // 取得できなかった場合は basisBufferSize の無音で埋める（従来動作）。
@@ -66,7 +67,7 @@ export const execStream = async (
   target?: string,
   recorderIndex?: number,
 ) => {
-  if (source === getFaceMaskRunningStream()) {
+  if (isStreamBlockedByFaceMask(source, getFaceMaskRunningStream())) {
     console.log(`[faceMask] ${source} playback blocked`);
     return;
   }

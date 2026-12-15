@@ -1,7 +1,9 @@
 # FACEMASK（PLAYBACK / TIMELAPSE / UPLOAD）
 
 `PLAYBACK` / `TIMELAPSE`、または `UPLOAD` / `RECORD AS` で追加されたストリームの
-全画像を白抜きし、Redis 上の `video` をマスク済みJPEGへ置き換える機能。
+全画像を白抜きし、元の `video` を残したまま別フィールド `maskedVideo` へ保存する機能。
+実行時に `<stream>_MASKED`（例: `PLAYBACK_MASKED`）を再生専用ストリームとして登録し、
+通常の再生コマンドで明示的に再生できる。
 
 画像処理プロバイダは `FACEMASK_PROVIDER` で選択する。
 
@@ -10,7 +12,8 @@
 
 - Status: 実装済み
 - 対象: `PLAYBACK` / `TIMELAPSE` / `UPLOAD`・`RECORD AS` で追加されたストリーム
-- 対象外: `CHAT` / `INTERNET` / 存在しないストリーム
+- 再生専用: `<stream>_MASKED`（`PLAYBACK_MASKED` / `TIMELAPSE_MASKED` / `<UPLOAD名>_MASKED`）
+- 対象外: `CHAT` / `INTERNET` / 存在しないストリーム / `<stream>_MASKED`
 - 実行環境: Linux sidecar（Docker）または macOS + Swift
 
 ---
@@ -27,7 +30,7 @@ FACEMASK <UPLOAD/RECORD AS のストリーム名>
 - ストリーム名は1トークンで指定する。
 - `streamList` に存在し、Redis の `streams:keys` に登録されている
   再生可能ストリームだけを対象にする。
-- 存在しないストリーム、`CHAT`、`INTERNET` は
+- 存在しないストリーム、`CHAT`、`INTERNET`、`<stream>_MASKED` は
   `FACEMASK ERROR INVALID_STREAM` を返す。
 - 音声のみのUPLOADストリームは全フレームの `video` が空なので、
   スキップして `FACEMASK DONE` になる。
@@ -36,17 +39,31 @@ FACEMASK <UPLOAD/RECORD AS のストリーム名>
 - 全件処理後、全端末へ `FACEMASK DONE` を送信する。
 - 致命的エラー時は `FACEMASK ERROR <index> <code>` を送信し、`DONE` は送らない。
 
+### マスク済みストリームの再生
+
+- `FACEMASK <stream>` 実行時に `<stream>_MASKED` を `streams:keys` と state に登録する。
+- `PLAYBACK_MASKED` / `ALL PLAYBACK_MASKED` / `<n> PLAYBACK_MASKED` /
+  `PA PLAYBACK_MASKED` など、通常の再生コマンドで再生できる。
+- 各フレームは元ストリームの同じ位置から読み、`maskedVideo` があればそれを `video`
+  として送出する。`no_face`・未処理・失敗フレームは元の `video` を送出する。
+- `<stream>_MASKED` は再生専用。`UPLOAD <stream>_MASKED` は
+  `UPLOAD <stream>: MASKED STREAM IS READ ONLY` で拒否し、
+  `FACEMASK <stream>_MASKED` は `FACEMASK ERROR INVALID_STREAM` を返す。
+- `CLEAR <stream>` / `CLEAR BUFFER` / `CLEAR REDIS` / `INIT` は元データと一緒に
+  マスク済みデータも削除する。`CLEAR <stream>_MASKED` は元エントリを残し、
+  `maskedVideo` / `faceMaskStatus` だけを削除する。
+
 ### 実行中の対象ストリームロック
 
-`FACEMASK <stream>` 実行中は、そのストリームの再生開始を無効化する。
+`FACEMASK <stream>` 実行中は、そのストリームと `<stream>_MASKED` の再生開始を無効化する。
 
 対象ストリームの再生コマンド:
 
-- `PLAYBACK` / `TIMELAPSE` / `<UPLOAD名>`
+- `PLAYBACK` / `TIMELAPSE` / `<UPLOAD名>` / `<stream>_MASKED`
 - `PLAYBACK <client index>` / `TIMELAPSE <client index>`
-- `ALL PLAYBACK` / `ALL TIMELAPSE` / `ALL <UPLOAD名>`
-- `<n> PLAYBACK` / `<n> TIMELAPSE` / `<n> <UPLOAD名>`
-- `PA PLAYBACK` / `PA TIMELAPSE` / `PA <UPLOAD名>`
+- `ALL PLAYBACK` / `ALL TIMELAPSE` / `ALL <UPLOAD名>` / `ALL <stream>_MASKED`
+- `<n> PLAYBACK` / `<n> TIMELAPSE` / `<n> <UPLOAD名>` / `<n> <stream>_MASKED`
+- `PA PLAYBACK` / `PA TIMELAPSE` / `PA <UPLOAD名>` / `PA <stream>_MASKED`
 - `PREVIOUS` / `+` 由来の再生
 - `streamReqFromClient` の継続要求
 
@@ -65,9 +82,10 @@ UPLOAD開始時にストリーム名をプロセス内へ記録し、完了時�
 `STOP` / `STOP PLAYBACK` / `STOP TIMELAPSE` は許可する。`STOP` は音声・ストリームを
 止めるが、`FACEMASK` ジョブ自体は継続する。
 
-`CLEAR PLAYBACK` / `CLEAR TIMELAPSE`（実行中の対象） / `CLEAR BUFFER` /
-`CLEAR REDIS` / `INIT` は実行中ブロックする。`CLEAR INDEX` はリストを縮めないため許可する。
-HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返す。
+`CLEAR PLAYBACK` / `CLEAR TIMELAPSE`（実行中の対象） / `CLEAR <stream>_MASKED` /
+`CLEAR BUFFER` / `CLEAR REDIS` / `INIT` は実行中ブロックする。`CLEAR INDEX` は
+リストを縮めないため許可する。HTTP の `POST /api/clear-buffer` も実行中は
+409 `FACEMASK RUNNING` を返す。
 
 ---
 
@@ -79,20 +97,21 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 2. 対象ストリームがUPLOAD中でないか確認する。
 3. 対象ストリームが `streamList` と `streams:keys` に存在するか確認する。
 4. 再生中の対象ストリームを `stopStream(<target>)` で停止する。
-5. 実行開始時の `LLEN(<target>)` を取得する。
-6. 0 から `LLEN - 1` まで順に処理する。
+5. `<target>_MASKED` を `streams:keys` と state に登録する。
+6. 実行開始時の `LLEN(<target>)` を取得する。
+7. 0 から `LLEN - 1` まで順に処理する。
    - `LINDEX streams:<target>:buff <index>` で生JSONを取得
-   - `faceMasked === true`、または `faceMaskStatus` が `masked` / `no_face` ならスキップ
+   - `faceMaskStatus` が `masked` / `no_face`、または旧データの `faceMasked === true` ならスキップ
    - `video` が空ならスキップ
    - `video` が `data:image/jpeg;base64,` で始まらなければ停止
    - Base64部分を選択プロバイダへ渡す
    - 顔あり: 返ってきたBase64 JPEGにData URLプレフィックスを付け直し、
-     `video` を置き換え、`faceMaskStatus: "masked"` を付ける
-   - 顔0件: `video` は変更せず、`faceMaskStatus: "no_face"` を付ける
-7. `FACEMASK DONE` を送信する。
+     元の `video` は残して `maskedVideo` に保存し、`faceMaskStatus: "masked"` を付ける
+   - 顔0件: `video` / `maskedVideo` は変更せず、`faceMaskStatus: "no_face"` を付ける
+8. `FACEMASK DONE` を送信する。
 
-`audio`、`bufferSize`、`duration`、`timestamp`、`recordIndex`、`recorderIndex`、`id`
-などのフィールドは保持する。`streams:<target>:meta` は変更しない。
+元の `video`、`audio`、`bufferSize`、`duration`、`timestamp`、`recordIndex`、
+`recorderIndex`、`id` などのフィールドは保持する。`streams:<target>:meta` は変更しない。
 `LSET` でリスト長は変わらないため、metaとの位置対応は維持される。
 
 ### プロバイダ
@@ -102,22 +121,27 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 | `sidecar` | Python 3.12 + MediaPipe Face Landmarker + OpenCV | **はい** | 640×360で約20ms/枚。常駐プロセス。小さな顔は弱い |
 | `swift` | macOS Vision + `remove-faces image --stdio` | いいえ | タイル走査で小さな顔に強い。1枚1プロセスで遅い |
 
-### `faceMasked` / `faceMaskStatus` マーカー
+### `maskedVideo` / `faceMaskStatus` フィールド
 
-処理済みの生JSONへ次を追加する。
+処理済みの生JSONへ、元の `video` を残したまま次を追加する。
 
 ```json
 {
-  "faceMasked": true,
+  "video": "data:image/jpeg;base64,元画像",
+  "maskedVideo": "data:image/jpeg;base64,マスク済みJPEG",
   "faceMaskStatus": "masked"   // または "no_face"
 }
 ```
 
-- 再実行時は `faceMasked === true` または `faceMaskStatus` が
-  `masked` / `no_face` のフレームをスキップする。
-- 失敗したフレームはマーカーを付けないため、次回再試行される。
-- 実行中に `RECORD` / `TIMELAPSE TRUE` で追加されたフレームはマーカーがないため、
+- 顔0件（`no_face`）のフレームには `maskedVideo` を追加しない。
+- 旧実装の `video` 上書きデータは `faceMasked: true` が付いているため、
+  互換のためスキップ対象として扱う。新規処理では `faceMasked` を付けない。
+- 再実行時は `faceMaskStatus` が `masked` / `no_face` のフレームをスキップする。
+- 失敗したフレームは状態を付けないため、次回再試行される。
+- 実行中に `RECORD` / `TIMELAPSE TRUE` で追加されたフレームは状態がないため、
   次回の `FACEMASK` で処理される。
+- `<stream>_MASKED` 再生時は `maskedVideo` があれば `video` として送出し、
+  なければ元の `video` を送出する。
 - 強制的に再マスクするコマンドは用意していない。
 
 ---
@@ -127,7 +151,7 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 | 状況 | 挙動 |
 | --- | --- |
 | 1枚単位のマスク失敗（タイムアウト、デコード失敗など） | スキップして継続。最後に `FACEMASK DONE` |
-| 顔検出されたがマスク画像が返らない | スキップして継続。マーカーを付けず次回再試行 |
+| 顔検出されたがマスク画像が返らない | スキップして継続。状態を付けず次回再試行 |
 | 顔0件 | 画像を変更せず `faceMaskStatus: "no_face"` を記録 |
 | `video` が空 / 未定義 | スキップ |
 | `video` が非JPEG Data URL | 停止して `FACEMASK ERROR <index> UNSUPPORTED_VIDEO` |
@@ -136,8 +160,9 @@ HTTP の `POST /api/clear-buffer` も実行中は 409 `FACEMASK RUNNING` を返�
 | `LINDEX` / `LSET` / `LLEN` の失敗 | 停止して `FACEMASK ERROR <index> REDIS_ERROR` |
 | Swiftバイナリ無効・不在・プロトコル不一致 | 停止して `FACEMASK ERROR <code>` |
 | sidecar 不達・401・protocol不一致 | 停止して `FACEMASK ERROR <code>` |
-| 対象ストリームが存在しない / `CHAT` / `INTERNET` | 停止して `FACEMASK ERROR INVALID_STREAM` |
+| 対象ストリームが存在しない / `CHAT` / `INTERNET` / `<stream>_MASKED` | 停止して `FACEMASK ERROR INVALID_STREAM` |
 | 対象ストリームがUPLOAD中 | 停止して `FACEMASK ERROR UPLOAD_IN_PROGRESS` |
+| `UPLOAD <stream>_MASKED` | `MASKED STREAM IS READ ONLY` で拒否 |
 | 実行中の再入力 | `FACEMASK BUSY` |
 
 1枚単位の失敗件数はコンソールに記録するが、画面には `FACEMASK DONE` のみを出す。
@@ -256,7 +281,9 @@ REMOVE_FACE_PROTOCOL_VERSION=1
   可能性がある。100%の検出は保証できない。
 - sidecar は MediaPipe BlazeFace short-range の単一パスのため、
   Swift のタイル走査より小さな顔を見逃す可能性がある。
-- 元画像は置き換えられるため、失敗時に戻せない。バックアップは作成しない。
+- 元の `video` は保持される。マスク済み画像は同じエントリの `maskedVideo` に保存する。
+- 中断や失敗時は `maskedVideo` が未作成のフレームがあり、`<stream>_MASKED` 再生では
+  そのフレームだけ元の `video` が送出される。再実行で未処理フレームを処理できる。
 - 非JPEGやJSON破損があると、その時点で停止する。該当エントリを修正して
   再実行する必要がある。
 - `Express.json()` の100KB上限は変更していない。HTTP APIは提供しない。
@@ -266,6 +293,8 @@ REMOVE_FACE_PROTOCOL_VERSION=1
 - 実行中のストリームへの `UPLOAD` はRedisキーを差し替えるためブロックする。
   UPLOAD中のストリームへの `FACEMASK` も `UPLOAD_IN_PROGRESS` で拒否する。
   通常は `UPLOADED` 表示後に実行する。
+- `<stream>_MASKED` は再生専用。`UPLOAD` / `FACEMASK` の対象にはできない。
+  `CLEAR <stream>_MASKED` は元のデータを残してマスク済みフィールドだけを削除する。
 - 同じストリームの二重UPLOADは `UPLOAD <stream>: ALREADY UPLOADING` で拒否する。
 - ストリーム名は1トークンで指定する。空白を含む名前は指定できない
   （`UPLOAD` コマンドも1トークンのファイル名を前提にしている）。
@@ -288,11 +317,13 @@ packages/backend/src/
     provider.ts                 # swift / sidecar の切替
     sidecarClient.ts            # /v1/mask HTTPクライアント
     types.ts                    # FaceMaskTargetStream（任意のストリーム名）
+    streamName.ts               # _MASKED 名の判定・変換
+    maskedStream.ts             # <stream>_MASKED の登録
     state.ts                    # 実行中ストリーム
-    playback.ts                 # 対象ストリームの全画像を処理
+    playback.ts                 # 対象ストリームの全画像を別フィールドへ保存
     command.ts                  # FACEMASKコマンド
     index.ts
-  redis/streamsRedis.ts          # getRaw / setMaskedVideo
+  redis/streamsRedis.ts          # getRaw / setMaskedVideo / maskedストリーム読み出し
   stream/uploadModule/uploadState.ts # UPLOAD中ストリームの記録
   cmd/receiveEnter.ts             # FACEMASK / 対象ストリーム / INIT
   cmd/splitSpace/index.ts         # FACEMASK コマンド、対象ストリーム/CLEAR/UPLOAD ガード
@@ -321,6 +352,5 @@ services/face-mask/test/         # Python geometry tests
 ## 8. 制約・今後の候補
 
 - `FACEMASK STOP` によるキャンセルは未実装。中断する場合はサーバー再起動。
-- 元画像のバックアップ、別ストリーム（`PLAYBACK_MASKED`）への出力は未実装。
-- `FACEMASK PLAYBACK FORCE` による強制再マスクは未実装。
+- `FACEMASK PLAYBACK FORCE` による強制再マスクは未実装（再実行は未処理フレームのみ処理）。
 - 並列処理、進捗の画面表示は未実装（コンソールログのみ）。

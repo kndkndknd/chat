@@ -77,6 +77,9 @@ describe("isStreamCommandBlocked", () => {
     expect(isStreamCommandBlocked(["1", "PLAYBACK"])).toBe(true);
     expect(isStreamCommandBlocked(["1,2", "PLAYBACK"])).toBe(true);
     expect(isStreamCommandBlocked(["1-3", "PLAYBACK"])).toBe(true);
+    expect(isStreamCommandBlocked(["PLAYBACK_MASKED"])).toBe(true);
+    expect(isStreamCommandBlocked(["ALL", "PLAYBACK_MASKED"])).toBe(true);
+    expect(isStreamCommandBlocked(["1", "PLAYBACK_MASKED"])).toBe(true);
     expect(isStreamCommandBlocked(["TIMELAPSE"])).toBe(false);
   });
 
