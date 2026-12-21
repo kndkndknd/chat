@@ -33,3 +33,6 @@ scenario/*.json
 packages/frontend/crate/target/*
 crate/target/debug/*
 
+# コードレビュー結果の保存先
+review/
+
