@@ -32,6 +32,17 @@ import {
   wholeStreamOption,
   wholeCmdExceptSinewaveOption
 } from "./wholeOption";
+import {
+  MaxFaceDetectFaces,
+  FaceDetectStreamBufferType,
+} from "./faceDetectType";
+import {
+  VideoChatContainerType,
+  VideoChatMinLengthMs,
+  VideoChatMaxLengthMs,
+  VideoChatClipType,
+  VideoChatUploadDataType,
+} from "./videoChatType";
 
 
 export {
@@ -66,5 +77,12 @@ export {
   wholeCmdOption,
   wholeSinewaveOption,
   wholeStreamOption,
-  wholeCmdExceptSinewaveOption
+  wholeCmdExceptSinewaveOption,
+  MaxFaceDetectFaces,
+  FaceDetectStreamBufferType,
+  VideoChatContainerType,
+  VideoChatMinLengthMs,
+  VideoChatMaxLengthMs,
+  VideoChatClipType,
+  VideoChatUploadDataType
 };
