@@ -28,8 +28,19 @@ MAX_REQUEST_ID_LENGTH = 128
 MAX_BASE64_BYTES = int(os.getenv("FACE_MASK_MAX_BASE64_BYTES", str(28 * 1024 * 1024)))
 MAX_PIXELS = int(os.getenv("FACE_MASK_MAX_PIXELS", str(16_000_000)))
 MODEL_PATH = os.getenv("FACE_MASK_MODEL", "/models/face_landmarker.task")
+DETECTOR_MODEL_PATH = os.getenv(
+    "FACE_MASK_DETECTOR_MODEL",
+    "/models/blaze_face_short_range.tflite",
+)
 MAX_FACES = int(os.getenv("FACE_MASK_MAX_FACES", "8"))
 MIN_CONFIDENCE = float(os.getenv("FACE_MASK_MIN_CONFIDENCE", "0.5"))
+TILE_SIZE = int(os.getenv("FACE_MASK_TILE_SIZE", "240"))
+TILE_STEP = float(os.getenv("FACE_MASK_TILE_STEP", "0.75"))
+TILE_MIN_CONFIDENCE = float(os.getenv("FACE_MASK_TILE_MIN_CONFIDENCE", "0.7"))
+MIN_FACE_COVERAGE = float(os.getenv("FACE_MASK_MIN_FACE_COVERAGE", "0.9"))
+HEAD_REGION_SCALE = float(os.getenv("FACE_MASK_HEAD_REGION_SCALE", "2.5"))
+HEAD_REGION_MIN = int(os.getenv("FACE_MASK_HEAD_REGION_MIN", "160"))
+HEAD_MASK_DILATION = int(os.getenv("FACE_MASK_HEAD_MASK_DILATION", "5"))
 SIDECAR_TOKEN = os.getenv("FACE_MASK_SIDECAR_TOKEN", "").strip()
 
 logging.basicConfig(
@@ -65,6 +76,14 @@ masker = FaceMasker(
     max_faces=MAX_FACES,
     min_detection_confidence=MIN_CONFIDENCE,
     min_presence_confidence=MIN_CONFIDENCE,
+    detector_model_path=DETECTOR_MODEL_PATH,
+    tile_size=TILE_SIZE,
+    tile_step=TILE_STEP,
+    tile_min_confidence=TILE_MIN_CONFIDENCE,
+    min_face_coverage=MIN_FACE_COVERAGE,
+    head_region_scale=HEAD_REGION_SCALE,
+    head_region_min=HEAD_REGION_MIN,
+    head_mask_dilation=HEAD_MASK_DILATION,
 )
 
 app = FastAPI(title="face-mask sidecar", version="0.1.0")
@@ -110,6 +129,9 @@ def health() -> dict:
         "ready": True,
         "maxFaces": MAX_FACES,
         "wireframe": True,
+        "tiledDetection": True,
+        "segmentation": True,
+        "detectorModel": "blaze-face-short-range",
     }
 
 
@@ -174,6 +196,7 @@ def mask_endpoint(
         "facesDetected": result.faces_detected,
         "masked": result.masked,
         "wireframe": result.wireframe,
+        "tiled": result.tiled,
         "rotationUsed": result.rotation_used,
         "processingMs": elapsed_ms,
     }
@@ -186,10 +209,11 @@ def mask_endpoint(
         }
 
     logger.info(
-        "requestId=%s faces=%d masked=%s rotation=%d ms=%.1f",
+        "requestId=%s faces=%d masked=%s tiled=%s rotation=%d ms=%.1f",
         request.requestId,
         result.faces_detected,
         result.masked,
+        result.tiled,
         result.rotation_used,
         elapsed_ms,
     )

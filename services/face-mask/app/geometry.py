@@ -13,6 +13,8 @@ from typing import Sequence
 import cv2
 import numpy as np
 
+from .detection import FaceBox, clamp_box
+
 
 # MediaPipe FaceMesh face-oval contour, in order.
 FACE_OVAL_INDICES: tuple[int, ...] = (
@@ -243,6 +245,76 @@ def build_face_mask(
     if kernel_px % 2 == 0:
         kernel_px += 1
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_px, kernel_px))
+    return cv2.dilate(mask, kernel, iterations=1)
+
+
+def landmark_bbox(
+    landmarks: Sequence[object],
+    width: int,
+    height: int,
+) -> FaceBox:
+    """Return the face-oval bounding box for one landmark set."""
+    points = face_oval_points(landmarks, width, height)
+    if len(points) < 3:
+        points = [
+            (
+                int(round(float(landmark.x) * width)),  # type: ignore[attr-defined]
+                int(round(float(landmark.y) * height)),  # type: ignore[attr-defined]
+            )
+            for landmark in landmarks
+        ]
+    if not points:
+        return FaceBox(0, 0, 0, 0)
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return clamp_box(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys), width, height)
+
+
+def build_box_ellipse_mask(
+    shape: tuple[int, ...],
+    box: FaceBox,
+    diameter_scale: float = 2.2,
+) -> np.ndarray:
+    """Build an ellipse mask centred on ``box``.
+
+    The detector box is biased toward the visible cheek in profile views, so
+    the fallback is deliberately larger than the box (2.2x by default).
+    """
+    height, width = int(shape[0]), int(shape[1])
+    mask = np.zeros((height, width), dtype=np.uint8)
+    if box.width <= 0 or box.height <= 0:
+        return mask
+    scale = max(1.0, float(diameter_scale))
+    axes = (
+        max(1, int(round(box.width * scale / 2.0))),
+        max(1, int(round(box.height * scale / 2.0))),
+    )
+    center = (int(round(box.center[0])), int(round(box.center[1])))
+    cv2.ellipse(mask, center, axes, 0, 0, 360, 255, -1, lineType=cv2.LINE_AA)
+    return mask
+
+
+def intersect_with_region(mask: np.ndarray, region: FaceBox) -> np.ndarray:
+    """Zero out every pixel of ``mask`` outside ``region``."""
+    result = np.zeros_like(mask)
+    if region.width <= 0 or region.height <= 0:
+        return result
+    result[
+        region.y : region.y + region.height,
+        region.x : region.x + region.width,
+    ] = mask[
+        region.y : region.y + region.height,
+        region.x : region.x + region.width,
+    ]
+    return result
+
+
+def dilate_mask(mask: np.ndarray, kernel_size: int = 5) -> np.ndarray:
+    """Dilate a uint8 mask with an elliptical kernel."""
+    size = max(1, int(kernel_size))
+    if size % 2 == 0:
+        size += 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
     return cv2.dilate(mask, kernel, iterations=1)
 
 

@@ -3,6 +3,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     FACE_MASK_MODEL=/models/face_landmarker.task \
+    FACE_MASK_DETECTOR_MODEL=/models/blaze_face_short_range.tflite \
     OMP_NUM_THREADS=1
 
 RUN apt-get update \
@@ -28,6 +29,11 @@ RUN mkdir -p /models \
         https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task \
         -o /models/face_landmarker.task \
     && echo "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  /models/face_landmarker.task" \
+        | sha256sum -c - \
+    && curl -fsSL \
+        https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite \
+        -o /models/blaze_face_short_range.tflite \
+    && echo "b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f  /models/blaze_face_short_range.tflite" \
         | sha256sum -c -
 
 COPY app ./app

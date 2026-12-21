@@ -5,10 +5,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from app.detection import FaceBox, mask_coverage
 from app.geometry import (
     MEDIAPIPE_TO_68,
+    build_box_ellipse_mask,
+    dilate_mask,
     draw_face_wireframe,
     draw_face_wireframes,
+    intersect_with_region,
+    landmark_bbox,
     landmarks_68_from_mediapipe,
 )
 
@@ -51,6 +56,59 @@ class Landmarks68Test(unittest.TestCase):
     def test_short_landmarks_are_rejected(self) -> None:
         points = landmarks_68_from_mediapipe(make_landmarks(100), 640, 360)
         self.assertIsNone(points)
+
+
+class LandmarkBoxTest(unittest.TestCase):
+    def test_uses_face_oval_indices(self) -> None:
+        landmarks = [FakeLandmark(0.5, 0.5) for _ in range(478)]
+        landmarks[10] = FakeLandmark(0.2, 0.3)
+        landmarks[152] = FakeLandmark(0.8, 0.9)
+
+        box = landmark_bbox(landmarks, 100, 100)
+
+        self.assertEqual((box.x, box.y, box.width, box.height), (20, 30, 60, 60))
+
+    def test_short_landmarks_use_all_points(self) -> None:
+        landmarks = [
+            FakeLandmark(0.1, 0.2),
+            FakeLandmark(0.5, 0.6),
+            FakeLandmark(0.9, 1.0),
+        ]
+
+        box = landmark_bbox(landmarks, 100, 200)
+
+        self.assertEqual((box.x, box.y, box.width, box.height), (10, 40, 80, 160))
+
+
+class BoxMaskTest(unittest.TestCase):
+    def test_ellipse_covers_box_and_leaves_corners(self) -> None:
+        mask = build_box_ellipse_mask(
+            (100, 100, 3),
+            FaceBox(25, 25, 50, 50),
+            diameter_scale=2.2,
+        )
+
+        self.assertGreater(int(mask[50, 50]), 0)
+        self.assertEqual(int(mask[0, 0]), 0)
+        self.assertAlmostEqual(mask_coverage(mask, FaceBox(25, 25, 50, 50)), 1.0)
+
+    def test_intersect_with_region(self) -> None:
+        mask = np.full((100, 100), 255, dtype=np.uint8)
+
+        result = intersect_with_region(mask, FaceBox(10, 20, 30, 40))
+
+        self.assertEqual(int(np.count_nonzero(result)), 30 * 40)
+        self.assertEqual(int(result[0, 0]), 0)
+        self.assertEqual(int(result[20, 10]), 255)
+
+    def test_dilate_mask_grows(self) -> None:
+        mask = np.zeros((100, 100), dtype=np.uint8)
+        mask[50, 50] = 255
+
+        result = dilate_mask(mask, 5)
+
+        self.assertGreater(int(np.count_nonzero(result)), 1)
+        self.assertEqual(int(result[50, 50]), 255)
 
 
 class DrawWireframeTest(unittest.TestCase):
