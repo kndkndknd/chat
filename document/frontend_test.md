@@ -74,13 +74,15 @@ pnpm -F frontend exec vitest run
 | `test/ui/textInput.test.ts` | `keyDown` | `src/textInput.ts` | GAIN + Enter でUIトグルと入力クリア / Escape でUI非表示と入力クリア |
 | `test/stream/loop/loopToggle.test.ts` | `loopToggle` / `loopClear` | `src/stream/loop/loopToggle.ts` | 追加 / トグル削除 / 必ず削除 / 未登録 stream の初期化 |
 | `test/stream/loop/loopPlay.test.ts` | `loopPlay` | `src/stream/loop/loopPlay.ts` | 対象でも flag=false なら再生しない / flag=true なら streamPlay |
+| `test/stream/play/playFaceDetectBuffer.test.ts` | `playFaceDetectBuffer` | `src/stream/play/playFaceDetectBuffer.ts` | バッファ無しは何もしない / 保持中の音声+映像を CHAT として streamPlay / AudioContext 無しは 44100Hz 扱い |
+| `test/stream/play/playFaceDetectStreamBuffer.test.ts` | `playFaceDetectStreamBuffer` | `src/stream/play/playFaceDetectStreamBuffer.ts` | 保存バッファ無しは何もしない / 指定 `source` の保存バッファを `streamPlay("STREAM", ...)` / 指定 `source` が無ければ何もしない / `source` 未指定時は `faceDetectStreamBuffers` から Math.random で1件選択 |
 | `test/stream/socketFromServer/recordReqFromServer.test.ts` | `recordReqFromServer` | `src/stream/socketFromServer/recordReqFromServer.ts` | 古いタイマーが新しい録画を落とさない / 不正 timeout は無視 |
 | `test/webaudio/mute.test.ts` | `mute` | `src/webaudio/mute.ts` | muteGain を 0 へ / 1 へ戻す / 初期化前でも状態更新 |
 | `test/webaudio/params/applyGlobalGain.test.ts` | `applyGlobalGain` ほか | `src/webaudio/params/applyGlobalGain.ts` | ミックスバスへの即時適用 / クランプ / 非数値スキップ / 個別キー / METRONOME / 未初期化時 |
 | `test/state/muteState.test.ts` | `onMuteChange` / `emitMuteChange` | `src/state/muteState.ts` | 通知 / 複数リスナー / 解除後の非通知 |
 | `test/quantize/quantizeStream.test.ts` | `ensureQuantizeStream` | `src/quantize/quantizeStream.ts` | 未知 stream の flag=false 登録 / beat 指定 / 既存参照を返す |
 | `test/ui/textInputBranches.test.ts` | `keyDown` | `src/textInput.ts` | 通常文字 / Enter・VOICE / keyCode フォールバック / BASS / nosound / counter クールダウン |
-| `test/socket/socketHandler.test.ts` | `socket()` | `src/socket.ts` | 主要イベント登録 / connected / cmdFromServer / loopToggle・loopClear / mute / clientSettings / bpm・quantize / chatFromServer / streamFromServer |
+| `test/socket/socketHandler.test.ts` | `socket()` | `src/socket.ts` | 主要イベント登録 / connected / cmdFromServer / loopToggle・loopClear / mute / clientSettings / bpm・quantize / chatFromServer / streamFromServer / playFaceDetectChatFromServer / playFaceDetectStreamFromServer は `{ source }` を渡して保存バッファ再生 / faceDetectStreamBufferFromServer は再生せずストリーム別に1バッファ保存 |
 | `test/webaudio/sound/globalGainChannels.test.ts` | `sinewave` / `feedback` / `feedbackLevel` / `whitenoise` / `bass` / `simulate` | `src/webaudio/sound/*` | 発音中/停止の切り替えが active GainNode のみを変更 / counterbalance の相対値変換 |
 | `test/webaudio/sound/metronome.test.ts` | `metronome` | `src/webaudio/sound/metronome.ts` | 各tickで最新のグローバル音量を使用 |
 | `test/voice/voice.test.ts` | `voice` | `src/voice.ts` | 中央パンは speechSynthesis / パンありは `/api/voice` を Web Audio で再生 / 英語の女性音声優先 / MUTE 中は発話しない / MASTER を音量へ反映 / 失敗時は speechSynthesis にフォールバック |

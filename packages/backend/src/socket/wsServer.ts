@@ -8,6 +8,7 @@ import {
   isChatData,
   isConnectData,
   isFaceDetectData,
+  isFaceDetectStatusData,
   isGainData,
   isMediaUploadData,
   isIceCandidate,
@@ -32,6 +33,12 @@ import {
 import { removeClientState } from "../clientSetting/disconnectFromClient";
 import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
 import { countersRedis } from "../redis/streamsRedis";
+import { broadcastFaceDetectStreams } from "../stream/faceDetectStreams";
+import { branchFaceExpression } from "../scenario/faceExpressionBranch";
+import {
+  receiveFaceDetectStatus,
+  resetFaceDetectFailures,
+} from "../scenario/faceDetectOwnership";
 import { workletBufferFromClient } from "../stream/audioWorklet/workletBufferFromClient";
 import { mediaUploadFromClient } from "../media/mediaUploadFromClient";
 import { handleVideoChatUpload } from "../media/videoChat";
@@ -307,9 +314,30 @@ export const wsServer = (
           }
           const faceCount = data.faces?.length ?? 1;
           console.log("faceDetectFromClient", id, "faces:", faceCount, data);
+          resetFaceDetectFailures(id);
           countersRedis.increment("faceDetect").then((count) => {
             console.log("faceDetect count:", count);
           });
+          // 顔認識ON時に全端末へ各ストリームの1バッファを送って保存させる。
+          // 表情検知時の再生指示より先に届くよう、分岐の前に送信する。
+          try {
+            await broadcastFaceDetectStreams();
+          } catch (err) {
+            console.error("faceDetectStreamBuffer broadcast failed:", err);
+          }
+          // faces がある場合は代表顔（面積最大 = 先頭）の表情を使う。
+          // 旧形式（faces なし）はトップレベルの expression を使う。
+          const expression = data.faces?.[0]?.expression ?? data.expression;
+          branchFaceExpression(expression, id);
+          break;
+        }
+
+        case "faceDetectStatusFromClient": {
+          if (!isFaceDetectStatusData(data)) {
+            console.warn("invalid faceDetectStatusFromClient data:", id);
+            break;
+          }
+          receiveFaceDetectStatus(id, data.detected);
           break;
         }
 

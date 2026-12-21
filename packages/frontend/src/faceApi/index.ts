@@ -65,6 +65,10 @@ export async function initFaceDetection(): Promise<void> {
   detectLoop();
 }
 
+export function isFaceDetectionActive(): boolean {
+  return active;
+}
+
 export function stopFaceDetection(): void {
   active = false;
   tracking = createFaceTrackingState();
@@ -117,6 +121,10 @@ async function detectOnce(canvas: HTMLCanvasElement): Promise<void> {
   if (taken.payload) {
     socketState.socket?.emit("faceDetectFromClient", taken.payload);
   }
+  // 1周期ごとの顔検出成否（0件なら失敗）。2回連続失敗の判定はバックエンドで行う。
+  socketState.socket?.emit("faceDetectStatusFromClient", {
+    detected: resized.length > 0,
+  });
 }
 
 export type { FaceDetectPayload };

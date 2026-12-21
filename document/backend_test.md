@@ -83,6 +83,11 @@ pnpm -F backend exec vitest run
 | `test/socket/wsServer/deserialize.test.ts` | `deserialize` | `src/socket/wsServer.ts` | 通常 JSON / __type=ArrayBuffer 変換 / ネスト ArrayBuffer<br>※Node Buffer pool の仕様で返却 ArrayBuffer は実バイト長以上になり得る点に注意。バイト一致は検証していない |
 | `test/socket/ioEmit/voiceEmit.test.ts` | `voiceEmit` | `src/socket/ioEmit.ts` | VOICE モードなしは送信しない / 対象クライアントのみ / `all`・`ALL`・`scenario` は全員 / 非 VOICE クライアントは送らない |
 | `test/socket/ioEmit/clientSettingEmit.test.ts` | `clientSettingEmit` | `src/socket/ioEmit.ts` | target 省略時は全クライアントへ `clientSettingsFromServer` / target 指定時は対象のみ |
+| `test/socket/ioEmit/playFaceDetectChatEmit.test.ts` | `playFaceDetectChatEmit` | `src/socket/ioEmit.ts` | target 指定時は対象のみ `playFaceDetectChatFromServer` / 省略時は全体へ送信 |
+| `test/socket/ioEmit/playFaceDetectStreamEmit.test.ts` | `playFaceDetectStreamEmit` | `src/socket/ioEmit.ts` | target 指定時は対象のみ `{ source }` 付き `playFaceDetectStreamFromServer` / 省略時は全体へ送信 |
+| `test/socket/ioEmit/faceDetectStreamBufferEmit.test.ts` | `faceDetectStreamBufferEmit` | `src/socket/ioEmit.ts` | 全クライアントへ `faceDetectStreamBufferFromServer` を送信 |
+| `test/stream/faceDetectStreams.test.ts` | `faceDetectStreams` | `src/stream/faceDetectStreams.ts` | CHAT・マスク済み除外 / 保存バッファと再生設定の取得 / EMPTY は空バッファ音声 / 未保存は空バッファ補完 / 対象ソースを1バッファずつ送信 |
+| `test/clientSetting/clientSettingsEmit/emitClientSettings.test.ts` | `emitClientSettings` | `src/clientSetting/clientSettingsEmit.ts` | facedetection true で設定送信後に全端末向けバッファ送信 / false は送信しない |
 | `test/schedule/exchangeRelativeSchedule.test.ts` | `exchangeRelativeSchedule` | `src/schedule/exchangeRelativeSchedule.ts` | 先頭起点の相対時刻 ms / ms 付き日時 / 1 件のみ |
 | `test/schedule/getScheduleFromJson.test.ts` | `getScheduleFromJson` | `src/schedule/getScheduleFromJson.ts` | 通常日時 → 相対 ms / 0000-00-00 はじまり → getTime ベース / 1 件のみ |
 | `test/stream/quantize/decideQuantizeFromAverage.test.ts` | `decideQuantizeFromAverage` | `src/stream/quantize/decideQuantizeFromAverage.ts` | argParams 指定で beat/flag を固定 / argParams 未指定で beat は平均・quantizeFlag は多数決（`gridFlag = !quantizeFlag`） / flag のみ指定で beat は平均 |
@@ -99,6 +104,8 @@ pnpm -F backend exec vitest run
 | `test/cmd/charProcess.test.ts` | `charProcess` | `src/cmd/charProcess.ts` | Enter で空文字 / ArrowUp で getLogCmd 戻り値 / Backspace で末尾削除 / Tab・ArrowRight で空文字 / Escape / 通常文字連結 / BASS で previousState 更新 / Shift で変化なし |
 | `test/cmd/execEnter.test.ts` | `execEnter` | `src/cmd/execEnter.ts` | `SOLFEGGIO` / cmdList→`execCmd` / パラメータ / FILTER / FUSEJI・EMOJI / MUTE・UNMUTE / PREVIOUS / TWICE・HALF / SELF / NUMBER |
 | `test/cmd/receiveEnter.test.ts` | `receiveEnter` | `src/cmd/receiveEnter.ts` | `SOLFEGGIO` / CHAT / STOP / START / FLOATING |
+| `test/scenario/faceExpressionBranch.test.ts` | `branchFaceExpression` | `src/scenario/faceExpressionBranch.ts` | `neutral`→200〜20000Hz ランダム SINEWAVE + 所有登録 / 既存サイン波は上書きしない / `disgusted`→WHITENOISE + 所有登録 / 既存は何もしない / `sad`→FEEDBACK + 所有登録 / `angry`→CLICK / `happy`→保持中 chat バッファ再生指示 + `receiveEnter("CHAT", targetId)` + 所有登録（既に CHAT 動作中は開始・所有しない） / `fearful`・`surprised`→ランダム選択ストリームの `{ source }` 再生指示 + `receiveEnter(source, targetId)` + 所有登録（独立動作中は開始・所有せず、別顔認識所有中は所有者追加） / 対象ソース無し・未知値・未登録IDは何もしない |
+| `test/scenario/faceDetectOwnership.test.ts` | `faceDetectOwnership` | `src/scenario/faceDetectOwnership.ts` | 2回連続失敗で所有コマンド・サイン波・ストリームだけ停止 / 成功で失敗回数リセット / 3回目以降は再停止しない / 独立開始リソースは停止しない / 外部操作で所有権解除 / 複数端末所有ストリームは最後の失敗で停止 / `cleanupFaceDetectResources` で即時停止 / 周波数変更時は停止しない |
 | `test/cmd/metronomeBpmSet.test.ts` | `metronomeBpmSet` | `src/cmd/metronomeBpmSet.ts` | 4タップの平均からBPM算出 / 不均一な間隔 / 未登録クライアントは無視 |
 | `test/cmd/sinewaveChange.test.ts` | `sinewaveChange` | `src/cmd/sinewaveChange.ts` | TWICE / HALF / id 指定 / 対象外コマンド |
 | `test/cmd/splitSpace/fadeCmd.test.ts` | `fadeCmd` | `src/cmd/splitSpace/fadeCmd.ts` | 再生中は flag=false / 停止中は flag=true / fadeSec / FADE IN・OUT トグル / 秒数指定 / OFF / 対象外 |

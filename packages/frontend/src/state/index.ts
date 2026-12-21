@@ -5,6 +5,8 @@ import { streamFlagState } from "./stream/streamFlagState";
 import { streamChunk } from "./stream/streamChunk";
 import { loopChunk } from "./stream/loopChunk";
 import { bufferSizeState } from "./stream/bufferSizeState";
+import { faceDetectChatBuffer } from "./stream/faceDetectChatBuffer";
+import { faceDetectStreamBuffers } from "./stream/faceDetectStreamBuffers";
 import { quantizeState } from "./quantizeState";
 import { socketState } from "./socketState";
 import { streamState } from "./streamState";
@@ -54,6 +56,8 @@ export {
   streamFlagState,
   streamChunk,
   loopChunk,
+  faceDetectChatBuffer,
+  faceDetectStreamBuffers,
   streamState,
   timelapseState,
   torchState,

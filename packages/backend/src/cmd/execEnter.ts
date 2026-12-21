@@ -25,6 +25,10 @@ import { loopToggle } from "../stream/loop/loopToggle";
 
 
 import { joinOrLeave, offerReq } from "../webRTC";
+import {
+  cleanupFaceDetectResources,
+  resetFaceDetectFailures,
+} from "../scenario/faceDetectOwnership";
 
 export const execEnter = async (
   strings: string,
@@ -119,6 +123,12 @@ export const execEnter = async (
       return;
     }
     client.facedetection = !client.facedetection;
+    if (client.facedetection) {
+      resetFaceDetectFailures(id);
+    } else {
+      // 顔認識OFF時は、この端末の顔認識由来リソースを掃除する。
+      cleanupFaceDetectResources(id);
+    }
     emitClientSettings(id);
     stringEmit(`FACEDETECT ${client.facedetection}`, true, id);
   } else if (strings === "SINEWAVE") {

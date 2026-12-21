@@ -4,6 +4,7 @@ import {
   isChatData,
   isConnectData,
   isFaceDetectData,
+  isFaceDetectStatusData,
   isGainData,
   isIceCandidate,
   isMediaUploadData,
@@ -161,6 +162,11 @@ describe("validateMessage", () => {
         expression: "happy",
       }),
     ).toBe(true);
+    expect(isFaceDetectStatusData({ detected: true })).toBe(true);
+    expect(isFaceDetectStatusData({ detected: false })).toBe(true);
+    expect(isFaceDetectStatusData({ detected: "true" })).toBe(false);
+    expect(isFaceDetectStatusData({})).toBe(false);
+    expect(isFaceDetectStatusData(null)).toBe(false);
     expect(isFaceDetectData({ x: 1 })).toBe(false);
     expect(
       isFaceDetectData({ x: 1, width: 100, height: 100 }),

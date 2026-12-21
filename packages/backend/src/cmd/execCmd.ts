@@ -9,6 +9,7 @@ import { pickupCmdTarget } from "./pickupCmdTarget";
 // import { getLengthFromBPM } from "../util/getLengthFromBPM";
 import { metronomeEmit } from "./metronomeEmit";
 import { clickFreq } from "./clickFreq";
+import { releaseFaceDetectCommand } from "../scenario/faceDetectOwnership";
 
 export const execCmd = (
   cmdStrings: string,
@@ -21,6 +22,14 @@ export const execCmd = (
   // 呼び出し元が await していないため未処理 rejection になる。
   if (!command) {
     return;
+  }
+  if (
+    command.type === "CMD" &&
+    (command.cmd.cmd === "WHITENOISE" || command.cmd.cmd === "FEEDBACK")
+  ) {
+    for (const target of command.target ?? []) {
+      releaseFaceDetectCommand(command.cmd.cmd, target);
+    }
   }
   switch (command.type) {
     case "CMD":

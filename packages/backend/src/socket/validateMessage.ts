@@ -184,6 +184,13 @@ export type FaceDetectData = {
   expression?: string;
 };
 
+export type FaceDetectStatusData = { detected: boolean };
+
+export const isFaceDetectStatusData = (
+  value: unknown,
+): value is FaceDetectStatusData =>
+  isRecord(value) && typeof value.detected === "boolean";
+
 export const MAX_FACE_DETECT_FACES = 8;
 
 const isFaceDetectFace = (value: unknown): value is FaceDetectFace =>

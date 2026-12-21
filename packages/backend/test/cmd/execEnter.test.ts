@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   sinewaveChange: vi.fn(),
   m5Switch: vi.fn(),
   clientSettingEmit: vi.fn(),
+  cleanupFaceDetectResources: vi.fn(),
+  resetFaceDetectFailures: vi.fn(),
   toggleVideoChat: vi.fn(),
 }));
 
@@ -56,6 +58,13 @@ vi.mock("../../src/socket/ioEmit", () => ({
   wholeCmdEmit: vi.fn(),
 }));
 vi.mock("../../src/cmd/execCmd", () => ({ execCmd: mocks.execCmd }));
+vi.mock("../../src/stream/faceDetectStreams", () => ({
+  broadcastFaceDetectStreams: vi.fn(async () => undefined),
+}));
+vi.mock("../../src/scenario/faceDetectOwnership", () => ({
+  cleanupFaceDetectResources: mocks.cleanupFaceDetectResources,
+  resetFaceDetectFailures: mocks.resetFaceDetectFailures,
+}));
 vi.mock("../../src/media/videoChat", () => ({
   toggleVideoChat: mocks.toggleVideoChat,
 }));
@@ -201,6 +210,8 @@ describe("execEnter", () => {
       true,
       "c1",
     );
+    expect(mocks.resetFaceDetectFailures).toHaveBeenCalledWith("c1");
+    expect(mocks.cleanupFaceDetectResources).not.toHaveBeenCalled();
 
     await execEnter("FACEDETECT", "c1");
 
@@ -214,6 +225,7 @@ describe("execEnter", () => {
       true,
       "c1",
     );
+    expect(mocks.cleanupFaceDetectResources).toHaveBeenCalledWith("c1");
   });
 
   it("FACEDETECT は未登録クライアントでは切り替えない", async () => {

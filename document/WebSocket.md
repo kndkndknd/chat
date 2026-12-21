@@ -123,6 +123,7 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 | `bufferFromClient` | `ArrayBuffer` | `feedWebMChunk()` でweriftのWebRTCパイプラインに渡す |
 | `wholeReqFromClient` | `{ audio, video, source, bufferSize } \| undefined` | `receiveWholeReq()` でWHOLEストリーム処理 |
 | `faceDetectFromClient` | `{ x, width, height, expression }` | 顔検出カウンタをインクリメントし、表情名でバックエンド分岐。PLAYBACKバッファをタイムスタンプ検索して送信 |
+| `faceDetectStatusFromClient` | `{ detected: boolean }` | 1周期ごとの顔検出成否。`true` で連続失敗回数リセット、`false` が2回連続で顔認識由来の所有コマンド・ストリームを停止 |
 
 受信データは `packages/backend/src/socket/validateMessage.ts` で検証し、不正なデータは処理しない。`workletBufferFromClient` / `chatFromClient` の `source` は `CHAT` または `streamList` に含まれる値だけを許可する。WebSocket の `maxPayload` は 48MB。
 
@@ -291,6 +292,9 @@ socketState.socket.on("connected", (data) => {
 | `chatReqFromServer` | 次のCHATバッファを要求 (`chatReq`) |
 | `recordReqFromServer` | 録音開始 |
 | `chatFromServer` | 音声+映像チャンクを受信して再生 |
+| `playFaceDetectChatFromServer` | happy 表情の検出端末で、保持中の chat 用1チャンク（音声+映像）を再生 |
+| `playFaceDetectStreamFromServer` | fearful / surprised 表情の検出端末で、サーバーがランダム選択した `{ source }` の保存バッファを再生（同時に同じストリームを通常コマンドとして開始） |
+| `faceDetectStreamBufferFromServer` | 顔認識ON時に全端末へ届く各ストリーム（PLAYBACK/TIMELAPSE/EMPTY/アップロード等）の1バッファ。再生せずストリーム別に保存 |
 | `streamFromServer` | CHAT以外のストリームを受信して再生 |
 | `workletBufferFromServer` | 旧 AudioWorklet バッファ再生ハンドラ（現在バックエンドから送信されない） |
 | `quantizeFromServer` | クォンタイズ設定を適用 |

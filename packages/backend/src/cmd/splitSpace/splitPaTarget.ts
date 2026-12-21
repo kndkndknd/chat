@@ -4,6 +4,7 @@ import { execCmd } from "../execCmd";
 import { recordEmit } from "../../stream/recordEmit";
 import { execSinewave } from "../execSinewave";
 import { execStream } from "../../stream/execStream";
+import { releaseFaceDetectStream } from "../../scenario/faceDetectOwnership";
 import { parameterChange } from "../../parameterChange";
 import { notTargetEmit } from "../notTargetEmit";
 import { stringEmit } from "../../socket/ioEmit";
@@ -50,6 +51,7 @@ export const splitPaTarget = (
       return;
     }
     streamState.pa[stringArr[1]] = true
+    releaseFaceDetectStream(stringArr[1]);
     execStream(stringArr[1])
   } else if (stringArr[1] === "CHAT") {
     streamState.pa.CHAT = true;

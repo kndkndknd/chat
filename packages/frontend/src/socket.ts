@@ -11,6 +11,7 @@ import {
   timelapseState,
   webRtcState,
   audioWorkletState,
+  faceDetectStreamBuffers,
 } from "./state";
 
 import {
@@ -22,7 +23,7 @@ import { emojiState, erasePrint, textPrint, showImage, flickering, drawTile, cle
 import { stopCmd, cmdFromServer } from "./cmd";
 import { quantizeFromServer, playPendingQuantizeChunk } from "./quantize/quantizeFromServer";
 import { quantizeParamFromServer } from "./quantize/quantizeParamFromServer";
-import { chatReq, recordReqFromServer, streamPlay, playAudioStream } from "./stream";
+import { chatReq, recordReqFromServer, streamPlay, playAudioStream, playFaceDetectBuffer, playFaceDetectStreamBuffer } from "./stream";
 import { setGainUI } from "./ui/gainUI";
 import { applyGlobalGain } from "./webaudio/params/applyGlobalGain";
 import { wholeCmd } from "./cmd/wholeCmd";
@@ -88,6 +89,48 @@ export const socket = (): void => {
       erasePrint();
     }, 1000);
   });
+
+  // happy 表情の検出端末へ送られる。保持している最新の chat 用1チャンクを再生する。
+  socketState.socket.on("playFaceDetectChatFromServer", () => {
+    playFaceDetectBuffer();
+  });
+
+  // fearful / surprised 表情の検出端末へ送られる。
+  // サーバーでランダム選択された source の保存バッファを再生する。
+  socketState.socket.on(
+    "playFaceDetectStreamFromServer",
+    (data?: { source?: string }) => {
+      playFaceDetectStreamBuffer(data?.source);
+    },
+  );
+
+  // 顔認識ON時に全端末へ届く各ストリームの1バッファ。
+  // この時点では再生せず、ストリーム種別ごとに1バッファだけ保存する。
+  socketState.socket.on(
+    "faceDetectStreamBufferFromServer",
+    (data: {
+      source: string;
+      audio: ArrayBuffer;
+      video?: string;
+      sampleRate: number;
+      glitch: boolean;
+      bufferSize: number;
+      duration?: number;
+      filter?: filterStateType;
+    }) => {
+      if (!data?.source) return;
+      faceDetectStreamBuffers[data.source] = {
+        source: data.source,
+        audio: new Float32Array(data.audio),
+        video: data.video,
+        sampleRate: data.sampleRate,
+        glitch: data.glitch,
+        bufferSize: data.bufferSize,
+        duration: data.duration,
+        filter: data.filter,
+      };
+    },
+  );
 
 
   // CHATのみ向けにする

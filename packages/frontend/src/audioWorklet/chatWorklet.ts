@@ -1,8 +1,9 @@
-import { contextState, audioWorkletState } from "../state";
+import { contextState, audioWorkletState, faceDetectChatBuffer } from "../state";
 import { SocketFacade } from "../socket/SocketFacade";
 import { toBase64 } from "../canvasEvent/toBase64";
 import { bufferSizeState, wholeState } from "../state";
 import { hasLoop, loopPlay } from "../stream/loop/loopPlay";
+import { isFaceDetectionActive } from "../faceApi";
 
 let messageCount = 0; // CHAT/TIMELAPSE 以外の送信を間引くためのカウンタ
 // 8192 frames × 2 ≒ 371ms。旧 2048 frames × 8 と同じ間隔を維持する。
@@ -45,63 +46,80 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
     const activeStreams = Object.keys(audioWorkletState.chat.flag).filter(
       (streamSource) => audioWorkletState.chat.flag[streamSource],
     );
-    if (activeStreams.length === 0) {
-      return;
-    }
+    // 顔認識中はストリームの送信フラグがONでなくても、audioWorklet から
+    // メッセージを受信するたびに最新の音声・映像を1バッファだけ更新する。
+    const shouldCaptureFaceDetect = isFaceDetectionActive();
     // CHAT/TIMELAPSE が有効なら毎バッファ、それ以外だけなら
     // SEND_INTERVAL_BUFFERS に 1 回送信する。
     // 送信しないバッファでは video の base64 化も行わない。
     const shouldSend =
-      activeStreams.includes("CHAT") ||
-      activeStreams.includes("TIMELAPSE") ||
-      messageCount % SEND_INTERVAL_BUFFERS === 0;
-    if (!shouldSend) {
+      activeStreams.length > 0 &&
+      (activeStreams.includes("CHAT") ||
+        activeStreams.includes("TIMELAPSE") ||
+        messageCount % SEND_INTERVAL_BUFFERS === 0);
+    if (!shouldCaptureFaceDetect && !shouldSend) {
       return;
     }
     // payload は Transfer された ArrayBuffer（Float32Array の中身）
     // 必要ならメタを付けて送る。ここでは生バイナリでPOST
     try {
       const ab: ArrayBuffer = payload; // Float32Array.buffer
-      const video = toBase64();
-      console.log(Object.keys(audioWorkletState.chat.flag));
-      Object.keys(audioWorkletState.chat.flag).forEach((streamSource) => {
-        const isChatOrTimelapse =
-          streamSource === "CHAT" || streamSource === "TIMELAPSE";
-        // CHAT/TIMELAPSE は毎バッファ送信する。それ以外は負荷軽減のため
-        // SEND_INTERVAL_BUFFERS に1回だけ送信する。
-        if (
-          !isChatOrTimelapse &&
-          messageCount % SEND_INTERVAL_BUFFERS !== 0
-        ) {
-          return;
+      let video: string | null = null;
+      const getVideo = (): string => {
+        if (video === null) {
+          video = toBase64();
         }
-        if (audioWorkletState.chat.flag[streamSource]) {
-          // socket.emit("audiobufferFromClient", {
-          //   buffer: ab,
-          //   type: streamSource,
-          // });
-          console.log("workletFromClient emit:", streamSource);
-          socket.emit("workletBufferFromClient", {
-            video: video,
-            audio: ab,
-            source: streamSource,
-            bufferSize: bufferSizeState.bufferSize,
-            ...(["PLAYBACK"].includes(streamSource)
-              ? { index: audioWorkletState.chat.recordIndex.PLAYBACK }
-              : {}),
-          });
-            
-          console.log("audio buffer sent for source:", streamSource);
-          if (streamSource === "CHAT" || streamSource === "TIMELAPSE") {
-            // CHAT と TIMELAPSE は送信後にフラグを下ろす
-            console.log("Resetting flag for source:", streamSource);
-            audioWorkletState.chat.flag[streamSource] = false;
+        return video;
+      };
+
+      if (shouldCaptureFaceDetect) {
+        // 顔認識中は送信フラグに関係なく最新1バッファだけ保持する。
+        faceDetectChatBuffer.audio = ab;
+        faceDetectChatBuffer.video = getVideo();
+      }
+
+      if (shouldSend) {
+        const videoData = getVideo();
+        console.log(Object.keys(audioWorkletState.chat.flag));
+        Object.keys(audioWorkletState.chat.flag).forEach((streamSource) => {
+          const isChatOrTimelapse =
+            streamSource === "CHAT" || streamSource === "TIMELAPSE";
+          // CHAT/TIMELAPSE は毎バッファ送信する。それ以外は負荷軽減のため
+          // SEND_INTERVAL_BUFFERS に1回だけ送信する。
+          if (
+            !isChatOrTimelapse &&
+            messageCount % SEND_INTERVAL_BUFFERS !== 0
+          ) {
+            return;
           }
+          if (audioWorkletState.chat.flag[streamSource]) {
+            // socket.emit("audiobufferFromClient", {
+            //   buffer: ab,
+            //   type: streamSource,
+            // });
+            console.log("workletFromClient emit:", streamSource);
+            socket.emit("workletBufferFromClient", {
+              video: videoData,
+              audio: ab,
+              source: streamSource,
+              bufferSize: bufferSizeState.bufferSize,
+              ...(["PLAYBACK"].includes(streamSource)
+                ? { index: audioWorkletState.chat.recordIndex.PLAYBACK }
+                : {}),
+            });
+
+            console.log("audio buffer sent for source:", streamSource);
+            if (streamSource === "CHAT" || streamSource === "TIMELAPSE") {
+              // CHAT と TIMELAPSE は送信後にフラグを下ろす
+              console.log("Resetting flag for source:", streamSource);
+              audioWorkletState.chat.flag[streamSource] = false;
+            }
+          }
+        });
+        if (wholeState.flag) {
+          wholeState.audio = ab;
+          wholeState.video = videoData;
         }
-      });
-      if(wholeState.flag) {
-        wholeState.audio = ab;
-        wholeState.video = video;
       }
     } catch (err) {
       console.error("POST failed:", err);

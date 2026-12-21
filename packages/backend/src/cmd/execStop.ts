@@ -9,6 +9,7 @@ import {
 import { wholeParams } from "../data/list/wholeParams";
 import { clearLoop } from "../stream/loop/clearLoop";
 import { clearPlaybackFilter } from "../stream/playbackFilter";
+import { releaseAllFaceDetectOwnership } from "../scenario/faceDetectOwnership";
 import { stopVideoChat } from "../media/videoChat";
 
 
@@ -20,6 +21,9 @@ export const execStop = (
   if (source !== undefined && source !== "") {
     voiceEmit("STOP", source);
   }
+
+  // 全体停止では顔認識由来の所有権も無効になる。
+  releaseAllFaceDetectOwnership();
 
   // VIDEOCHAT のループも停止し、キューをクリアする。
   stopVideoChat();

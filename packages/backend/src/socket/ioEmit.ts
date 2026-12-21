@@ -1,5 +1,5 @@
 import { ioState } from "../state/states/ioState";
-import { cmdState } from "../state";
+import { cmdState, clientState } from "../state";
 import { bpmStreamStateType } from "../../../../types";
 import { videoBufferDataType } from "../media/videoBufferStore";
 
@@ -38,6 +38,30 @@ export const chatReqEmit = (target?: string) => {
     ioState?.io.to(target).emit("chatReqFromServer");
   }
 }
+
+// happy 表情の検出端末に、ローカルで保持している chat 用1チャンクの再生を指示する。
+export const playFaceDetectChatEmit = (target?: string) => {
+  if (target === undefined) {
+    ioState?.io?.emit("playFaceDetectChatFromServer");
+  } else {
+    ioState?.io?.to(target).emit("playFaceDetectChatFromServer");
+  }
+};
+
+// fearful / surprised 表情の検出端末に、選択されたストリームの保存バッファ再生を指示する。
+export const playFaceDetectStreamEmit = (source: string, target?: string) => {
+  const data = { source };
+  if (target === undefined) {
+    ioState?.io?.emit("playFaceDetectStreamFromServer", data);
+  } else {
+    ioState?.io?.to(target).emit("playFaceDetectStreamFromServer", data);
+  }
+};
+
+// 顔認識ON時に全端末へ各ストリームの1バッファを送る。受信側は保存だけ行う。
+export const faceDetectStreamBufferEmit = (data: unknown) => {
+  ioState?.io?.emit("faceDetectStreamBufferFromServer", data);
+};
 
 export const clientSettingEmit = (payload: { facedetection: boolean; hanged: boolean }, target?: string) => {
   if (target === undefined) {

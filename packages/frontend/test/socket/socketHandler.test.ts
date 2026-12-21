@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   recordReqFromServer: vi.fn(),
   streamPlay: vi.fn(),
   playAudioStream: vi.fn(),
+  playFaceDetectBuffer: vi.fn(),
+  playFaceDetectStreamBuffer: vi.fn(),
   setGainUI: vi.fn(),
   applyGlobalGain: vi.fn(),
   wholeCmd: vi.fn(),
@@ -61,6 +63,8 @@ vi.mock("../../src/stream", () => ({
   recordReqFromServer: mocks.recordReqFromServer,
   streamPlay: mocks.streamPlay,
   playAudioStream: mocks.playAudioStream,
+  playFaceDetectBuffer: mocks.playFaceDetectBuffer,
+  playFaceDetectStreamBuffer: mocks.playFaceDetectStreamBuffer,
 }));
 vi.mock("../../src/ui/gainUI", () => ({ setGainUI: mocks.setGainUI }));
 vi.mock("../../src/webaudio/params/applyGlobalGain", () => ({
@@ -91,7 +95,12 @@ vi.mock("../../src/voice", () => ({ voice: mocks.voice }));
 vi.mock("../../src/webaudio", () => ({ mute: mocks.mute }));
 
 import { socket } from "../../src/socket";
-import { canvasState, quantizeState, socketState } from "../../src/state";
+import {
+  canvasState,
+  faceDetectStreamBuffers,
+  quantizeState,
+  socketState,
+} from "../../src/state";
 
 type Handler = (data?: any) => void;
 
@@ -121,11 +130,17 @@ describe("socket handler wiring", () => {
     };
     socketState.socket = fakeSocket as any;
     canvasState.stringsClient = "";
+    for (const key of Object.keys(faceDetectStreamBuffers)) {
+      delete faceDetectStreamBuffers[key];
+    }
     socket();
   });
 
   afterEach(() => {
     socketState.socket = null as any;
+    for (const key of Object.keys(faceDetectStreamBuffers)) {
+      delete faceDetectStreamBuffers[key];
+    }
   });
 
   it("主要なサーバーイベントを登録する", () => {
@@ -140,8 +155,60 @@ describe("socket handler wiring", () => {
         "bpmFromServer",
         "loopToggleFromServer",
         "clientSettingsFromServer",
+        "playFaceDetectChatFromServer",
+        "playFaceDetectStreamFromServer",
+        "faceDetectStreamBufferFromServer",
       ]),
     );
+  });
+
+  it("playFaceDetectChatFromServer は保持中の chat バッファ再生を呼び出す", () => {
+    fire("playFaceDetectChatFromServer");
+
+    expect(mocks.playFaceDetectBuffer).toHaveBeenCalledTimes(1);
+  });
+
+  it("playFaceDetectStreamFromServer は指定 source の保存バッファ再生を呼び出す", () => {
+    fire("playFaceDetectStreamFromServer", { source: "PLAYBACK" });
+
+    expect(mocks.playFaceDetectStreamBuffer).toHaveBeenCalledTimes(1);
+    expect(mocks.playFaceDetectStreamBuffer).toHaveBeenCalledWith("PLAYBACK");
+  });
+
+  it("playFaceDetectStreamFromServer は source が無くても呼び出す", () => {
+    fire("playFaceDetectStreamFromServer");
+
+    expect(mocks.playFaceDetectStreamBuffer).toHaveBeenCalledWith(undefined);
+  });
+
+  it("faceDetectStreamBufferFromServer は再生せずストリーム別に1バッファだけ保存する", () => {
+    const first = {
+      source: "PLAYBACK",
+      audio: new ArrayBuffer(4),
+      video: "first",
+      sampleRate: 44100,
+      glitch: false,
+      bufferSize: 1,
+      duration: 0.1,
+    };
+    const second = {
+      ...first,
+      audio: new Float32Array([0.5]).buffer,
+      video: "second",
+      sampleRate: 22050,
+    };
+
+    fire("faceDetectStreamBufferFromServer", first);
+    fire("faceDetectStreamBufferFromServer", second);
+
+    expect(Object.keys(faceDetectStreamBuffers)).toEqual(["PLAYBACK"]);
+    expect(faceDetectStreamBuffers.PLAYBACK.audio).toBeInstanceOf(Float32Array);
+    expect(Array.from(faceDetectStreamBuffers.PLAYBACK.audio)).toEqual([0.5]);
+    expect(faceDetectStreamBuffers.PLAYBACK.video).toBe("second");
+    expect(faceDetectStreamBuffers.PLAYBACK.sampleRate).toBe(22050);
+    expect(mocks.streamPlay).not.toHaveBeenCalled();
+    expect(mocks.playAudioStream).not.toHaveBeenCalled();
+    expect(mocks.streamReq).not.toHaveBeenCalled();
   });
 
   it("connected で gainReqFromClient を送る", () => {

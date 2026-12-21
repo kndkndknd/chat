@@ -22,6 +22,7 @@ import { splitPaTarget } from "./splitPaTarget";
 import { recordEmit, recordAsOtherEmit } from "../../stream/recordEmit";
 import { chatPreparation } from "../../stream/chatPreparation";
 import { execStream } from "../../stream/execStream";
+import { releaseFaceDetectStream } from "../../scenario/faceDetectOwnership";
 import { helpPrint } from "../help";
 import { getLiveStream } from "../../stream/getLiveStream";
 import { getTimeLine } from "./getTimeLine";
@@ -277,6 +278,7 @@ export const splitSpace = async (
       });
     } else if (streamList.includes(stringArr[1])) {
       streamState.target[stringArr[1]] = [];
+      releaseFaceDetectStream(stringArr[1]);
       execStream(stringArr[1]);
     } else if (stringArr[1] === "CHAT") {
       streamState.target["CHAT"] = clientState.streamClient;
