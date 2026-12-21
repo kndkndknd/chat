@@ -17,5 +17,3 @@ export const endUpload = (streamName: string): void => {
 
 export const isUploading = (streamName: string): boolean =>
   activeUploads.has(streamName);
-
-export const getUploadingStreams = (): string[] => [...activeUploads];

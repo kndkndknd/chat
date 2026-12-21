@@ -7,18 +7,16 @@ import {
   shiftVideoChatClip,
   unshiftVideoChatClip,
 } from "../redis/videoChatRedis";
-import type { VideoChatClip, VideoChatContainer } from "../redis/videoChatRedis";
+import type { VideoChatClip } from "../redis/videoChatRedis";
+import type {
+  VideoChatMaxLengthMs,
+  VideoChatMinLengthMs,
+  VideoChatUploadDataType,
+} from "../../../../types";
 
 // 空・再生不能なクリップを避けるための最小録画長 (ms)。最大は 1000ms。
-export const VIDEO_CHAT_MIN_LENGTH_MS = 300;
-export const VIDEO_CHAT_MAX_LENGTH_MS = 1000;
-
-export type VideoChatUploadData = {
-  sessionId: string;
-  container: VideoChatContainer;
-  mimeType: string;
-  blob: ArrayBuffer;
-};
+export const VIDEO_CHAT_MIN_LENGTH_MS: VideoChatMinLengthMs = 300;
+export const VIDEO_CHAT_MAX_LENGTH_MS: VideoChatMaxLengthMs = 1000;
 
 let activeSessionId: string | null = null;
 
@@ -54,8 +52,6 @@ export const pickVideoChatTarget = (): string | undefined => {
   );
   return targets[index];
 };
-
-export const isVideoChatActive = (): boolean => activeSessionId !== null;
 
 export const startVideoChat = async (): Promise<boolean> => {
   if (activeSessionId !== null) return false;
@@ -117,7 +113,7 @@ export const toggleVideoChat = async (): Promise<void> => {
 };
 
 export const handleVideoChatUpload = (
-  data: VideoChatUploadData,
+  data: VideoChatUploadDataType,
   from: string,
 ): Promise<void> => {
   if (activeSessionId === null || data.sessionId !== activeSessionId) {
@@ -136,11 +132,7 @@ export const handleVideoChatUpload = (
       createdAt: Date.now(),
     };
 
-    const stored = await pushVideoChatClip(clip);
-    if (!stored) {
-      console.warn("[videoChat] queue is full; dropped upload");
-      return;
-    }
+    await pushVideoChatClip(clip);
 
     if (activeSessionId !== data.sessionId) return;
 

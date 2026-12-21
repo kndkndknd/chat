@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   requestEmit: vi.fn(),
   stopEmit: vi.fn(),
   clearQueue: vi.fn(async () => {}),
-  pushClip: vi.fn(async () => true),
+  pushClip: vi.fn(async () => {}),
   shiftClip: vi.fn(async () => null),
   unshiftClip: vi.fn(async () => {}),
   clientState: { client: {} as Record<string, { stream?: boolean }> },
@@ -44,7 +44,6 @@ describe("media/videoChat", () => {
       b: { stream: false },
       c: { stream: true },
     };
-    mocks.pushClip.mockResolvedValue(true);
     mocks.shiftClip.mockResolvedValue(null);
     vi.spyOn(Math, "random").mockReturnValue(0);
   });
@@ -84,9 +83,10 @@ describe("media/videoChat", () => {
 
     await mod.toggleVideoChat();
 
-    expect(mod.isVideoChatActive()).toBe(false);
     expect(mocks.stopEmit).toHaveBeenCalledTimes(1);
     expect(mocks.clearQueue).toHaveBeenCalledTimes(2);
+    // 停止後は同じセッションで再開始できる
+    expect(await mod.startVideoChat()).toBe(true);
   });
 
   test("有効セッションのアップロードは保存・先頭取り出し後に対象端末へ送る", async () => {
@@ -125,21 +125,6 @@ describe("media/videoChat", () => {
     );
     expect(mocks.pushClip).not.toHaveBeenCalled();
     expect(mocks.requestEmit).not.toHaveBeenCalled();
-  });
-
-  test("キューが満杯なら push 失敗として何も送らない", async () => {
-    const mod = await loadModule();
-    await mod.startVideoChat();
-    const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
-    mocks.pushClip.mockResolvedValue(false);
-
-    await mod.handleVideoChatUpload(
-      { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
-      "a",
-    );
-
-    expect(mocks.shiftClip).not.toHaveBeenCalled();
-    expect(mocks.requestEmit).toHaveBeenCalledTimes(1);
   });
 
   test("対象端末がいなければ取り出した clip を先頭へ戻す", async () => {

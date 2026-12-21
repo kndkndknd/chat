@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   beginUpload,
   endUpload,
-  getUploadingStreams,
   isUploading,
 } from "../../../src/stream/uploadModule/uploadState";
 
@@ -19,7 +18,6 @@ describe("uploadState", () => {
     expect(isUploading("MY_UPLOAD")).toBe(false);
     expect(beginUpload("MY_UPLOAD")).toBe(true);
     expect(isUploading("MY_UPLOAD")).toBe(true);
-    expect(getUploadingStreams()).toEqual(["MY_UPLOAD"]);
 
     endUpload("MY_UPLOAD");
     expect(isUploading("MY_UPLOAD")).toBe(false);
@@ -30,7 +28,6 @@ describe("uploadState", () => {
 
     expect(beginUpload("MY_UPLOAD")).toBe(true);
     expect(beginUpload("MY_UPLOAD")).toBe(false);
-    expect(getUploadingStreams()).toEqual(["MY_UPLOAD"]);
   });
 
   test("別ストリームは同時に記録できる", () => {
@@ -38,6 +35,7 @@ describe("uploadState", () => {
 
     expect(beginUpload("A")).toBe(true);
     expect(beginUpload("B")).toBe(true);
-    expect(getUploadingStreams().sort()).toEqual(["A", "B"]);
+    expect(isUploading("A")).toBe(true);
+    expect(isUploading("B")).toBe(true);
   });
 });

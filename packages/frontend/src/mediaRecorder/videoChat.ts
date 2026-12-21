@@ -2,12 +2,13 @@ import { socketState, streamState } from "../state";
 import { isPlayableRecording } from "./playable";
 import { playRecording, type PlaybackHandle } from "./playRecording";
 import { recordAll, type Recording } from "./recorder";
+import type {
+  VideoChatClipType,
+  VideoChatMaxLengthMs,
+  VideoChatMinLengthMs,
+} from "../../../../types";
 
-export type VideoChatClip = {
-  container: string;
-  mimeType: string;
-  blob: ArrayBuffer;
-};
+export type VideoChatClip = VideoChatClipType;
 
 export type VideoChatRequestFromServer = {
   sessionId: string;
@@ -17,11 +18,11 @@ export type VideoChatRequestFromServer = {
 
 // バックエンドの VIDEO_CHAT_MIN_LENGTH_MS と同じ初期値。
 // 空 Blob 等で失敗した場合はこの値を段階的に上げて再試行する。
-export const VIDEO_CHAT_MIN_LENGTH_MS = 300;
-export const VIDEO_CHAT_MAX_LENGTH_MS = 1000;
+export const VIDEO_CHAT_MIN_LENGTH_MS: VideoChatMinLengthMs = 300;
+export const VIDEO_CHAT_MAX_LENGTH_MS: VideoChatMaxLengthMs = 1000;
 export const VIDEO_CHAT_RETRY_STEP_MS = 100;
 
-let learnedMinLengthMs = VIDEO_CHAT_MIN_LENGTH_MS;
+let learnedMinLengthMs: number = VIDEO_CHAT_MIN_LENGTH_MS;
 let processing = false;
 let processingToken = 0;
 let currentAbortController: AbortController | null = null;

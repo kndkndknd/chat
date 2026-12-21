@@ -16,7 +16,9 @@ import {
 
 import {
   bpmStreamStateType,
+  FaceDetectStreamBufferType,
   filterStateType,
+  VideoChatClipType,
   wholeCmdOption
 } from "../../../types";
 import { emojiState, erasePrint, textPrint, showImage, flickering, drawTile, clearTiles } from "./canvasEvent";
@@ -108,16 +110,7 @@ export const socket = (): void => {
   // この時点では再生せず、ストリーム種別ごとに1バッファだけ保存する。
   socketState.socket.on(
     "faceDetectStreamBufferFromServer",
-    (data: {
-      source: string;
-      audio: ArrayBuffer;
-      video?: string;
-      sampleRate: number;
-      glitch: boolean;
-      bufferSize: number;
-      duration?: number;
-      filter?: filterStateType;
-    }) => {
+    (data: FaceDetectStreamBufferType) => {
       if (!data?.source) return;
       faceDetectStreamBuffers[data.source] = {
         source: data.source,
@@ -437,7 +430,7 @@ export const socket = (): void => {
     (data: {
       sessionId: string;
       length: number;
-      clip?: { container: string; mimeType: string; blob: ArrayBuffer };
+      clip?: VideoChatClipType;
     }) => {
       void handleVideoChatRequest(data).catch((err) => {
         console.error("[videoChat] handler failed:", err);

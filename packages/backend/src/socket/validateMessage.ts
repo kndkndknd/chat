@@ -3,8 +3,11 @@ import { GAIN_MAX, GAIN_MIN, isGainKey } from "../cmd/gainValue";
 import {
   isVideoChatContainer,
   MAX_VIDEO_CHAT_BYTES,
-  VideoChatContainer,
 } from "../redis/videoChatRedis";
+import type {
+  MaxFaceDetectFaces,
+  VideoChatUploadDataType,
+} from "../../../../types";
 
 const MAX_SOURCE_LENGTH = 128;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
@@ -119,12 +122,7 @@ export const isMediaUploadData = (value: unknown): boolean =>
   typeof value.mimeType === "string" &&
   isArrayBuffer(value.blob);
 
-export type VideoChatUploadData = {
-  sessionId: string;
-  container: VideoChatContainer;
-  mimeType: string;
-  blob: ArrayBuffer;
-};
+export type VideoChatUploadData = VideoChatUploadDataType;
 
 const MAX_VIDEO_CHAT_SESSION_ID_LENGTH = 128;
 const MAX_MIME_TYPE_LENGTH = 128;
@@ -191,7 +189,7 @@ export const isFaceDetectStatusData = (
 ): value is FaceDetectStatusData =>
   isRecord(value) && typeof value.detected === "boolean";
 
-export const MAX_FACE_DETECT_FACES = 8;
+export const MAX_FACE_DETECT_FACES: MaxFaceDetectFaces = 8;
 
 const isFaceDetectFace = (value: unknown): value is FaceDetectFace =>
   isRecord(value) &&

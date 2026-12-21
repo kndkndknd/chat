@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { redis } from "../../src/redis/client";
 import {
   MAX_VIDEO_CHAT_BYTES,
-  VIDEO_CHAT_QUEUE_MAX_LENGTH,
   clearVideoChatQueue,
   deserializeVideoChatClip,
   isVideoChatContainer,
@@ -11,7 +10,6 @@ import {
   shiftVideoChatClip,
   unshiftVideoChatClip,
   validateVideoChatClip,
-  videoChatQueueLength,
 } from "../../src/redis/videoChatRedis";
 import type { VideoChatClip } from "../../src/redis/videoChatRedis";
 
@@ -84,20 +82,12 @@ describe("videoChatRedis", () => {
     const second = makeClip([2]);
     await pushVideoChatClip(first);
     await pushVideoChatClip(second);
-    expect(await videoChatQueueLength()).toBe(2);
+    expect(list).toHaveLength(2);
     expect(await shiftVideoChatClip()).toMatchObject({ from: "c1" });
     expect(new Uint8Array((await shiftVideoChatClip())!.blob)).toEqual(
       new Uint8Array([2]),
     );
     expect(await shiftVideoChatClip()).toBeNull();
-  });
-
-  test("最大 10 件を超える push は追加せず false を返す", async () => {
-    for (let i = 0; i < VIDEO_CHAT_QUEUE_MAX_LENGTH; i++) {
-      expect(await pushVideoChatClip(makeClip([i]))).toBe(true);
-    }
-    expect(await pushVideoChatClip(makeClip([99]))).toBe(false);
-    expect(await videoChatQueueLength()).toBe(VIDEO_CHAT_QUEUE_MAX_LENGTH);
   });
 
   test("unshift は先頭へ戻す", async () => {
@@ -117,7 +107,7 @@ describe("videoChatRedis", () => {
     await pushVideoChatClip(makeClip());
     await clearVideoChatQueue();
     expect(redis.del).toHaveBeenCalledWith("videoChats");
-    expect(await videoChatQueueLength()).toBe(0);
+    expect(list).toHaveLength(0);
   });
 });
 

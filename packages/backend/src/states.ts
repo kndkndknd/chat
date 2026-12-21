@@ -27,4 +27,6 @@ export const helpList = {
     "自宅のサーバのDBにPLAYBACK等を保存する INSERT (STREAM名) (場所) (日付)の形式で実行する",
   FACEMASK:
     "指定ストリームの全画像を白抜きして置き換える。FACEMASK PLAYBACK / FACEMASK TIMELAPSE / FACEMASK <UPLOAD名> で実行する",
+  VIDEOCHAT:
+    "全stream端末で短い録画を中継し合うループをトグルする。実行中の再入力または STOP で停止する",
 };

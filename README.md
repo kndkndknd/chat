@@ -39,11 +39,11 @@ pnpm workspace（`packages/*`）です。
 | `MONGO_URL` | `mongodb://localhost:27017` | MongoDB 接続先。 |
 | `MONGO_DB` | `itsuki` | MongoDB データベース名。 |
 | `FACEMASK_PROVIDER` | `sidecar` | `sidecar`（Linux MediaPipe）または `swift`（macOS Vision）。不正値は `sidecar`。 |
-| `FACE_MASK_SIDECAR_URL` | `http://127.0.0.1:8091` | face-mask sidecar のURL。 |
-| `FACE_MASK_SIDECAR_TOKEN` | 未設定 | sidecar との共有Bearerトークン。sidecar側と同じ値にする。 |
-| `FACE_MASK_TIMEOUT_MS` | `10000` | 1画像あたりのsidecarタイムアウト。 |
-| `FACE_MASK_JPEG_QUALITY` | `90` | 白抜き後のJPEG品質（1〜100）。 |
-| `FACE_MASK_UPPER_ARCH_INSET` | `0.20` | 上部アーチの下げ量（0〜0.45）。 |
+| `FACEMASK_SIDECAR_URL` | `http://127.0.0.1:8091` | face-mask sidecar のURL。 |
+| `FACEMASK_SIDECAR_TOKEN` | 未設定 | sidecar との共有Bearerトークン。sidecar側と同じ値にする。 |
+| `FACEMASK_TIMEOUT_MS` | `10000` | 1画像あたりのsidecarタイムアウト。 |
+| `FACEMASK_JPEG_QUALITY` | `90` | 白抜き後のJPEG品質（1〜100）。 |
+| `FACEMASK_UPPER_ARCH_INSET` | `0.20` | 上部アーチの下げ量（0〜0.45）。 |
 | `REMOVE_FACE_ENABLED` | `false` | `FACEMASK_PROVIDER=swift` のとき `true` にする。 |
 | `REMOVE_FACE_BIN` | 未設定 | `remove-faces` バイナリの絶対パス。Swift使用時は必須。 |
 | `REMOVE_FACE_TIMEOUT_MS` | `60000` | 1画像あたりのSwift処理タイムアウト。 |
@@ -54,14 +54,14 @@ pnpm workspace（`packages/*`）です。
 
 ```dotenv
 FACEMASK_PROVIDER=sidecar
-FACE_MASK_SIDECAR_URL=http://127.0.0.1:8091
+FACEMASK_SIDECAR_URL=http://127.0.0.1:8091
 ```
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d face-mask
 ```
 
-`FACE_MASK_SIDECAR_TOKEN` を使う場合は、Compose が読む `docker/.env` と
+`FACEMASK_SIDECAR_TOKEN` を使う場合は、Compose が読む `docker/.env` と
 backend が読むリポジトリ直下の `.env` に同じ値を設定してください。
 
 frontend は `packages/frontend/.env.example` を参照。`VITE_CHAT_SYNC_URL`（既定 `wss://chat.knd.cloud/ws`）は `/webrtc` 用のシグナリング接続先で、変更には再ビルドが必要です。
@@ -167,6 +167,7 @@ pnpm install
 | --- | --- |
 | `SELF` | その端末のみで発音する self フラグをトグル。 |
 | `FACEDETECT` | その端末の顔認識をトグルし、`FACEDETECT true` / `FACEDETECT false` を表示。 |
+| `VIDEOCHAT` | 全 stream 端末で短い録画を中継し合うループをトグル。実行中の再入力または `STOP` で停止する。 |
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
 | `TORCH` / `BLINK` | 端末の照明を点灯（STEADY）／点滅（BLINK）。 |

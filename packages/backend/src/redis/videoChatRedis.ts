@@ -1,9 +1,16 @@
 import { redis } from "./client";
+import type {
+  VideoChatClipType,
+  VideoChatContainerType,
+} from "../../../../types";
 
 // 保存を許可するコンテナ。クライアントから届く container を Redis キーへ
 // そのまま使わないよう whitelist で検証する。
-export const VIDEO_CHAT_CONTAINERS = ["webm", "ogg"] as const;
-export type VideoChatContainer = (typeof VIDEO_CHAT_CONTAINERS)[number];
+export const VIDEO_CHAT_CONTAINERS: readonly VideoChatContainerType[] = [
+  "webm",
+  "ogg",
+];
+export type VideoChatContainer = VideoChatContainerType;
 
 export const isVideoChatContainer = (
   container: string,
@@ -14,15 +21,8 @@ export const isVideoChatContainer = (
 export const MAX_VIDEO_CHAT_BYTES = 32 * 1024 * 1024;
 
 export const VIDEO_CHAT_QUEUE_KEY = "videoChats";
-export const VIDEO_CHAT_QUEUE_MAX_LENGTH = 10;
 
-export type VideoChatClip = {
-  container: VideoChatContainer;
-  mimeType: string;
-  blob: ArrayBuffer;
-  from?: string;
-  createdAt?: number;
-};
+export type VideoChatClip = VideoChatClipType;
 
 export const serializeVideoChatClip = (clip: VideoChatClip): string => {
   const blobB64 = Buffer.from(clip.blob).toString("base64");
@@ -67,18 +67,15 @@ export const validateVideoChatClip = (clip: VideoChatClip): void => {
 };
 
 /**
- * キュー末尾へ追加する。上限に達している場合は追加せず false を返す。
- * 呼び出し元 (media/videoChat) で直列化しているため、llen → rpush の間に
- * 同じプロセス内の別処理が割り込むことはない。
+ * キュー末尾へ追加する。
+ * 呼び出し元 (media/videoChat) は直列化されたタスク内で push の直後に shift する
+ * ため、キューに複数本が溜まることは通常なく、上限判定は設けない。
  */
 export const pushVideoChatClip = async (
   clip: VideoChatClip,
-): Promise<boolean> => {
+): Promise<void> => {
   validateVideoChatClip(clip);
-  const length = await redis.llen(VIDEO_CHAT_QUEUE_KEY);
-  if (length >= VIDEO_CHAT_QUEUE_MAX_LENGTH) return false;
   await redis.rpush(VIDEO_CHAT_QUEUE_KEY, serializeVideoChatClip(clip));
-  return true;
 };
 
 // 対象端末がいなかった場合に、取り出した clip を先頭へ戻す。
@@ -94,9 +91,6 @@ export const shiftVideoChatClip = async (): Promise<VideoChatClip | null> => {
   if (!raw) return null;
   return deserializeVideoChatClip(raw);
 };
-
-export const videoChatQueueLength = async (): Promise<number> =>
-  redis.llen(VIDEO_CHAT_QUEUE_KEY);
 
 export const clearVideoChatQueue = async (): Promise<void> => {
   await redis.del(VIDEO_CHAT_QUEUE_KEY);
