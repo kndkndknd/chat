@@ -2,8 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    FACE_MASK_MODEL=/models/face_landmarker.task \
-    FACE_MASK_DETECTOR_MODEL=/models/blaze_face_short_range.tflite \
+    FACEMASK_MODEL=/models/face_landmarker.task \
+    FACEMASK_DETECTOR_MODEL=/models/blaze_face_short_range.tflite \
     OMP_NUM_THREADS=1
 
 RUN apt-get update \

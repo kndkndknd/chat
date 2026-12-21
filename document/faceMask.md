@@ -47,7 +47,8 @@ FACEMASK <UPLOAD/RECORD AS のストリーム名>
 - 各フレームは元ストリームの同じ位置から読み、`maskedVideo` があればそれを `video`
   として送出する。`no_face`・未処理・失敗フレームは元の `video` を送出する。
 - `<stream>_MASKED` は再生専用。`UPLOAD <stream>_MASKED` は
-  `UPLOAD <stream>: MASKED STREAM IS READ ONLY` で拒否し、
+  `UPLOAD <stream>: MASKED STREAM IS READ ONLY`、`RECORD AS <stream>_MASKED` は
+  `RECORD AS <stream>: MASKED STREAM IS READ ONLY` で拒否し、
   `FACEMASK <stream>_MASKED` は `FACEMASK ERROR INVALID_STREAM` を返す。
 - `CLEAR <stream>` / `CLEAR BUFFER` / `CLEAR REDIS` / `INIT` は元データと一緒に
   マスク済みデータも削除する。`CLEAR <stream>_MASKED` は元エントリを残し、
@@ -163,6 +164,7 @@ UPLOAD開始時にストリーム名をプロセス内へ記録し、完了時�
 | 対象ストリームが存在しない / `CHAT` / `INTERNET` / `<stream>_MASKED` | 停止して `FACEMASK ERROR INVALID_STREAM` |
 | 対象ストリームがUPLOAD中 | 停止して `FACEMASK ERROR UPLOAD_IN_PROGRESS` |
 | `UPLOAD <stream>_MASKED` | `MASKED STREAM IS READ ONLY` で拒否 |
+| `RECORD AS <stream>_MASKED` | `MASKED STREAM IS READ ONLY` で拒否 |
 | 実行中の再入力 | `FACEMASK BUSY` |
 
 1枚単位の失敗件数はコンソールに記録するが、画面には `FACEMASK DONE` のみを出す。
@@ -194,18 +196,18 @@ curl -s http://127.0.0.1:8091/health
 ```
 
 ```dotenv
-FACE_MASK_SIDECAR_URL=http://127.0.0.1:8091
+FACEMASK_SIDECAR_URL=http://127.0.0.1:8091
 # 任意。sidecar 側と同じ値を設定する
-# FACE_MASK_SIDECAR_TOKEN=change-me
-FACE_MASK_TIMEOUT_MS=10000
-FACE_MASK_JPEG_QUALITY=90
-FACE_MASK_UPPER_ARCH_INSET=0.20
+# FACEMASK_SIDECAR_TOKEN=change-me
+FACEMASK_TIMEOUT_MS=10000
+FACEMASK_JPEG_QUALITY=90
+FACEMASK_UPPER_ARCH_INSET=0.20
 ```
 
 - sidecar は `127.0.0.1:8091` のみで待ち受ける。公開しない。
-- `FACE_MASK_SIDECAR_TOKEN` を設定する場合は、`docker/.env` の
-  `FACE_MASK_SIDECAR_TOKEN` と backend の `.env` を同じ値にする。
-- `FACE_MASK_MIN_CONFIDENCE` / `FACE_MASK_MAX_FACES` は sidecar の
+- `FACEMASK_SIDECAR_TOKEN` を設定する場合は、`docker/.env` の
+  `FACEMASK_SIDECAR_TOKEN` と backend の `.env` を同じ値にする。
+- `FACEMASK_MIN_CONFIDENCE` / `FACEMASK_MAX_FACES` は sidecar の
   起動時設定。backend ではなく `docker/.env` または Compose で指定する。
 - sidecar のモデルは Docker ビルド時に取得し、SHA-256 を検証する。
 - Dockerイメージサイズは約1.1GB。

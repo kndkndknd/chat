@@ -1,4 +1,7 @@
-// PLAYBACK / TIMELAPSE / UPLOAD・RECORD AS で追加されたストリーム名。
+// PLAYBACK / TIMELAPSE / UPLOAD・RECORD AS で追加された動的ストリーム名。
+// 文字列型そのままだが、コマンド入力では isFaceMaskTargetStream で
+// トークンとしての形だけを確認し、実在確認は startFaceMaskStream 側で
+// streamList と streams:keys を照合して行う。
 export type FaceMaskTargetStream = string;
 
 // コマンドの1トークンとして受け付けられるストリーム名か。

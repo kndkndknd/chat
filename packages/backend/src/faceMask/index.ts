@@ -1,11 +1,8 @@
 export {
   handleFaceMaskCommand,
-  isPlaybackCommandBlocked,
   isStreamCommandBlocked,
-  isTimelapseCommandBlocked,
 } from "./command";
 export {
-  startFaceMaskPlayback,
   startFaceMaskStream,
   JPEG_DATA_URL_PREFIX,
 } from "./playback";

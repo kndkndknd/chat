@@ -324,10 +324,3 @@ export const startFaceMaskStream = async (
     setFaceMaskRunning(false);
   }
 };
-
-// 既存の呼び出し・テスト用の PLAYBACK ラッパー。
-export const startFaceMaskPlayback = (
-  source?: string,
-  overrides: Partial<FaceMaskPlaybackDeps> = {},
-): Promise<FaceMaskPlaybackResult | null> =>
-  startFaceMaskStream("PLAYBACK", source, overrides);

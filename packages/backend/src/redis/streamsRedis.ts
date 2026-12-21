@@ -201,29 +201,39 @@ export const streamsRedis = {
   },
 
   // マスク済みデータだけを削除し、元エントリと video は残す。
+  // 長いリストでも全件を一度にメモリへ載せないよう分割して読む。
   async clearMaskedFields(name: string): Promise<void> {
     const target = resolveBaseStream(name);
-    const raws = await redis.lrange(buffKey(target), 0, -1);
-    for (let i = 0; i < raws.length; i++) {
-      let obj: any;
-      try {
-        obj = JSON.parse(raws[i]);
-      } catch {
-        continue;
-      }
-      if (typeof obj !== "object" || obj === null || Array.isArray(obj)) {
-        continue;
-      }
-      let changed = false;
-      for (const field of ["maskedVideo", "faceMaskStatus", "faceMasked"]) {
-        if (Object.prototype.hasOwnProperty.call(obj, field)) {
-          delete obj[field];
-          changed = true;
+    const CHUNK = 1000;
+    for (let offset = 0; ; offset += CHUNK) {
+      const raws = await redis.lrange(
+        buffKey(target),
+        offset,
+        offset + CHUNK - 1,
+      );
+      for (let i = 0; i < raws.length; i++) {
+        const index = offset + i;
+        let obj: any;
+        try {
+          obj = JSON.parse(raws[i]);
+        } catch {
+          continue;
+        }
+        if (typeof obj !== "object" || obj === null || Array.isArray(obj)) {
+          continue;
+        }
+        let changed = false;
+        for (const field of ["maskedVideo", "faceMaskStatus", "faceMasked"]) {
+          if (Object.prototype.hasOwnProperty.call(obj, field)) {
+            delete obj[field];
+            changed = true;
+          }
+        }
+        if (changed) {
+          await redis.lset(buffKey(target), index, JSON.stringify(obj));
         }
       }
-      if (changed) {
-        await redis.lset(buffKey(target), i, JSON.stringify(obj));
-      }
+      if (raws.length < CHUNK) break;
     }
   },
 

@@ -12,6 +12,7 @@ const {
   getFaceMaskRunningStream,
   splitPlaybackWithIndex,
   uploadStream,
+  recordAsOtherEmit,
 } = vi.hoisted(() => ({
   fadeCmd: vi.fn(),
   execChangeBPM: vi.fn(),
@@ -24,6 +25,7 @@ const {
   getFaceMaskRunningStream: vi.fn(() => "PLAYBACK"),
   splitPlaybackWithIndex: vi.fn(),
   uploadStream: vi.fn(),
+  recordAsOtherEmit: vi.fn(),
 }));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
@@ -45,6 +47,7 @@ vi.mock("../../../src/cmd/splitSpace/splitPlaybackWithIndex", () => ({
 vi.mock("../../../src/stream/uploadModule/uploadStream", () => ({
   uploadStream,
 }));
+vi.mock("../../../src/stream/recordEmit", () => ({ recordAsOtherEmit }));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
 import { ioState } from "../../../src/state/states/ioState";
@@ -150,6 +153,18 @@ describe("splitSpace", () => {
     await splitSpace(["UPLOAD", "PLAYBACK_MASKED"], "c1");
 
     expect(uploadStream).not.toHaveBeenCalled();
+  });
+
+  it("RECORD AS はマスク済みストリームを拒否する", async () => {
+    await splitSpace(["RECORD", "AS", "PLAYBACK_MASKED"], "c1");
+
+    expect(recordAsOtherEmit).not.toHaveBeenCalled();
+  });
+
+  it("RECORD AS は通常ストリームを開始する", async () => {
+    await splitSpace(["RECORD", "AS", "CUSTOM"], "c1");
+
+    expect(recordAsOtherEmit).toHaveBeenCalledWith("CUSTOM");
   });
 
   it("UPLOAD中は同じストリームの二重UPLOADを拒否する", async () => {

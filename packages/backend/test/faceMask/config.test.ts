@@ -33,11 +33,11 @@ describe("loadFaceMaskProviderConfig", () => {
   test("sidecar 設定を環境変数から読み出す", () => {
     const config = loadFaceMaskProviderConfig({
       FACEMASK_PROVIDER: "sidecar",
-      FACE_MASK_SIDECAR_URL: "http://127.0.0.1:9000///",
-      FACE_MASK_SIDECAR_TOKEN: " secret ",
-      FACE_MASK_TIMEOUT_MS: "5000",
-      FACE_MASK_JPEG_QUALITY: "80",
-      FACE_MASK_UPPER_ARCH_INSET: "0.3",
+      FACEMASK_SIDECAR_URL: "http://127.0.0.1:9000///",
+      FACEMASK_SIDECAR_TOKEN: " secret ",
+      FACEMASK_TIMEOUT_MS: "5000",
+      FACEMASK_JPEG_QUALITY: "80",
+      FACEMASK_UPPER_ARCH_INSET: "0.3",
     });
 
     expect(config).toMatchObject({
@@ -52,17 +52,17 @@ describe("loadFaceMaskProviderConfig", () => {
 
   test("JPEG品質と upperArchInset を clamp する", () => {
     expect(
-      loadFaceMaskProviderConfig({ FACE_MASK_JPEG_QUALITY: "150" }).jpegQuality,
+      loadFaceMaskProviderConfig({ FACEMASK_JPEG_QUALITY: "150" }).jpegQuality,
     ).toBe(100);
     expect(
-      loadFaceMaskProviderConfig({ FACE_MASK_JPEG_QUALITY: "0" }).jpegQuality,
+      loadFaceMaskProviderConfig({ FACEMASK_JPEG_QUALITY: "0" }).jpegQuality,
     ).toBe(90);
     expect(
-      loadFaceMaskProviderConfig({ FACE_MASK_UPPER_ARCH_INSET: "-1" })
+      loadFaceMaskProviderConfig({ FACEMASK_UPPER_ARCH_INSET: "-1" })
         .upperArchInset,
     ).toBe(0);
     expect(
-      loadFaceMaskProviderConfig({ FACE_MASK_UPPER_ARCH_INSET: "1" })
+      loadFaceMaskProviderConfig({ FACEMASK_UPPER_ARCH_INSET: "1" })
         .upperArchInset,
     ).toBe(0.45);
   });

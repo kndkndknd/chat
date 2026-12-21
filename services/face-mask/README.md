@@ -22,6 +22,8 @@ docker run --rm -v "$(pwd)/services/face-mask:/app" -w /app face-mask-sidecar \
   python -m unittest discover -s test -v
 ```
 
+リポジトリルートから `pnpm test:face-mask` でも実行できる（`face-mask-sidecar` イメージのビルドが必要）。
+
 ## Run
 
 ```bash
@@ -34,7 +36,7 @@ docker run --rm \
 ホストのNode.jsから `http://127.0.0.1:8091` で接続する。
 コンテナを公開ネットワークに出さないこと。
 
-`FACE_MASK_SIDECAR_TOKEN` を設定した場合は、`/v1/mask` に
+`FACEMASK_SIDECAR_TOKEN` を設定した場合は、`/v1/mask` に
 `Authorization: Bearer <token>` が必要になる。
 
 ## Health
@@ -81,7 +83,7 @@ curl -s http://127.0.0.1:8091/v1/mask \
 - 30フレーム（recordIndex 8）: 平均19.9ms/フレーム、合計598.5ms
 - 720p: 約20〜37ms/フレーム
 - 0度・90度・270度、顔0件、2顔を確認
-- `FACE_MASK_MIN_CONFIDENCE=0.5` で30フレームすべて1顔検出
+- `FACEMASK_MIN_CONFIDENCE=0.5` で30フレームすべて1顔検出
 - `0.35` では1フレームで2顔検出（誤検出）
 - `upperArchInset=0.12` は額を広く覆う。0.2の方が眉上に近い
 - 出力は元の向き・元の寸法を維持
@@ -91,7 +93,7 @@ curl -s http://127.0.0.1:8091/v1/mask \
 
 - 1プロセス・1ワーカー。推論は `threading.Lock` で直列化する。
 - `maxFaces` と最低信頼度は環境変数で起動時に固定する。
-  - `FACE_MASK_MAX_FACES`（既定8）
-  - `FACE_MASK_MIN_CONFIDENCE`（既定0.5）
+  - `FACEMASK_MAX_FACES`（既定8）
+  - `FACEMASK_MIN_CONFIDENCE`（既定0.5）
 - 入力上限: Base64 28MiB、16MP。
 - モデル: `face_landmarker.task`（Apache-2.0、SHA-256固定）

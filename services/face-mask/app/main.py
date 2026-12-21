@@ -25,26 +25,26 @@ from .masker import FaceMasker, MaskError, MaskOptions
 
 PROTOCOL_VERSION = 1
 MAX_REQUEST_ID_LENGTH = 128
-MAX_BASE64_BYTES = int(os.getenv("FACE_MASK_MAX_BASE64_BYTES", str(28 * 1024 * 1024)))
-MAX_PIXELS = int(os.getenv("FACE_MASK_MAX_PIXELS", str(16_000_000)))
-MODEL_PATH = os.getenv("FACE_MASK_MODEL", "/models/face_landmarker.task")
+MAX_BASE64_BYTES = int(os.getenv("FACEMASK_MAX_BASE64_BYTES", str(28 * 1024 * 1024)))
+MAX_PIXELS = int(os.getenv("FACEMASK_MAX_PIXELS", str(16_000_000)))
+MODEL_PATH = os.getenv("FACEMASK_MODEL", "/models/face_landmarker.task")
 DETECTOR_MODEL_PATH = os.getenv(
-    "FACE_MASK_DETECTOR_MODEL",
+    "FACEMASK_DETECTOR_MODEL",
     "/models/blaze_face_short_range.tflite",
 )
-MAX_FACES = int(os.getenv("FACE_MASK_MAX_FACES", "8"))
-MIN_CONFIDENCE = float(os.getenv("FACE_MASK_MIN_CONFIDENCE", "0.5"))
-TILE_SIZE = int(os.getenv("FACE_MASK_TILE_SIZE", "240"))
-TILE_STEP = float(os.getenv("FACE_MASK_TILE_STEP", "0.75"))
-TILE_MIN_CONFIDENCE = float(os.getenv("FACE_MASK_TILE_MIN_CONFIDENCE", "0.7"))
-MIN_FACE_COVERAGE = float(os.getenv("FACE_MASK_MIN_FACE_COVERAGE", "0.9"))
-HEAD_REGION_SCALE = float(os.getenv("FACE_MASK_HEAD_REGION_SCALE", "2.5"))
-HEAD_REGION_MIN = int(os.getenv("FACE_MASK_HEAD_REGION_MIN", "160"))
-HEAD_MASK_DILATION = int(os.getenv("FACE_MASK_HEAD_MASK_DILATION", "5"))
-SIDECAR_TOKEN = os.getenv("FACE_MASK_SIDECAR_TOKEN", "").strip()
+MAX_FACES = int(os.getenv("FACEMASK_MAX_FACES", "8"))
+MIN_CONFIDENCE = float(os.getenv("FACEMASK_MIN_CONFIDENCE", "0.5"))
+TILE_SIZE = int(os.getenv("FACEMASK_TILE_SIZE", "240"))
+TILE_STEP = float(os.getenv("FACEMASK_TILE_STEP", "0.75"))
+TILE_MIN_CONFIDENCE = float(os.getenv("FACEMASK_TILE_MIN_CONFIDENCE", "0.7"))
+MIN_FACE_COVERAGE = float(os.getenv("FACEMASK_MIN_FACE_COVERAGE", "0.9"))
+HEAD_REGION_SCALE = float(os.getenv("FACEMASK_HEAD_REGION_SCALE", "2.5"))
+HEAD_REGION_MIN = int(os.getenv("FACEMASK_HEAD_REGION_MIN", "160"))
+HEAD_MASK_DILATION = int(os.getenv("FACEMASK_HEAD_MASK_DILATION", "5"))
+SIDECAR_TOKEN = os.getenv("FACEMASK_SIDECAR_TOKEN", "").strip()
 
 logging.basicConfig(
-    level=os.getenv("FACE_MASK_LOG_LEVEL", "INFO").upper(),
+    level=os.getenv("FACEMASK_LOG_LEVEL", "INFO").upper(),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
 logger = logging.getLogger("face-mask")

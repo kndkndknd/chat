@@ -426,7 +426,15 @@ export const splitSpace = async (
     stringArr[1] === "AS" &&
     stringArr.length === 3
   ) {
-    recordAsOtherEmit(stringArr[2]);
+    if (isMaskedStreamName(stringArr[2])) {
+      stringEmit(
+        `RECORD AS ${stringArr[2]}: MASKED STREAM IS READ ONLY`,
+        true,
+        source,
+      );
+    } else {
+      recordAsOtherEmit(stringArr[2]);
+    }
   } else if (stringArr[0] === "ROTATE") {
     splitRotate("rotation", stringArr.splice(1));
   } else if (stringArr[0] === "SCENARIO" || stringArr[0] === "START") {

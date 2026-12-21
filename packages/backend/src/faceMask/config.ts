@@ -44,22 +44,22 @@ export const loadFaceMaskProviderConfig = (
 
   return {
     provider,
-    sidecarUrl: (env.FACE_MASK_SIDECAR_URL ?? "http://127.0.0.1:8091").replace(
+    sidecarUrl: (env.FACEMASK_SIDECAR_URL ?? "http://127.0.0.1:8091").replace(
       /\/+$/,
       "",
     ),
-    sidecarToken: env.FACE_MASK_SIDECAR_TOKEN?.trim() || null,
+    sidecarToken: env.FACEMASK_SIDECAR_TOKEN?.trim() || null,
     sidecarTimeoutMs: parsePositiveInteger(
-      env.FACE_MASK_TIMEOUT_MS,
+      env.FACEMASK_TIMEOUT_MS,
       10_000,
     ),
     jpegQuality: clamp(
-      parsePositiveInteger(env.FACE_MASK_JPEG_QUALITY, 90),
+      parsePositiveInteger(env.FACEMASK_JPEG_QUALITY, 90),
       1,
       100,
     ),
     upperArchInset: clamp(
-      parseNumber(env.FACE_MASK_UPPER_ARCH_INSET, 0.2),
+      parseNumber(env.FACEMASK_UPPER_ARCH_INSET, 0.2),
       0,
       0.45,
     ),

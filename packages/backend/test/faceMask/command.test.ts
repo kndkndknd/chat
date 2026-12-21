@@ -14,9 +14,7 @@ vi.mock("../../src/faceMask/playback", () => ({
 
 import {
   handleFaceMaskCommand,
-  isPlaybackCommandBlocked,
   isStreamCommandBlocked,
-  isTimelapseCommandBlocked,
 } from "../../src/faceMask/command";
 import { setFaceMaskRunning } from "../../src/faceMask/state";
 
@@ -117,23 +115,5 @@ describe("isStreamCommandBlocked", () => {
     expect(isStreamCommandBlocked(["CLEAR", "PLAYBACK"])).toBe(false);
     expect(isStreamCommandBlocked(["FACEMASK", "PLAYBACK"])).toBe(false);
     expect(isStreamCommandBlocked(["CHAT"])).toBe(false);
-  });
-});
-
-describe("後方互換ラッパー", () => {
-  test("isPlaybackCommandBlocked はPLAYBACK実行中だけ判定する", () => {
-    setFaceMaskRunning(true, "TIMELAPSE");
-    expect(isPlaybackCommandBlocked(["PLAYBACK"])).toBe(false);
-
-    setFaceMaskRunning(true, "PLAYBACK");
-    expect(isPlaybackCommandBlocked(["PLAYBACK"])).toBe(true);
-  });
-
-  test("isTimelapseCommandBlocked はTIMELAPSE実行中だけ判定する", () => {
-    setFaceMaskRunning(true, "PLAYBACK");
-    expect(isTimelapseCommandBlocked(["TIMELAPSE"])).toBe(false);
-
-    setFaceMaskRunning(true, "TIMELAPSE");
-    expect(isTimelapseCommandBlocked(["TIMELAPSE"])).toBe(true);
   });
 });

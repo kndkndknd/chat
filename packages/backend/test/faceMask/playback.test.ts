@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   JPEG_DATA_URL_PREFIX,
-  startFaceMaskPlayback,
   startFaceMaskStream,
   type FaceMaskPlaybackDeps,
 } from "../../src/faceMask/playback";
@@ -41,7 +40,7 @@ const makeDeps = (
 
 const jpeg = (body: string) => `${JPEG_DATA_URL_PREFIX}${body}`;
 
-describe("startFaceMaskPlayback", () => {
+describe("startFaceMaskStream PLAYBACK", () => {
   beforeEach(() => {
     setFaceMaskRunning(false);
     vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -63,7 +62,7 @@ describe("startFaceMaskPlayback", () => {
     ];
     const deps = makeDeps(entries);
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(deps.ensureReady).toHaveBeenCalledTimes(1);
     expect(deps.registerMaskedStream).toHaveBeenCalledWith("PLAYBACK");
@@ -96,7 +95,7 @@ describe("startFaceMaskPlayback", () => {
   test("バッファが0件でも DONE を返す", async () => {
     const deps = makeDeps([]);
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(deps.stopStream).toHaveBeenCalledWith("PLAYBACK");
     expect(deps.mask).not.toHaveBeenCalled();
@@ -259,7 +258,7 @@ describe("startFaceMaskPlayback", () => {
       })),
     });
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(deps.setMaskedVideo).toHaveBeenCalledWith(
       "PLAYBACK",
@@ -285,7 +284,7 @@ describe("startFaceMaskPlayback", () => {
       })),
     });
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(deps.setMaskedVideo).not.toHaveBeenCalled();
     expect(result).toMatchObject({ masked: 0, noFace: 0, failed: 1 });
@@ -309,7 +308,7 @@ describe("startFaceMaskPlayback", () => {
       { mask },
     );
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(deps.setMaskedVideo).toHaveBeenCalledTimes(1);
     expect(deps.setMaskedVideo).toHaveBeenCalledWith(
@@ -332,7 +331,7 @@ describe("startFaceMaskPlayback", () => {
       },
     );
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(result).toBeNull();
     expect(deps.setMaskedVideo).not.toHaveBeenCalled();
@@ -350,7 +349,7 @@ describe("startFaceMaskPlayback", () => {
       }),
     });
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(result).toBeNull();
     expect(deps.stopStream).not.toHaveBeenCalled();
@@ -361,7 +360,7 @@ describe("startFaceMaskPlayback", () => {
   test("非JPEGフレームは停止して ERROR を返す", async () => {
     const deps = makeDeps([{ video: "data:image/png;base64,AAA" }]);
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(result).toBeNull();
     expect(deps.mask).not.toHaveBeenCalled();
@@ -373,14 +372,14 @@ describe("startFaceMaskPlayback", () => {
 
   test("JSON破損と Redis エラーは停止して ERROR を返す", async () => {
     const invalidJsonDeps = makeDeps(["not-json"]);
-    await expect(startFaceMaskPlayback("c1", invalidJsonDeps)).resolves.toBeNull();
+    await expect(startFaceMaskStream("PLAYBACK", "c1", invalidJsonDeps)).resolves.toBeNull();
     expect(invalidJsonDeps.emit).toHaveBeenCalledWith(
       "FACEMASK ERROR 0 INVALID_JSON",
       true,
     );
 
     const invalidEntryDeps = makeDeps(["[]"]);
-    await expect(startFaceMaskPlayback("c1", invalidEntryDeps)).resolves.toBeNull();
+    await expect(startFaceMaskStream("PLAYBACK", "c1", invalidEntryDeps)).resolves.toBeNull();
     expect(invalidEntryDeps.emit).toHaveBeenCalledWith(
       "FACEMASK ERROR 0 INVALID_ENTRY",
       true,
@@ -392,7 +391,7 @@ describe("startFaceMaskPlayback", () => {
       }),
       getLength: vi.fn(async () => 1),
     });
-    await expect(startFaceMaskPlayback("c1", redisErrorDeps)).resolves.toBeNull();
+    await expect(startFaceMaskStream("PLAYBACK", "c1", redisErrorDeps)).resolves.toBeNull();
     expect(redisErrorDeps.emit).toHaveBeenCalledWith(
       "FACEMASK ERROR 0 REDIS_ERROR",
       true,
@@ -406,7 +405,7 @@ describe("startFaceMaskPlayback", () => {
       }),
     });
 
-    await expect(startFaceMaskPlayback("c1", deps)).resolves.toBeNull();
+    await expect(startFaceMaskStream("PLAYBACK", "c1", deps)).resolves.toBeNull();
     expect(deps.emit).toHaveBeenCalledWith(
       "FACEMASK ERROR 0 REDIS_ERROR",
       true,
@@ -418,7 +417,7 @@ describe("startFaceMaskPlayback", () => {
     setFaceMaskRunning(true);
     const deps = makeDeps([]);
 
-    const result = await startFaceMaskPlayback("c1", deps);
+    const result = await startFaceMaskStream("PLAYBACK", "c1", deps);
 
     expect(result).toBeNull();
     expect(deps.ensureReady).not.toHaveBeenCalled();

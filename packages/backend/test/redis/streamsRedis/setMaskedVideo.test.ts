@@ -177,6 +177,32 @@ describe("streamsRedis masked stream", () => {
     expect("faceMaskStatus" in saved).toBe(false);
   });
 
+  test("CLEAR PLAYBACK_MASKED は 1000 件ずつ分割して読む", async () => {
+    const chunk = Array.from({ length: 1000 }, () =>
+      JSON.stringify({ source: "PLAYBACK", audio: "AAAA", video: "original" }),
+    );
+    redisMock.lrange
+      .mockResolvedValueOnce(chunk)
+      .mockResolvedValueOnce([]);
+    redisMock.lset.mockResolvedValue("OK");
+
+    await streamsRedis.clear("PLAYBACK_MASKED");
+
+    expect(redisMock.lrange).toHaveBeenNthCalledWith(
+      1,
+      buffKey("PLAYBACK"),
+      0,
+      999,
+    );
+    expect(redisMock.lrange).toHaveBeenNthCalledWith(
+      2,
+      buffKey("PLAYBACK"),
+      1000,
+      1999,
+    );
+    expect(redisMock.lset).not.toHaveBeenCalled();
+  });
+
   test("CLEAR PLAYBACK は従来どおり元データを削除する", async () => {
     redisMock.del.mockResolvedValueOnce(1);
 

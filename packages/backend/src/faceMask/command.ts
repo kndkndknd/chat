@@ -56,9 +56,3 @@ export const isStreamCommandBlocked = (args: string[]): boolean => {
   if (first === "ALL" || first === "PA") return true;
   return typeof first === "string" && /^[0-9,\-]+$/.test(first);
 };
-
-export const isPlaybackCommandBlocked = (args: string[]): boolean =>
-  getFaceMaskRunningStream() === "PLAYBACK" && isStreamCommandBlocked(args);
-
-export const isTimelapseCommandBlocked = (args: string[]): boolean =>
-  getFaceMaskRunningStream() === "TIMELAPSE" && isStreamCommandBlocked(args);

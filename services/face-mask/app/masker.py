@@ -77,6 +77,8 @@ class _FaceTarget:
     box: FaceBox
     landmarks: Optional[Sequence[object]]
     use_landmark_oval: bool
+    # _build_targets で作った楕円マスクを保持し、mask() での再計算を避ける。
+    oval_mask: Optional[np.ndarray] = None
 
 
 class FaceMasker:
@@ -100,7 +102,7 @@ class FaceMasker:
 
         if detector_model_path is None:
             detector_model_path = os.getenv(
-                "FACE_MASK_DETECTOR_MODEL",
+                "FACEMASK_DETECTOR_MODEL",
                 "/models/blaze_face_short_range.tflite",
             )
         if not os.path.isfile(detector_model_path):
@@ -177,16 +179,32 @@ class FaceMasker:
 
         # FaceLandmarker, FaceDetector and SelfieSegmentation are not
         # documented as thread-safe.  The sidecar runs one worker and
-        # serializes inference here.
+        # serializes inference in a single critical section here.
         with self._lock:
             detection = self._landmarker.detect(
                 mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
             )
             landmarks_faces = list(getattr(detection, "face_landmarks", None) or [])
             boxes, tiled = self._detect_boxes_locked(upright, rgb)
+            targets = self._build_targets(boxes, landmarks_faces, width, height, opts)
+            faces_detected = len(targets)
+            needs_head_mask = (
+                faces_detected > 0
+                and not opts.detect_only
+                and any(not target.use_landmark_oval for target in targets)
+            )
+            person_mask: np.ndarray | None = None
+            if needs_head_mask:
+                segmentation = self._segmenter.process(rgb)
+                segmentation_mask = getattr(segmentation, "segmentation_mask", None)
+                if segmentation_mask is not None:
+                    segmentation_mask = np.asarray(segmentation_mask)
+                    if segmentation_mask.ndim == 3:
+                        segmentation_mask = segmentation_mask[..., 0]
+                    person_mask = np.where(segmentation_mask > 0.5, 255, 0).astype(
+                        np.uint8
+                    )
 
-        targets = self._build_targets(boxes, landmarks_faces, width, height, opts)
-        faces_detected = len(targets)
         if faces_detected == 0:
             return MaskResult(
                 faces_detected=0,
@@ -212,29 +230,18 @@ class FaceMasker:
         combined = np.zeros((upright.shape[0], upright.shape[1]), dtype=np.uint8)
         wireframe_faces: list[Sequence[object]] = []
 
-        needs_head_mask = any(not target.use_landmark_oval for target in targets)
-        person_mask: np.ndarray | None = None
-        if needs_head_mask:
-            with self._lock:
-                segmentation = self._segmenter.process(rgb)
-            segmentation_mask = getattr(segmentation, "segmentation_mask", None)
-            if segmentation_mask is not None:
-                segmentation_mask = np.asarray(segmentation_mask)
-                if segmentation_mask.ndim == 3:
-                    segmentation_mask = segmentation_mask[..., 0]
-                person_mask = np.where(segmentation_mask > 0.5, 255, 0).astype(
-                    np.uint8
-                )
-
         for target in targets:
             face_mask: np.ndarray | None = None
             if target.use_landmark_oval and target.landmarks is not None:
-                oval = build_face_mask(
-                    upright.shape,
-                    target.landmarks,
-                    upper_arch_inset=opts.upper_arch_inset,
-                    expand_ratio=opts.expand_ratio,
-                )
+                oval = target.oval_mask
+                if oval is None:
+                    # FaceLandmarker だけが検出した顔はここで楕円マスクを作る。
+                    oval = build_face_mask(
+                        upright.shape,
+                        target.landmarks,
+                        upper_arch_inset=opts.upper_arch_inset,
+                        expand_ratio=opts.expand_ratio,
+                    )
                 if oval is not None and mask_coverage(
                     oval, target.box
                 ) >= self._min_face_coverage:
@@ -406,6 +413,7 @@ class FaceMasker:
                     box=box,
                     landmarks=landmarks,
                     use_landmark_oval=use_oval,
+                    oval_mask=oval if use_oval else None,
                 )
             targets.append(target)
 
