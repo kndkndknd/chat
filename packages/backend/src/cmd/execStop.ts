@@ -9,6 +9,7 @@ import {
 import { wholeParams } from "../data/list/wholeParams";
 import { clearLoop } from "../stream/loop/clearLoop";
 import { clearPlaybackFilter } from "../stream/playbackFilter";
+import { stopVideoChat } from "../media/videoChat";
 
 
 export const execStop = (
@@ -19,6 +20,9 @@ export const execStop = (
   if (source !== undefined && source !== "") {
     voiceEmit("STOP", source);
   }
+
+  // VIDEOCHAT のループも停止し、キューをクリアする。
+  stopVideoChat();
 
   wholeParams.targetArr = [];
   currentState.WHOLE = false;

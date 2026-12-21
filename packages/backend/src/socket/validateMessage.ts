@@ -1,5 +1,10 @@
 import { streamList } from "../data";
 import { GAIN_MAX, GAIN_MIN, isGainKey } from "../cmd/gainValue";
+import {
+  isVideoChatContainer,
+  MAX_VIDEO_CHAT_BYTES,
+  VideoChatContainer,
+} from "../redis/videoChatRedis";
 
 const MAX_SOURCE_LENGTH = 128;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
@@ -113,6 +118,32 @@ export const isMediaUploadData = (value: unknown): boolean =>
   typeof value.container === "string" &&
   typeof value.mimeType === "string" &&
   isArrayBuffer(value.blob);
+
+export type VideoChatUploadData = {
+  sessionId: string;
+  container: VideoChatContainer;
+  mimeType: string;
+  blob: ArrayBuffer;
+};
+
+const MAX_VIDEO_CHAT_SESSION_ID_LENGTH = 128;
+const MAX_MIME_TYPE_LENGTH = 128;
+
+export const isVideoChatUploadData = (
+  value: unknown,
+): value is VideoChatUploadData =>
+  isRecord(value) &&
+  typeof value.sessionId === "string" &&
+  value.sessionId.length > 0 &&
+  value.sessionId.length <= MAX_VIDEO_CHAT_SESSION_ID_LENGTH &&
+  typeof value.container === "string" &&
+  isVideoChatContainer(value.container) &&
+  typeof value.mimeType === "string" &&
+  value.mimeType.length > 0 &&
+  value.mimeType.length <= MAX_MIME_TYPE_LENGTH &&
+  isArrayBuffer(value.blob) &&
+  value.blob.byteLength > 0 &&
+  value.blob.byteLength <= MAX_VIDEO_CHAT_BYTES;
 
 export type WholeData = {
   audio: ArrayBuffer;

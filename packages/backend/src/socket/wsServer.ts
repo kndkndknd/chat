@@ -16,6 +16,7 @@ import {
   isResizeData,
   isSdpDescription,
   isStreamReqData,
+  isVideoChatUploadData,
   isWholeData,
   isWorkletData,
 } from "./validateMessage";
@@ -33,6 +34,7 @@ import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
 import { countersRedis } from "../redis/streamsRedis";
 import { workletBufferFromClient } from "../stream/audioWorklet/workletBufferFromClient";
 import { mediaUploadFromClient } from "../media/mediaUploadFromClient";
+import { handleVideoChatUpload } from "../media/videoChat";
 import { getVideoBuffer } from "../media/videoBufferStore";
 import { receiveWholeReq } from "../stream/receiveWholeReq";
 import { gainFromClient, gainReqFromClient } from "../cmd/gainFromClient";
@@ -224,6 +226,19 @@ export const wsServer = (
             console.error("mediaUploadFromClient failed:", err);
           }
           break;
+
+        case "videoChatFromClient": {
+          if (!isVideoChatUploadData(data)) {
+            console.warn("invalid videoChatFromClient data:", id);
+            break;
+          }
+          try {
+            await handleVideoChatUpload(data, id);
+          } catch (err) {
+            console.error("videoChatFromClient failed:", err);
+          }
+          break;
+        }
 
         // PLAYVIDEOBUFFER: 保持している直近の録画を要求元クライアントへ返す。
         case "videoBufferReqFromClient": {

@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   recordAll: vi.fn(),
   uploadRecording: vi.fn(),
   playRecording: vi.fn(),
+  handleVideoChatRequest: vi.fn(async () => undefined),
+  stopVideoChat: vi.fn(),
   bpmFromServer: vi.fn(),
   loopClear: vi.fn(),
   loopToggle: vi.fn(),
@@ -74,6 +76,8 @@ vi.mock("../../src/mediaRecorder", () => ({
   recordAll: mocks.recordAll,
   uploadRecording: mocks.uploadRecording,
   playRecording: mocks.playRecording,
+  handleVideoChatRequest: mocks.handleVideoChatRequest,
+  stopVideoChat: mocks.stopVideoChat,
 }));
 vi.mock("../../src/quantize/bpmFromServer", () => ({
   bpmFromServer: mocks.bpmFromServer,
@@ -230,5 +234,22 @@ describe("socket handler wiring", () => {
       "STREAM",
       expect.objectContaining({ source: "PLAYBACK" }),
     );
+  });
+
+  it("videoChatRequestFromServer は handleVideoChatRequest を呼ぶ", () => {
+    const data = { sessionId: "s1", length: 400 };
+
+    fire("videoChatRequestFromServer", data);
+
+    expect(mocks.handleVideoChatRequest).toHaveBeenCalledWith(data);
+  });
+
+  it("videoChatStopFromServer と stopFromServer は VIDEOCHAT を停止する", () => {
+    fire("videoChatStopFromServer");
+    expect(mocks.stopVideoChat).toHaveBeenCalledTimes(1);
+
+    fire("stopFromServer", { fadeOutVal: 0 });
+    expect(mocks.stopVideoChat).toHaveBeenCalledTimes(2);
+    expect(mocks.stopCmd).toHaveBeenCalledWith(0);
   });
 });

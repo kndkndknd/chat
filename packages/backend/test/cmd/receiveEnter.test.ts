@@ -100,6 +100,12 @@ describe("receiveEnter", () => {
     expect(execEnter).toHaveBeenCalledWith("FACEDETECT", "c1");
   });
 
+  it("VIDEOCHAT を execEnter へ渡す", async () => {
+    await receiveEnter("VIDEOCHAT", "c1");
+
+    expect(execEnter).toHaveBeenCalledWith("VIDEOCHAT", "c1");
+  });
+
   it("FACEMASK 単体は usage 用ハンドラへ渡す", async () => {
     await receiveEnter("FACEMASK", "c1");
 

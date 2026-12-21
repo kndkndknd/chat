@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   sinewaveChange: vi.fn(),
   m5Switch: vi.fn(),
   clientSettingEmit: vi.fn(),
+  toggleVideoChat: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -55,6 +56,9 @@ vi.mock("../../src/socket/ioEmit", () => ({
   wholeCmdEmit: vi.fn(),
 }));
 vi.mock("../../src/cmd/execCmd", () => ({ execCmd: mocks.execCmd }));
+vi.mock("../../src/media/videoChat", () => ({
+  toggleVideoChat: mocks.toggleVideoChat,
+}));
 vi.mock("../../src/cmd/execSinewave", () => ({ execSinewave: mocks.execSinewave }));
 vi.mock("../../src/parameterChange/portamentChange", () => ({
   portamentChange: mocks.portamentChange,
@@ -229,5 +233,11 @@ describe("execEnter", () => {
     await execEnter("NUMBER", "c1");
 
     expect(mocks.stringEmit).toHaveBeenCalledWith("1", true, "c1");
+  });
+
+  it("VIDEOCHAT は toggleVideoChat を呼ぶ", async () => {
+    await execEnter("VIDEOCHAT", "c1");
+
+    expect(mocks.toggleVideoChat).toHaveBeenCalledTimes(1);
   });
 });

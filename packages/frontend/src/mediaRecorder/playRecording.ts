@@ -7,22 +7,26 @@ import { contextState, gainState } from "../state";
  * 音声出力は createMediaElementSource で contextState.audioContext（chatGain 経由）へ
  * 接続することで賄う。
  */
+export type PlaybackHandle = {
+  stop: () => void;
+};
+
 export function playRecording(data: {
   container: string;
   mimeType: string;
   blob: ArrayBuffer;
-}): void {
+}): PlaybackHandle | null {
   const canvas = document.getElementById(
     "videoBufferCnvs",
   ) as HTMLCanvasElement | null;
   if (!canvas) {
     console.error("[playRecording] videoBufferCnvs element not found");
-    return;
+    return null;
   }
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     console.error("[playRecording] 2d context not available");
-    return;
+    return null;
   }
 
   const blob = new Blob([data.blob], { type: data.mimeType });
@@ -60,6 +64,11 @@ export function playRecording(data: {
       rafId = null;
     }
     source.disconnect();
+    try {
+      video.pause();
+    } catch {
+      // pause 失敗は無視する
+    }
     URL.revokeObjectURL(url);
     // 再生が終了 (ended / error) したら #videoBufferCnvs の描画内容を消す。
     // #cnvs 上の文字・画像は消さない。
@@ -83,4 +92,6 @@ export function playRecording(data: {
       cleanup();
     });
   });
+
+  return { stop: cleanup };
 }

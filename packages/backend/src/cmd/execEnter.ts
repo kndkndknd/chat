@@ -9,6 +9,7 @@ import { cmdList } from "../data";
 import { clientState, bpmState, streamState, flagState } from "../state";
 import { quantizeCmd } from "../stream/quantize";
 import { stringEmit, emojiEmit, torchCmdEmit, voiceEmit } from "../socket/ioEmit";
+import { toggleVideoChat } from "../media/videoChat";
 import { setMute } from "./mute";
 import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
 
@@ -179,5 +180,7 @@ export const execEnter = async (
     console.log("TORCH CMD:", torchCommand, "to", id);
   } else if (strings === "TWICE" || strings === "HALF") {
     sinewaveChange(strings);
+  } else if (strings === "VIDEOCHAT") {
+    await toggleVideoChat();
   }
 };

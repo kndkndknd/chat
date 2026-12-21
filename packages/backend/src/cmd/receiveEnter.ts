@@ -84,6 +84,7 @@ export const receiveEnter = async (
     strings === "SOLFEGGIO" ||
     strings === "FILTER" ||
     strings === "QUANTIZE" ||
+    strings === "VIDEOCHAT" ||
     strings === "SELF" ||
     strings === "FACEDETECT" ||
     strings === "TORCH" ||

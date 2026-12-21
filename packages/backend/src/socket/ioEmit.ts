@@ -285,6 +285,31 @@ export const torchCmdEmit = (cmd: { flag: boolean; type: "STEADY" | "BLINK"; bpm
   }
 };
 
+export const videoChatRequestEmit = (
+  target: string,
+  data: {
+    sessionId: string;
+    length: number;
+    clip?: {
+      container: "webm" | "ogg";
+      mimeType: string;
+      blob: ArrayBuffer;
+      from?: string;
+      createdAt?: number;
+    };
+  },
+) => {
+  ioState?.io.to(target).emit("videoChatRequestFromServer", data);
+};
+
+export const videoChatStopEmit = (target?: string) => {
+  if (target === undefined) {
+    ioState?.io?.emit("videoChatStopFromServer");
+  } else {
+    ioState?.io?.to(target).emit("videoChatStopFromServer");
+  }
+};
+
 export const voskCallEmit = (target?: string) => {
   if (target === undefined) {
     ioState?.io.emit("voskCallFromServer");

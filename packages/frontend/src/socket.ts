@@ -27,7 +27,13 @@ import { setGainUI } from "./ui/gainUI";
 import { applyGlobalGain } from "./webaudio/params/applyGlobalGain";
 import { wholeCmd } from "./cmd/wholeCmd";
 import { initFaceDetection, stopFaceDetection } from "./faceApi";
-import { recordAll, uploadRecording, playRecording } from "./mediaRecorder";
+import {
+  recordAll,
+  uploadRecording,
+  playRecording,
+  handleVideoChatRequest,
+  stopVideoChat,
+} from "./mediaRecorder";
 import { bpmFromServer } from "./quantize/bpmFromServer";
 import {
   loopClear,
@@ -260,6 +266,7 @@ export const socket = (): void => {
   socketState.socket.on(
     "stopFromServer",
     (data: { fadeOutVal: number; target?: string }) => {
+      stopVideoChat();
       erasePrint();
       if (data.target === undefined || data.target === "ALL") {
         stopCmd(data.fadeOutVal);
@@ -381,6 +388,23 @@ export const socket = (): void => {
       audioWorkletState.chat.flag[data.source] = true;
     },
   );
+
+  socketState.socket.on(
+    "videoChatRequestFromServer",
+    (data: {
+      sessionId: string;
+      length: number;
+      clip?: { container: string; mimeType: string; blob: ArrayBuffer };
+    }) => {
+      void handleVideoChatRequest(data).catch((err) => {
+        console.error("[videoChat] handler failed:", err);
+      });
+    },
+  );
+
+  socketState.socket.on("videoChatStopFromServer", () => {
+    stopVideoChat();
+  });
 
   socketState.socket.on(
     "voiceFromServer",

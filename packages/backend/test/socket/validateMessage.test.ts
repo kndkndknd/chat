@@ -11,6 +11,7 @@ import {
   isResizeData,
   isSdpDescription,
   isStreamReqData,
+  isVideoChatUploadData,
   isWholeData,
   isWorkletData,
 } from "../../src/socket/validateMessage";
@@ -112,6 +113,38 @@ describe("validateMessage", () => {
         blob: audio,
       }),
     ).toBe(true);
+    expect(
+      isVideoChatUploadData({
+        sessionId: "session-1",
+        container: "webm",
+        mimeType: "video/webm",
+        blob: audio,
+      }),
+    ).toBe(true);
+    expect(
+      isVideoChatUploadData({
+        sessionId: "session-1",
+        container: "mp4",
+        mimeType: "video/mp4",
+        blob: audio,
+      }),
+    ).toBe(false);
+    expect(
+      isVideoChatUploadData({
+        sessionId: "",
+        container: "webm",
+        mimeType: "video/webm",
+        blob: audio,
+      }),
+    ).toBe(false);
+    expect(
+      isVideoChatUploadData({
+        sessionId: "session-1",
+        container: "webm",
+        mimeType: "video/webm",
+        blob: new ArrayBuffer(0),
+      }),
+    ).toBe(false);
     expect(
       isWholeData({
         audio,
