@@ -67,6 +67,18 @@ describe("receiveEnter", () => {
     expect(execStreamPreparation).toHaveBeenCalledWith("CHAT", "c1");
   });
 
+  it("targetId 指定時は execStreamPreparation へ渡す", async () => {
+    await receiveEnter("CHAT", "c1", ["c2"]);
+
+    expect(execStreamPreparation).toHaveBeenCalledWith(
+      "CHAT",
+      "c1",
+      undefined,
+      undefined,
+      ["c2"],
+    );
+  });
+
   it("STOP は execStop に ALL を渡す", async () => {
     await receiveEnter("STOP", "c1");
 

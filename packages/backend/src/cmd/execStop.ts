@@ -9,7 +9,11 @@ import {
 import { wholeParams } from "../data/list/wholeParams";
 import { clearLoop } from "../stream/loop/clearLoop";
 import { clearPlaybackFilter } from "../stream/playbackFilter";
-import { releaseAllFaceDetectOwnership } from "../scenario/faceDetectOwnership";
+import {
+  releaseAllFaceDetectOwnership,
+  releaseAllFaceDetectStreams,
+  releaseFaceDetectTarget,
+} from "../scenario/faceDetectOwnership";
 import { stopVideoChat } from "../media/videoChat";
 
 
@@ -22,8 +26,28 @@ export const execStop = (
     voiceEmit("STOP", source);
   }
 
-  // 全体停止では顔認識由来の所有権も無効になる。
-  releaseAllFaceDetectOwnership();
+  // 顔認識由来の所有権は、実際に停止する範囲だけ解除する。
+  // - 全端末のコマンドを止める場合は全所有権を解除
+  // - 部分停止では、ストリームは全停止されるためストリーム所有権だけ全解除し、
+  //   コマンド・サイン波は停止した端末分だけ解除
+  const stopsAllClients =
+    client === undefined &&
+    (clientState.client[source] === undefined ||
+      !clientState.client[source].self);
+  if (stopsAllClients) {
+    releaseAllFaceDetectOwnership();
+  } else {
+    releaseAllFaceDetectStreams();
+    const stoppedClient =
+      client !== undefined
+        ? Object.keys(clientState.client).includes(client)
+          ? client
+          : null
+        : source;
+    if (stoppedClient !== null) {
+      releaseFaceDetectTarget(stoppedClient);
+    }
+  }
 
   // VIDEOCHAT のループも停止し、キューをクリアする。
   stopVideoChat();

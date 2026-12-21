@@ -21,7 +21,15 @@ let active = false;
 let modelsLoaded = false;
 let tracking = createFaceTrackingState();
 
-function toDetectedFace(result: any): DetectedFace {
+type FaceApiDetection = {
+  detection: {
+    box: { x: number; y: number; width: number; height: number };
+    score?: number;
+  };
+  expressions?: { asSortedArray?: () => Array<{ expression: string }> };
+};
+
+function toDetectedFace(result: FaceApiDetection): DetectedFace {
   const box = result.detection.box;
   const sortedExpressions = result.expressions?.asSortedArray?.() ?? [];
   const expression =
@@ -101,18 +109,14 @@ async function detectOnce(canvas: HTMLCanvasElement): Promise<void> {
   const displaySize = { width: window.innerWidth, height: window.innerHeight };
   faceapi.matchDimensions(canvas, displaySize);
 
+  // 顔の向き判定を廃止したためランドマークは使わない。表情推定と検出のみ行う。
   const detections = await faceapi
     .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
-    .withFaceLandmarks(true)
     .withFaceExpressions();
 
   const resized = faceapi.resizeResults(detections, displaySize);
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  if (resized.length > 0) {
-    faceapi.draw.drawFaceLandmarks(canvas, resized);
-  }
 
   const now = Date.now();
   tracking = updateFaceTracks(tracking, resized.map(toDetectedFace), now);

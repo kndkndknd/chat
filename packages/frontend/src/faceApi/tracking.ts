@@ -1,3 +1,5 @@
+import type { MaxFaceDetectFaces } from "../../../../types";
+
 export type FaceBox = {
   x: number;
   y: number;
@@ -52,7 +54,7 @@ export type FaceDetectPayload = {
 export const FACE_CONFIRM_MS = 200;
 export const TRACK_LOST_MS = 500;
 export const EMIT_INTERVAL_MS = 1000;
-export const MAX_TRACKED_FACES = 8;
+export const MAX_TRACKED_FACES: MaxFaceDetectFaces = 8;
 const MATCH_IOU_THRESHOLD = 0.3;
 const MATCH_CENTER_RATIO = 0.5;
 

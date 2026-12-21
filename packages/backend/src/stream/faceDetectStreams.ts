@@ -1,20 +1,11 @@
-import { filterStateType } from "../../../../types";
+import type { FaceDetectStreamBufferType } from "../../../../types";
 import { streamList, streamsRedis } from "../data";
 import { glitchState, sampleRateState, streamState } from "../state";
 import { faceDetectStreamBufferEmit } from "../socket/ioEmit";
 import { isMaskedStreamName } from "../faceMask/streamName";
 import { genEmptyBuff } from "./genEmptyBuff";
 
-export type FaceDetectStreamBuffer = {
-  source: string;
-  audio: ArrayBuffer;
-  video: string;
-  bufferSize: number;
-  duration: number;
-  sampleRate: number;
-  glitch: boolean;
-  filter?: filterStateType;
-};
+export type FaceDetectStreamBuffer = FaceDetectStreamBufferType;
 
 // 顔認識ON時に全端末へ送る各ストリームの1バッファを組み立てる。
 // バッファ未保存のストリームは空バッファで埋める。

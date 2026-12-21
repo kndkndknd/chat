@@ -1,14 +1,11 @@
-import { filterStateType } from "../../../../../types";
+import type { FaceDetectStreamBufferType } from "../../../../../types";
 
-export type FaceDetectStreamBuffer = {
-  source: string;
+// 受信時は ArrayBuffer、保存後は Float32Array として扱う。
+export type FaceDetectStreamBuffer = Omit<
+  FaceDetectStreamBufferType,
+  "audio"
+> & {
   audio: Float32Array;
-  video?: string;
-  sampleRate: number;
-  glitch: boolean;
-  bufferSize: number;
-  duration?: number;
-  filter?: filterStateType;
 };
 
 // 顔認識ON時にサーバから届く各ストリームの最新1バッファ。

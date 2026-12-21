@@ -10,7 +10,6 @@ import {
 } from "../stream/playbackFilter";
 import { getFaceMaskRunningStream } from "../faceMask/state";
 import { isStreamBlockedByFaceMask } from "../faceMask/streamName";
-import { releaseFaceDetectStream } from "../scenario/faceDetectOwnership";
 
 export const execStreamPreparation = async (
   source: string,
@@ -26,10 +25,7 @@ export const execStreamPreparation = async (
     return;
   }
 
-  // 通常コマンドからストリームを開始したら、顔認識由来の所有権は解除する。
-  if (source === "CHAT" || streamList.includes(source)) {
-    releaseFaceDetectStream(source);
-  }
+  // ストリームの顔認識所有権は execStream 側で、CHAT は chatPreparation 側で解除する。
 
   // PLAYBACK の開始時だけ絞り込み条件を更新する。継続要求は
   // streamReqFromClient 側でこの条件を引き継ぐ。

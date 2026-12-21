@@ -12,7 +12,6 @@ import { mergeStreamTarget } from "../stream/mergeStreamTarget";
 import { recordReqEmit, voiceEmit } from "../socket/ioEmit";
 import { getFaceMaskRunningStream } from "../faceMask/state";
 import { isStreamBlockedByFaceMask } from "../faceMask/streamName";
-import { releaseFaceDetectStream } from "../scenario/faceDetectOwnership";
 
 export const splitPlus = (
   stringArr: Array<string>,
@@ -41,7 +40,6 @@ export const splitPlus = (
         console.log(`[faceMask] ${string} playback blocked`);
         return;
       }
-      releaseFaceDetectStream(string);
       currentState.stream[string] = true;
       execStream(string);
     } else if (Object.keys(cmdList).includes(string)) {

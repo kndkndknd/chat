@@ -3,7 +3,6 @@ import { execCmd } from "./execCmd";
 import { execStream } from "../stream/execStream";
 import { execSinewave } from "./execSinewave";
 import { chatPreparation } from "../stream/chatPreparation";
-import { releaseFaceDetectStream } from "../scenario/faceDetectOwnership";
 
 export const previousCmd = () => {
   console.log("previous sinewave", previousState.sinewave);
@@ -20,7 +19,6 @@ export const previousCmd = () => {
         console.log("chat previous");
         chatPreparation();
       } else {
-        releaseFaceDetectStream(stream);
         execStream(stream);
       }
     }

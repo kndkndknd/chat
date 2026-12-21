@@ -328,7 +328,9 @@ export const wsServer = (
           // faces がある場合は代表顔（面積最大 = 先頭）の表情を使う。
           // 旧形式（faces なし）はトップレベルの expression を使う。
           const expression = data.faces?.[0]?.expression ?? data.expression;
-          branchFaceExpression(expression, id);
+          void branchFaceExpression(expression, id).catch((err) => {
+            console.error("branchFaceExpression failed:", err);
+          });
           break;
         }
 

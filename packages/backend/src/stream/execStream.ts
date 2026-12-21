@@ -18,6 +18,7 @@ import { randomRateForStream } from "./sampleRateRandomize";
 import { clearPlaybackFilter } from "./playbackFilter";
 import { getFaceMaskRunningStream } from "../faceMask/state";
 import { isStreamBlockedByFaceMask } from "../faceMask/streamName";
+import { releaseFaceDetectStream } from "../scenario/faceDetectOwnership";
 
 // バッファ取得結果から送出用の最小フィールドを組み立てる。
 // 取得できなかった場合は basisBufferSize の無音で埋める（従来動作）。
@@ -71,6 +72,10 @@ export const execStream = async (
     console.log(`[faceMask] ${source} playback blocked`);
     return;
   }
+
+  // 通常コマンド・PA・PREVIOUS・splitPlus など、どの経路から開始しても
+  // 顔認識由来のストリーム所有権を解除する。
+  releaseFaceDetectStream(source);
 
   // PA / PREVIOUS / splitPlus など execStreamPreparation を経由せずに
   // 絞り込み無しで PLAYBACK を開始する経路では、前回の条件を引き継がない。

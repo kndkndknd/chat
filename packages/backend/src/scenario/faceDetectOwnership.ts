@@ -75,6 +75,32 @@ export const releaseFaceDetectSinewave = (targetId: string): void => {
   }
 };
 
+const pruneOwnership = (clientId: string, ownership: ClientOwnership): void => {
+  if (
+    ownership.commands.size === 0 &&
+    !ownership.sinewave &&
+    ownership.streams.size === 0
+  ) {
+    ownerships.delete(clientId);
+  }
+};
+
+// 部分STOP用。指定端末を対象にしているコマンド・サイン波の所有権だけ解除する。
+// ストリームは execStop が全停止するため releaseAllFaceDetectStreams を使う。
+export const releaseFaceDetectTarget = (targetId: string): void => {
+  for (const [clientId, ownership] of [...ownerships]) {
+    for (const [cmd, target] of [...ownership.commands]) {
+      if (target === targetId) {
+        ownership.commands.delete(cmd);
+      }
+    }
+    if (ownership.sinewave?.targetId === targetId) {
+      ownership.sinewave = undefined;
+    }
+    pruneOwnership(clientId, ownership);
+  }
+};
+
 export const releaseFaceDetectStream = (source: string): void => {
   const owners = streamOwners.get(source);
   if (!owners) return;

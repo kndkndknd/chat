@@ -60,6 +60,7 @@ import {
   releaseFaceDetectCommand,
   releaseFaceDetectSinewave,
   releaseFaceDetectStream,
+  releaseFaceDetectTarget,
 } from "../../src/scenario/faceDetectOwnership";
 
 describe("faceDetectOwnership", () => {
@@ -184,6 +185,35 @@ describe("faceDetectOwnership", () => {
     expect(mocks.currentState.stream.PLAYBACK).toBe(true);
     expect(mocks.cmdEmit).not.toHaveBeenCalled();
     expect(mocks.clearLoop).not.toHaveBeenCalled();
+  });
+
+  it("releaseFaceDetectTarget は指定端末のコマンド・サイン波所有権だけ解除し、他の端末は残す", () => {
+    mocks.currentState.cmd.WHITENOISE = ["c1", "c2"];
+    mocks.currentState.sinewave.c1 = 440;
+    mocks.currentState.sinewave.c2 = 880;
+    ownFaceDetectCommand("c1", "WHITENOISE", "c1");
+    ownFaceDetectCommand("c2", "WHITENOISE", "c2");
+    ownFaceDetectSinewave("c1", "c1", 440);
+    ownFaceDetectSinewave("c2", "c2", 880);
+
+    releaseFaceDetectTarget("c1");
+
+    receiveFaceDetectStatus("c1", false);
+    receiveFaceDetectStatus("c1", false);
+    expect(mocks.currentState.cmd.WHITENOISE).toEqual(["c1", "c2"]);
+    expect(mocks.currentState.sinewave.c1).toBe(440);
+    expect(mocks.cmdEmit).not.toHaveBeenCalled();
+
+    receiveFaceDetectStatus("c2", false);
+    receiveFaceDetectStatus("c2", false);
+    expect(mocks.currentState.cmd.WHITENOISE).toEqual(["c1"]);
+    expect(mocks.currentState.sinewave.c2).toBeUndefined();
+    expect(mocks.cmdEmit).toHaveBeenCalledWith(["c2"], {
+      cmd: "WHITENOISE",
+      flag: false,
+      fade: 2,
+      gain: 0.5,
+    });
   });
 
   it("ストリームの所有権が複数端末にある場合は最後の端末が失敗するまで停止しない", () => {

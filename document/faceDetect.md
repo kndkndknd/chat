@@ -6,7 +6,7 @@
 - 正面判定によるゲートは行わない。横顔・斜め顔も検出されれば通知対象。
 - 複数顔を検出し、1回の検出につき1つの `faces` 配列として通知する。
 - 顔検出をトリガーにしたシナリオ実行は行わない。
-- 表情（代表顔）に応じて検出端末へコマンドを実行する（`neutral`: 200〜20000Hz のランダムなサイン波、`disgusted`: `WHITENOISE`、`sad`: `FEEDBACK`、`angry`: `CLICK`、`happy`: 検出端末が保持している最新の chat 用1チャンクを音声+映像で再生し、通常の `CHAT` コマンドも同時に実行、`fearful` / `surprised`: 顔認識ON時に届いて保存した各ストリームの音声・画像バッファから1件をランダムに選んで再生し、そのストリームも通常のストリームコマンドとして開始）。
+- 表情（代表顔）に応じて検出端末へコマンドを実行する（`neutral`: 200〜20000Hz のランダムなサイン波、`disgusted`: `WHITENOISE`、`sad`: `FEEDBACK`、`angry`: `CLICK`、`happy`: 検出端末が保持している最新の chat 用1チャンクを音声+映像で再生し、通常の `CHAT` コマンドも検出端末のみを宛先に同時実行、`fearful` / `surprised`: 顔認識ON時に届いて保存した各ストリームの音声・画像バッファから1件をランダムに選んで再生し、そのストリームも通常のストリームコマンドとして開始）。
 - 白黒点滅・スナップショット表示は行わない。
 
 ---
@@ -17,7 +17,7 @@
 `packages/backend/static/models/` へコピーされる。
 
 - `tiny_face_detector_model-*` — 顔検出
-- `face_landmark_68_tiny_model-*` — 68点ランドマーク
+- `face_landmark_68_tiny_model-*` — 68点ランドマーク（現在は未使用）
 - `face_expression_model-*` — 表情認識
 
 URI は `MODEL_URL = "/models"`。
@@ -36,11 +36,10 @@ URI は `MODEL_URL = "/models"`。
 ```ts
 faceapi
   .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
-  .withFaceLandmarks(true)
   .withFaceExpressions();
 ```
 
-- 検出された全顔のランドマークをキャンバスへ描画
+- ランドマークは取得・描画しない（顔の向き判定の廃止に伴い削除）
 - 顔の向き・正面度によるフィルタは行わない
 - 推論・描画が失敗してもループは止めず、次周期で再試行する
 - 推論が完了した各周期で `faceDetectStatusFromClient` `{ detected }` を送信（`detected` はその周期で顔を1件以上検出したか）
@@ -160,7 +159,7 @@ type TrackedFace = {
    - `disgusted`: 検出端末で `WHITENOISE` コマンドを実行
    - `sad`: 検出端末で `FEEDBACK` コマンドを実行
    - `angry`: 検出端末で `CLICK` コマンドを実行
-   - `happy`: 検出端末へ `playFaceDetectChatFromServer` を送信し、フロントエンドの `faceDetectChatBuffer`（顔検出中に `chatWorklet` が保持する最新1バッファ）を `streamPlay("CHAT", ...)` で音声+映像再生。同じタイミングで `receiveEnter("CHAT", targetId)` により通常の `CHAT` コマンドも実行
+   - `happy`: 検出端末へ `playFaceDetectChatFromServer` を送信し、フロントエンドの `faceDetectChatBuffer`（顔検出中に `chatWorklet` が保持する最新1バッファ）を `streamPlay("CHAT", ...)` で音声+映像再生。同じタイミングで `receiveEnter("CHAT", targetId, [targetId])` により通常の `CHAT` コマンドも宛先を検出端末のみに限定して実行
    - `fearful` / `surprised`: `getFaceDetectStreamSources()` から1件をランダム選択し、検出端末へ `{ source }` 付きで `playFaceDetectStreamFromServer` を送信。フロントエンドは `faceDetectStreamBuffers`（顔認識ON時に届いて保存した各ストリームの音声・画像バッファ）から該当 `source` を `streamPlay("STREAM", ...)` で音声+映像再生。同時に `receiveEnter(source, targetId)` で通常のストリームコマンドも開始（宛先は通常コマンドと同じ `streamState.target[source]` / ランダム選択）
    - 未知の値: 何もしない
    - 未登録の端末IDでは何もしない
@@ -185,14 +184,14 @@ type TrackedFace = {
 |---|---|---|
 | `neutral` のサイン波 | `currentState.sinewave[targetId]` が未設定のときだけ開始し、周波数を所有記録 | 対象端末IDのサイン波を削除し、`SINEWAVE` の `flag:false` を送信 |
 | `WHITENOISE` / `FEEDBACK` | 対象端末IDが `currentState.cmd[cmd]` に無いときだけ開始 | `currentState.cmd[cmd]` から対象端末IDだけ除去し、`flag:false`・`fade: OUT` を送信 |
-| `happy` の `CHAT` | `currentState.stream.CHAT` が false のときだけ開始 | `currentState.stream.CHAT = false`（CHAT専用。既存 `stopStream("CHAT")` は全停止になるため使わない） |
+| `happy` の `CHAT` | `currentState.stream.CHAT` が false のときだけ開始し、宛先は検出端末のみ（`receiveEnter("CHAT", targetId, [targetId])`） | `currentState.stream.CHAT = false`（CHAT専用。既存 `stopStream("CHAT")` は全停止になるため使わない） |
 | `fearful` / `surprised` のストリーム | `currentState.stream[source]` が false のときだけ開始。別の顔認識が開始済み（所有権あり）なら所有者に追加 | 所有者が最後の1端末になったら `currentState.stream[source] = false`、`clearLoop(source)`、`PLAYBACK` は `clearPlaybackFilter()` |
 | `CLICK` / ローカル1チャンク再生 | 一回限りで永続状態なし | 停止対象外 |
 
 - ストリームは複数端末の顔認識が同時に所有でき、所有者が残る場合は停止しない。
 - `SINEWAVE` は所有時の周波数と現在値が一致する場合だけ停止する。
-- 既存の通常コマンド操作（`execCmd` / `execSinewave` / `chatPreparation` / `execStreamPreparation` / `stopStream` など）は、そのリソースの顔認識所有権を解除する。停止後にユーザーが再開したものを後続の失敗で止めないため。
-- `execStop`（STOP / Escape）は全所有権を解除する。
+- 既存の通常コマンド操作（`execCmd` / `execSinewave` / `chatPreparation` / `execStream` / `stopStream` など）は、そのリソースの顔認識所有権を解除する。停止後にユーザーが再開したものを後続の失敗で止めないため。
+- `execStop` の全体停止（通常の `STOP` など）は全所有権を解除する。部分停止（self 端末の Escape、`group` / `client` 指定の STOP）では、停止した端末のコマンド・サイン波の所有権だけを解除し、全停止されるストリームの所有権は全解除する。
 - ストリーム停止は既存のストリーム停止と同じく次チャンク要求から止まる（再生中の1チャンクは最後まで鳴る）。
 
 顔検出をトリガーにしたシナリオ・録画・M5制御は行わない。
@@ -211,7 +210,7 @@ type TrackedFace = {
 - 外部操作（通常のコマンド入力・STOP・`FACEDETECT` OFF 以外の停止操作）で所有権は解除される。`execStop` は全所有権を解除する。WebSocket 切断時は所有リソースを停止しない。
 - `CLICK` と happy / fearful / surprised のローカル1チャンク再生は一回限りで永続状態がないため、失敗時の停止対象外。
 - `happy` の再生は検出端末のフロントエンドが `chatWorklet` で保持している最新1バッファを使う。顔検出中は送信フラグに関係なく更新され続け、バッファが無い場合は何もしない。再検出時はその時点の最新バッファを再生し、再生後もバッファはクリアしない。
-- `happy` で同時に実行する通常の `CHAT` は、画面から `CHAT` コマンドを入力した場合と同じ処理（`receiveEnter("CHAT", targetId)`）を通る。ただし既に `currentState.stream.CHAT` が true の場合は実行も所有もしない。
+- `happy` で同時に実行する通常の `CHAT` は、画面から `CHAT` コマンドを入力した場合と同じ処理を通るが、`receiveEnter("CHAT", targetId, [targetId])` により宛先は検出端末のみに限定される。既に `currentState.stream.CHAT` が true の場合は実行も所有もしない。
 - 顔認識ON時に送る各ストリームのバッファは端末側の `faceDetectStreamBuffers` にストリーム種別ごと1件だけ上書き保存する。この受信時点では再生・次バッファ要求は行わない。`PLAYBACK` 等のバッファが未保存の場合は空バッファ（音声は `genEmptyBuff`）を送る。
 - `fearful` / `surprised` のランダム選択はバックエンドの `getFaceDetectStreamSources()` で行い、選んだ `source` を `playFaceDetectStreamFromServer` の `{ source }` として検出端末へ送る。開始するストリームも同じ `source` を `receiveEnter(source, targetId)` に渡す。対象ソースが無い場合は何もしない。
 - フロントエンドは指定された `source` の保存バッファが無い場合は何も再生しない（ストリーム開始自体はバックエンドで実行される）。再生後も保存バッファはクリアしない（次回検出時は再びランダム選択）。

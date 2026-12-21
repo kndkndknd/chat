@@ -33,6 +33,8 @@ import { wholeEmit } from "../stream/wholeEmit";
 export const receiveEnter = async (
   strings: string,
   id: string,
+  // 顔認識など、通常と異なる宛先を明示したい場合の target 配列
+  targetId?: string[],
   // state: cmdStateType
 ) => {
   // console.log("receiveEnter", strings, id);
@@ -65,7 +67,11 @@ export const receiveEnter = async (
     strings === "REC" ||
     streamList.includes(strings)
   ) {
-    execStreamPreparation(strings, id);
+    if (targetId !== undefined) {
+      execStreamPreparation(strings, id, undefined, undefined, targetId);
+    } else {
+      execStreamPreparation(strings, id);
+    }
   } else if (strings.includes(" ") /*&& strings.split(" ").length < 4*/) {
     splitSpace(strings.split(" "), id);
   } else if (strings.includes("+")) {
