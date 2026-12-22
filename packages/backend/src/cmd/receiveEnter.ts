@@ -32,6 +32,7 @@ import { isFaceMaskRunning } from "../faceMask/state";
 import { wholeEmit } from "../stream/wholeEmit";
 import { toggleProjectMode } from "../project/projectCommand";
 import { noiseCancel } from "./noiseCancel";
+import { isStatusCommand, runStatusCommand } from "./status";
 
 export const receiveEnter = async (
   strings: string,
@@ -78,6 +79,8 @@ export const receiveEnter = async (
   } else if (strings === "STEADY" || strings === "TORCH" || strings === "BLINK") {
     // TORCH は BLINK の別名（旧実装の常灯コマンドではない）。
     execTorch(strings === "STEADY" ? "steady" : "blink", undefined, id);
+  } else if (isStatusCommand(strings)) {
+    runStatusCommand(strings, id);
   } else if (strings.includes(" ") /*&& strings.split(" ").length < 4*/) {
     splitSpace(strings.split(" "), id);
   } else if (strings.includes("+")) {
