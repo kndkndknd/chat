@@ -16,6 +16,7 @@ pnpm workspace（`packages/*`）です。
 | `document/` | 設計・検証ドキュメント（`redis.md`, `WebSocket.md`, `WebRTC.md`, `WebRTC-E2E.md`, `voice.md`, `videoBuffer.md`, `faceDetect.md`, `faceMask.md`, `gainController.md`, `tile.md`, `Timer.md`, `snowleopard.md`, `splitRandomRate.md`, `generateScenario.md`, `review.md`, `backend_test.md`, `frontend_test.md`, `frontend/quantize.md`）。 |
 | `docker/` | Redis / nginx / face-mask sidecar の docker-compose。 |
 | `services/face-mask/` | Linux向け顔白抜きsidecar（Python 3.12 + MediaPipe）。`FACEMASK_PROVIDER=sidecar` の既定プロバイダ。 |
+| `services/whisper-bridge/` | Whisper STT 用 bridge。backend の `/ws` に疑似クライアントとして接続し、音声チャンクを `whisper-server` で文字起こしする。 |
 
 ## 動作環境とセットアップ
 
@@ -49,6 +50,15 @@ pnpm workspace（`packages/*`）です。
 | `REMOVE_FACE_TIMEOUT_MS` | `60000` | 1画像あたりのSwift処理タイムアウト。 |
 | `REMOVE_FACE_CONCURRENCY` | `1` | 同時に起動するSwiftプロセス数。`FACEMASK` は逐次実行するため通常は1。 |
 | `REMOVE_FACE_MAX_QUEUE` | `4` | Swift処理の待ち行列上限。 |
+| `STT_ENABLED_DEFAULT` | `false` | 接続時の STT 既定状態（backend）。 |
+| `STT_BRIDGE_TOKEN` | 未設定 | bridge 接続の任意共有トークン（backend / bridge 共通。未設定なら認証なし）。 |
+| `WHISPER_SERVER_URL` | `http://127.0.0.1:8080/inference` | whisper-server の推論 API（bridge）。 |
+| `WHISPER_BACKEND_WS_URL` | `wss://127.0.0.1:8888/ws` | bridge が接続する backend の WS URL。 |
+| `WHISPER_BACKEND_WS_INSECURE_TLS` | `true` | `true` で自己署名証明書の TLS 検証を無効化する。 |
+| `STT_LANGUAGE` / `STT_TEMPERATURE` / `STT_PROMPT` | `ja` / `0.8` / 空 | 推論の初期 runtime config（bridge）。 |
+| `STT_INFERENCE_TIMEOUT_MS` | `10000` | 1回の推論 fetch のタイムアウト（bridge）。 |
+| `FFMPEG_PATH` | `ffmpeg` | 16kHz へのリサンプリングに使う ffmpeg のパス（bridge）。 |
+| `STT_CONFIG_PORT` | `9000` | bridge の runtime config 用ローカル WS ポート。`0` で無効。 |
 
 `FACEMASK <stream>` の既定プロバイダは Linux 向け MediaPipe sidecar です。sidecar は Docker Compose で起動します。macOS Vision を使う場合は `FACEMASK_PROVIDER=swift` と `REMOVE_FACE_BIN` を設定します。詳細は [`document/faceMask.md`](./document/faceMask.md) を参照してください。
 
@@ -65,6 +75,26 @@ docker compose -f docker/docker-compose.yml up -d face-mask
 backend が読むリポジトリ直下の `.env` に同じ値を設定してください。
 
 frontend は `packages/frontend/.env.example` を参照。`VITE_CHAT_SYNC_URL`（既定 `wss://chat.knd.cloud/ws`）は `/webrtc` 用のシグナリング接続先で、変更には再ビルドが必要です。
+
+### Whisper STT
+
+音声認識は `whisper-server` と `services/whisper-bridge` を別プロセスで起動します（`ffmpeg` が必要です）。
+
+```bash
+# whisper.cpp のディレクトリで（例: /Users/knd/chat/whisper.cpp）
+./build/bin/whisper-server -m models/ggml-tiny.bin -l ja --port 8080 \
+  --no-speech-thold 1.0 --logprob-thold -10 --entropy-thold 10
+
+# リポジトリルートで
+pnpm -F whisper-bridge dev
+pnpm -F whisper-bridge test
+```
+
+- bridge は `wss://127.0.0.1:8888/ws`（既定）へ接続し、`connectFromClient` に `clientMode: "sttBridge"`, `urlPathName: "/stt"` を付けて疑似クライアントとして登録します。
+- ブラウザ右上の `STT OFF / STT ON` ボタンでクライアント単位に ON/OFF します。ON のクライアントのマイク音声（Float32 PCM、生のサンプルレート）が backend 経由で bridge へ中継され、bridge が ffmpeg で 16kHz mono s16le に変換して 2 秒チャンクで推論します。
+- 文字起こし結果 `sttFromServer` は全クライアントの canvas に `textPrint` で 4 秒表示されます（HTML としては描画されません）。
+- runtime config（`language` / `temperature` / `prompt`）は bridge のローカル WS（既定 `ws://127.0.0.1:9000`）へ `{ "type": "config", "language": "ja", "temperature": 0.8, "prompt": "" }` を送って変更できます。`STT_CONFIG_PORT=0` で無効化します。
+- 設計と未決事項は [`document/whisperStt.md`](./document/whisperStt.md) を参照してください。
 
 ### インストール
 ```bash
@@ -83,6 +113,7 @@ pnpm install
 | backend 起動（ビルド後） | `pnpm -F backend start` |
 | backend テスト | `pnpm -F backend test` |
 | frontend テスト | `pnpm -F frontend test` |
+| whisper-bridge 起動 / テスト | `pnpm -F whisper-bridge dev` / `pnpm -F whisper-bridge test` |
 | 単一テスト | `pnpm -F backend exec vitest run test/cmd/charProcess.test.ts` |
 
 - lint スクリプトはありません。型チェックは `pnpm -F backend build`（tsc）で行います。
