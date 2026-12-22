@@ -1,6 +1,7 @@
 import { canvasElement } from "./canvasElement";
 import { flagState } from "../state";
 import * as emoji from "node-emoji";
+import { layoutMultilineText } from "./textLayout";
 
 export function textPrint(
   text: string,
@@ -104,6 +105,22 @@ const print = (
   target.globalAlpha = 1;
   target.fillStyle = "black";
   //if(darkFlag) target.fillStyle = "white"
+
+  if (text.includes("\n")) {
+    const { lines, fontSize: multilineFontSize, lineHeight } =
+      layoutMultilineText(text, cnvs.width, cnvs.height);
+    target.font = "bold " + String(multilineFontSize) + "px 'Arial'";
+    target.textAlign = "center";
+    target.textBaseline = "middle";
+    target.strokeStyle = "white";
+    const startY = cnvs.height / 2 - ((lines.length - 1) * lineHeight) / 2;
+    lines.forEach((line, index) => {
+      const y = startY + index * lineHeight;
+      target.strokeText(line, cnvs.width / 2, y);
+      target.fillText(line, cnvs.width / 2, y);
+    });
+    return;
+  }
 
   let textArr = [text];
   let textLength = 0;
