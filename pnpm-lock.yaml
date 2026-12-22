@@ -239,6 +239,31 @@ importers:
         specifier: ^6.4.6
         version: 6.4.6(@types/node@20.8.0)(tsx@4.23.15)
 
+  services/whisper-bridge:
+    dependencies:
+      dotenv:
+        specifier: 16.3.1
+        version: 16.3.1
+      ws:
+        specifier: 8.23.0
+        version: 8.23.0(bufferutil@4.2.0)
+    devDependencies:
+      '@types/node':
+        specifier: 20.8.0
+        version: 20.8.0
+      '@types/ws':
+        specifier: ^8.18.0
+        version: 8.18.2
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: 5.2.2
+        version: 5.2.2
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@types/node@20.8.0)(vite@6.4.6(@types/node@20.8.0)(tsx@4.23.15))
+
 packages:
 
   '@emnapi/runtime@1.11.3':
@@ -946,6 +971,9 @@ packages:
 
   '@types/whatwg-url@13.0.0':
     resolution: {integrity: sha512-N8WXpbE6Wgri7KUSvrmQcqrMllKZ9uxkYWMt+mCSGwNc0Hsw9VQTW7ApqI4XNrx6/SaM2QQJCzMPDEXE058s+Q==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@vitest/expect@4.1.12':
     resolution: {integrity: sha512-vFlTt+YEu9WBpNjdGayNmlMVzrWPi1+sv853/7t2FU7hpO5gAFBKHzQmkCq5Xjpr+evegF2994LQT3hF3mRlqQ==}
@@ -2123,6 +2151,10 @@ snapshots:
   '@types/whatwg-url@13.0.0':
     dependencies:
       '@types/webidl-conversions': 7.0.3
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 20.8.0
 
   '@vitest/expect@4.1.12':
     dependencies:

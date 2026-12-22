@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - services/*
 
 overrides:
   node-fetch@2: 2.7.0
