@@ -22,6 +22,7 @@ import { mergeStreamTarget } from "../stream/mergeStreamTarget";
 import { execStreamPreparation } from "../cmd/execStreamPreparation";
 import { execEnter } from "./execEnter";
 import { execInit } from "./execInit";
+import { execTorch, stopAllTorches } from "./execTorch";
 import {
   handleFaceMaskCommand,
   isStreamCommandBlocked,
@@ -74,6 +75,9 @@ export const receiveEnter = async (
     } else {
       execStreamPreparation(strings, id);
     }
+  } else if (strings === "STEADY" || strings === "TORCH" || strings === "BLINK") {
+    // TORCH は BLINK の別名（旧実装の常灯コマンドではない）。
+    execTorch(strings === "STEADY" ? "steady" : "blink", undefined, id);
   } else if (strings.includes(" ") /*&& strings.split(" ").length < 4*/) {
     splitSpace(strings.split(" "), id);
   } else if (strings.includes("+")) {
@@ -95,8 +99,6 @@ export const receiveEnter = async (
     strings === "VIDEOCHAT" ||
     strings === "SELF" ||
     strings === "FACEDETECT" ||
-    strings === "TORCH" ||
-    strings === "BLINK" ||
     Object.keys(parameterList).includes(strings) ||
     strings === "TWICE" ||
     strings === "HALF" ||
@@ -113,6 +115,7 @@ export const receiveEnter = async (
     // execStop 側の voiceEmit を抑止する。
     voiceEmit(strings, id);
     execStop("", "ALL");
+    stopAllTorches();
     // io.emit("quantizeFromServer", quantizeObj[client].stream);
   // } else if (
   //   Object.keys(parameterList).includes(strings) ||

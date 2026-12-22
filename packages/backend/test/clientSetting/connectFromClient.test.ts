@@ -75,6 +75,7 @@ describe("connectFromClient", () => {
     expect(r).toBe(true);
     expect((clientState.client as any).idA.facedetection).toBe(false);
     expect((clientState.client as any).idA.hanged).toBe(false);
+    expect((clientState.client as any).idA.torchSupported).toBe(false);
     expect(clientState.cmdClient).toContain("idA");
     expect(clientState.streamClient).toContain("idA");
     expect((streamState as any).timelapse).toBe(true);
@@ -111,12 +112,30 @@ describe("connectFromClient", () => {
         isMobile: false,
         width: 100,
         height: 100,
+        torchSupported: true,
       },
       "idP",
       "ip",
     );
     expect(r).toBe(true);
     expect((clientState.client as any).idP.projection).toBe(true);
+    expect((clientState.client as any).idP.torchSupported).toBe(true);
+  });
+
+  test("clientMode='client' は torchSupported を保存する", () => {
+    connectFromClient(
+      {
+        clientMode: "client",
+        urlPathName: "/client",
+        isMobile: true,
+        width: 100,
+        height: 100,
+        torchSupported: true,
+      },
+      "idTorch",
+      "ip",
+    );
+    expect((clientState.client as any).idTorch.torchSupported).toBe(true);
   });
 
   test("clientMode='noStream' は stream:false で登録 ", () => {

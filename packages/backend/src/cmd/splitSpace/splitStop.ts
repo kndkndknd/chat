@@ -10,6 +10,7 @@ import {
 } from "../../state";
 import { wholeParams } from "../../data/list/wholeParams";
 import { stopStream } from "./stopStream";
+import { stopAllTorches } from "../execTorch";
 
 export const splitStop = (stringArr: string[]) => {
   console.log("splitStop", stringArr);
@@ -96,5 +97,6 @@ export const splitStop = (stringArr: string[]) => {
     currentState.sinewave = {};
   } else if (stringArr[1] === "ALL") {
     execStop("", "ALL");
+    stopAllTorches();
   }
 };

@@ -7,6 +7,8 @@ const {
   loadScenario,
   execScenario,
   execInit,
+  execTorch,
+  stopAllTorches,
   handleFaceMaskCommand,
   isStreamCommandBlocked,
   isFaceMaskRunning,
@@ -18,6 +20,8 @@ const {
   loadScenario: vi.fn(),
   execScenario: vi.fn(),
   execInit: vi.fn(),
+  execTorch: vi.fn(),
+  stopAllTorches: vi.fn(),
   handleFaceMaskCommand: vi.fn(),
   isStreamCommandBlocked: vi.fn(() => false),
   isFaceMaskRunning: vi.fn(() => false),
@@ -30,6 +34,10 @@ vi.mock("../../src/cmd/execStreamPreparation", () => ({ execStreamPreparation })
 vi.mock("../../src/scenario/loadScenario", () => ({ loadScenario }));
 vi.mock("../../src/scenario/execScenario", () => ({ execScenario }));
 vi.mock("../../src/cmd/execInit", () => ({ execInit }));
+vi.mock("../../src/cmd/execTorch", () => ({
+  execTorch,
+  stopAllTorches,
+}));
 vi.mock("../../src/faceMask", () => ({
   handleFaceMaskCommand,
   isStreamCommandBlocked,
@@ -82,10 +90,29 @@ describe("receiveEnter", () => {
     );
   });
 
-  it("STOP は execStop に ALL を渡す", async () => {
+  it("STOP は execStop に ALL を渡し、torch を消灯する", async () => {
     await receiveEnter("STOP", "c1");
 
     expect(execStop).toHaveBeenCalledWith("", "ALL");
+    expect(stopAllTorches).toHaveBeenCalledTimes(1);
+  });
+
+  it("STEADY は入力端末 ID を source に execTorch(steady) を呼ぶ", async () => {
+    await receiveEnter("STEADY", "c1");
+
+    expect(execTorch).toHaveBeenCalledWith("steady", undefined, "c1");
+  });
+
+  it("TORCH は BLINK の別名として execTorch(blink) を呼ぶ", async () => {
+    await receiveEnter("TORCH", "c1");
+
+    expect(execTorch).toHaveBeenCalledWith("blink", undefined, "c1");
+  });
+
+  it("BLINK は execTorch(blink) を呼ぶ", async () => {
+    await receiveEnter("BLINK", "c2");
+
+    expect(execTorch).toHaveBeenCalledWith("blink", undefined, "c2");
   });
 
   it("INIT は execInit を実行する", async () => {

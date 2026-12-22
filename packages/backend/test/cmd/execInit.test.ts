@@ -13,6 +13,11 @@ const mocks = vi.hoisted(() => ({
   restoreStreamListFromKeys: vi.fn(),
   stringEmit: vi.fn(),
   muteReqEmit: vi.fn(),
+  stopAllTorches: vi.fn(),
+}));
+
+vi.mock("../../src/cmd/execTorch", () => ({
+  stopAllTorches: mocks.stopAllTorches,
 }));
 
 vi.mock("../../src/redis/initRedis", () => ({ initRedis: mocks.initRedis }));
@@ -84,6 +89,7 @@ describe("execInit", () => {
 
     expect(emit).toHaveBeenCalledWith("gainFromServer", cmdState.GAIN);
     expect(mocks.muteReqEmit).toHaveBeenCalledWith(flagState.mute);
+    expect(mocks.stopAllTorches).toHaveBeenCalledTimes(1);
   });
 
   it("失敗時は INIT FAILED を表示して false を返す", async () => {

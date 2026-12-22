@@ -119,6 +119,7 @@ export type clientStateType = {
       facedetection: boolean;
       hanged: boolean;
       noiseCancel: boolean;
+      torchSupported: boolean;
     };
   };
   arduinoClient?: {

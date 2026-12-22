@@ -49,6 +49,11 @@ import { voice } from "./voice";
 import { mute } from "./webaudio";
 import { updateSttUI } from "./ui/sttUI";
 import { noiseCancelSwitch } from "./audioWorklet/noiseCancelWorklet";
+import {
+  cleanupTorch,
+  handleTorchCommand,
+  updateTorchBpm,
+} from "./stream/torch";
 
 export const socket = (): void => {
   // 再接続時も最新のグローバルゲインを取得する。
@@ -72,6 +77,7 @@ export const socket = (): void => {
     "bpmFromServer",
     (data: { bpm: number; source: string[] }) => {
       bpmFromServer(data);
+      updateTorchBpm(data?.bpm);
     },
   );
 
@@ -428,6 +434,10 @@ export const socket = (): void => {
     },
   );
 
+  socketState.socket.on("torchCmdFromServer", (data) => {
+    handleTorchCommand(data);
+  });
+
   socketState.socket.on("timelapseFromServer", (data) => {
     console.log("timelapseFromServer", data);
     if (data.cmd === "FALSE") {
@@ -554,5 +564,6 @@ export const socket = (): void => {
   // 切断のみ通知。再接続は SocketFacade が指数バックオフで自動実施する。
   socketState.socket.on("disconnect", () => {
     console.log("disconnect");
+    cleanupTorch();
   });
 };

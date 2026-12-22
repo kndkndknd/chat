@@ -15,6 +15,8 @@ import {
   erasePrint,
 } from "./canvasEvent";
 import { initAudioStream } from "./stream";
+import { getUserMediaWithEnvironmentFallback } from "./stream/getUserMedia";
+import { initTorch } from "./stream/torch";
 import { getAcceleration } from "./sensor";
 import { getGPSPosition } from "./gps";
 import { accelarateOsc, gpsOsc, feedbackLevel } from "./webaudio";
@@ -41,11 +43,6 @@ export const initialize = async (
   await initAudio();
 
   const SUPPORTS_MEDIA_DEVICES = "mediaDevices" in navigator;
-  const SUPPORTED_CONSTRAINTS =
-    navigator.mediaDevices.getSupportedConstraints();
-  console.log("SUPPORTED_CONSTRAINTS:", SUPPORTED_CONSTRAINTS);
-  // const torchSupported = "torch" in SUPPORTED_CONSTRAINTS;
-  // torchState.isSupported = torchSupported;
   if (SUPPORTS_MEDIA_DEVICES && navigator.mediaDevices.getUserMedia) {
     const audioOption = window.location.pathname.includes("pi")
       ? {
@@ -61,14 +58,8 @@ export const initialize = async (
           autoGainControl: false,
         };
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        width: { ideal: 640, max: 640 },
-        height: { ideal: 360, max: 360 },
-        frameRate: { ideal: 20, max: 20 },
-      },
-      audio: audioOption,
-    });
+    const stream = await getUserMediaWithEnvironmentFallback(audioOption);
+    initTorch(stream);
     await initAudioStream(stream);
     await initVideoStream(stream);
     await chatWorklet(stream, socket);
@@ -84,6 +75,7 @@ export const initialize = async (
       width: window.innerWidth,
       height: window.innerHeight,
       isMobile: sensorState.isMobile,
+      torchSupported: torchState.isSupported,
     });
 
     if (sensorState.isMobile || flagState.counterbalanceFlag) {

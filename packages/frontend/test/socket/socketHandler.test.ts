@@ -36,6 +36,9 @@ const mocks = vi.hoisted(() => ({
   streamReq: vi.fn(),
   voice: vi.fn(),
   mute: vi.fn(),
+  cleanupTorch: vi.fn(),
+  handleTorchCommand: vi.fn(),
+  updateTorchBpm: vi.fn(),
 }));
 
 vi.mock("../../src/canvasEvent", () => ({
@@ -93,6 +96,11 @@ vi.mock("../../src/stream/loop/loopToggle", () => ({
 vi.mock("../../src/stream/streamReq", () => ({ streamReq: mocks.streamReq }));
 vi.mock("../../src/voice", () => ({ voice: mocks.voice }));
 vi.mock("../../src/webaudio", () => ({ mute: mocks.mute }));
+vi.mock("../../src/stream/torch", () => ({
+  cleanupTorch: mocks.cleanupTorch,
+  handleTorchCommand: mocks.handleTorchCommand,
+  updateTorchBpm: mocks.updateTorchBpm,
+}));
 
 import { socket } from "../../src/socket";
 import {
@@ -167,6 +175,7 @@ describe("socket handler wiring", () => {
         "faceDetectStreamBufferFromServer",
         "sttFromServer",
         "sttStatusFromServer",
+        "torchCmdFromServer",
       ]),
     );
   });
@@ -298,10 +307,24 @@ describe("socket handler wiring", () => {
     const bpm = { bpm: 120, source: ["CHAT"] };
     fire("bpmFromServer", bpm);
     expect(mocks.bpmFromServer).toHaveBeenCalledWith(bpm);
+    expect(mocks.updateTorchBpm).toHaveBeenCalledWith(120);
 
     const quantize = { stream: {} } as any;
     fire("quantizeFromServer", quantize);
     expect(mocks.quantizeFromServer).toHaveBeenCalledWith(quantize);
+  });
+
+  it("torchCmdFromServer は torch ハンドラへ渡す", () => {
+    const cmd = { mode: "blink", bpm: 120 };
+    fire("torchCmdFromServer", cmd);
+
+    expect(mocks.handleTorchCommand).toHaveBeenCalledWith(cmd);
+  });
+
+  it("disconnect で torch をクリーンアップする", () => {
+    fire("disconnect");
+
+    expect(mocks.cleanupTorch).toHaveBeenCalledTimes(1);
   });
 
   it("chatFromServer はストリームを再生して次チャンクを要求する", () => {

@@ -1,6 +1,6 @@
 import { ioState } from "../state/states/ioState";
 import { cmdState, clientState } from "../state";
-import { bpmStreamStateType } from "../../../../types";
+import { bpmStreamStateType, TorchCommand } from "../../../../types";
 import { videoBufferDataType } from "../media/videoBufferStore";
 
 export const beatEmit = (option: any, target?: string) => {
@@ -333,7 +333,7 @@ export const timelapseEmit = (cmd: string, target?: string) => {
   }
 };
 
-export const torchCmdEmit = (cmd: { flag: boolean; type: "STEADY" | "BLINK"; bpm: number }, target?: string) => {
+export const torchCmdEmit = (cmd: TorchCommand, target?: string) => {
   if (target === undefined) {
     ioState?.io.emit("torchCmdFromServer", cmd);
   } else {

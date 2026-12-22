@@ -6,9 +6,9 @@ import { m5Switch } from "../rotate/m5Access";
 import { m5State } from "../rotate/m5State";
 
 import { cmdList } from "../data";
-import { clientState, bpmState, streamState, flagState } from "../state";
+import { clientState, streamState, flagState } from "../state";
 import { quantizeCmd } from "../stream/quantize";
-import { stringEmit, emojiEmit, torchCmdEmit, voiceEmit } from "../socket/ioEmit";
+import { stringEmit, emojiEmit, voiceEmit } from "../socket/ioEmit";
 import { toggleVideoChat } from "../media/videoChat";
 import { setMute } from "./mute";
 import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
@@ -165,29 +165,6 @@ export const execEnter = async (
     // switchCtrl().then((result) => {
     //   console.log(result);
     // });
-  } else if (strings === "TORCH" || strings === "BLINK") {
-    // torch command
-    if (bpmState[id] === undefined) {
-      console.log("TORCH CMD skipped: no bpmState for", id);
-      return;
-    }
-    const flag =
-      (strings === "TORCH" &&
-        (!bpmState[id].TORCH.flag || bpmState[id].TORCH.type === "BLINK")) ||
-      (strings === "BLINK" &&
-        (!bpmState[id].TORCH.flag || bpmState[id].TORCH.type === "STEADY"))
-        ? true
-        : false;
-    const torchCommand = {
-      flag: flag,
-      type: <"STEADY" | "BLINK">(strings === "TORCH" ? "STEADY" : "BLINK"),
-      bpm: bpmState[id].bpm,
-    };
-    bpmState[id].TORCH.flag = torchCommand.flag;
-    bpmState[id].TORCH.type = torchCommand.type;
-    torchCmdEmit(torchCommand, id);
-    // ioState?.io.emit("torchCmdFromServer", torchCommand);
-    console.log("TORCH CMD:", torchCommand, "to", id);
   } else if (strings === "TWICE" || strings === "HALF") {
     sinewaveChange(strings);
   } else if (strings === "VIDEOCHAT") {
