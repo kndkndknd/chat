@@ -293,6 +293,30 @@ export const stringEmit = (
   }
 };
 
+// STT の文字起こし結果。既定は全クライアントへ配信する。
+export const sttEmit = (
+  data: { text: string; from?: string; t?: number },
+  target?: string,
+) => {
+  if (target === undefined) {
+    ioState?.io?.emit("sttFromServer", data);
+  } else {
+    ioState?.io?.to(target).emit("sttFromServer", data);
+  }
+};
+
+// STT の有効状態・bridge 接続状態をクライアントへ通知する。
+export const sttStatusEmit = (
+  data: { enabled: boolean; bridgeConnected: boolean },
+  target?: string,
+) => {
+  if (target === undefined) {
+    ioState?.io?.emit("sttStatusFromServer", data);
+  } else {
+    ioState?.io?.to(target).emit("sttStatusFromServer", data);
+  }
+};
+
 export const timelapseEmit = (cmd: string, target?: string) => {
   if (target === undefined) {
     ioState?.io.emit("timelapseFromServer", { cmd: cmd });

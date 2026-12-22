@@ -40,6 +40,7 @@ export type ConnectData = {
   width?: number;
   height?: number;
   isMobile?: boolean;
+  sttToken?: string;
 };
 
 export const isConnectData = (value: unknown): value is ConnectData =>
@@ -48,7 +49,48 @@ export const isConnectData = (value: unknown): value is ConnectData =>
   (value.clientMode === undefined || typeof value.clientMode === "string") &&
   isOptionalNumber(value.width) &&
   isOptionalNumber(value.height) &&
-  (value.isMobile === undefined || typeof value.isMobile === "boolean");
+  (value.isMobile === undefined || typeof value.isMobile === "boolean") &&
+  (value.sttToken === undefined || typeof value.sttToken === "string");
+
+export type SttToggleData = { enabled: boolean };
+
+export const isSttToggleData = (value: unknown): value is SttToggleData =>
+  isRecord(value) && typeof value.enabled === "boolean";
+
+export type SttAudioData = {
+  audio: ArrayBuffer;
+  sampleRate: number;
+};
+
+const MAX_SAMPLE_RATE = 192000;
+
+export const isSttAudioData = (value: unknown): value is SttAudioData =>
+  isRecord(value) &&
+  isArrayBuffer(value.audio) &&
+  value.audio.byteLength > 0 &&
+  value.audio.byteLength <= MAX_AUDIO_BYTES &&
+  value.audio.byteLength % Float32Array.BYTES_PER_ELEMENT === 0 &&
+  isFiniteNumber(value.sampleRate) &&
+  value.sampleRate > 0 &&
+  value.sampleRate <= MAX_SAMPLE_RATE;
+
+export type SttResultData = {
+  clientId: string;
+  text: string;
+  t?: number;
+};
+
+const MAX_STT_TEXT_LENGTH = 4096;
+
+export const isSttResultData = (value: unknown): value is SttResultData =>
+  isRecord(value) &&
+  typeof value.clientId === "string" &&
+  value.clientId.length > 0 &&
+  value.clientId.length <= MAX_SOURCE_LENGTH &&
+  typeof value.text === "string" &&
+  value.text.length > 0 &&
+  value.text.length <= MAX_STT_TEXT_LENGTH &&
+  (value.t === undefined || isFiniteNumber(value.t));
 
 export type ChatData = {
   source: string;

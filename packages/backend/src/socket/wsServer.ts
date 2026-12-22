@@ -16,6 +16,9 @@ import {
   isRelayRegisterData,
   isResizeData,
   isSdpDescription,
+  isSttAudioData,
+  isSttResultData,
+  isSttToggleData,
   isStreamReqData,
   isVideoChatUploadData,
   isWholeData,
@@ -56,6 +59,15 @@ import {
 import { IoFacade } from "./IoFacade";
 import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
 import { handleProjectClientDisconnect } from "../project/projectCommand";
+import {
+  handleSttAudio,
+  handleSttClientConnect,
+  handleSttDisconnect,
+  handleSttResult,
+  handleSttToggle,
+  isSttBridgeConnect,
+  registerSttBridge,
+} from "../stt/handlers";
 
 let strings = "";
 
@@ -119,14 +131,54 @@ export const wsServer = (
             console.warn("invalid connectFromClient data:", id);
             break;
           }
+          // whisper-bridge は通常クライアントではなく疑似 STT クライアントとして扱う。
+          if (isSttBridgeConnect(data)) {
+            if (!registerSttBridge(data, id)) {
+              console.warn("stt bridge auth failed:", id);
+              ws.close(1008, "unauthorized");
+            }
+            break;
+          }
           const result = connectFromClient(data, id, ipAddress);
           if (result) {
             ws.send(JSON.stringify({ type: "debugFromServer" }));
             emitClientSettings(id);
             // 接続直後の同期を取りこぼしても、初期化完了後の登録時に再送する。
             muteReqEmit(flagState.mute, id);
+            handleSttClientConnect(id);
           } else {
             console.log("connectFromClient failed");
+          }
+          break;
+        }
+
+        case "sttToggleFromClient": {
+          if (!isSttToggleData(data)) {
+            console.warn("invalid sttToggleFromClient data:", id);
+            break;
+          }
+          if (!handleSttToggle(id, data)) {
+            console.warn("sttToggleFromClient from unregistered client:", id);
+          }
+          break;
+        }
+
+        case "sttAudioFromClient": {
+          if (!isSttAudioData(data)) {
+            console.warn("invalid sttAudioFromClient data:", id);
+            break;
+          }
+          handleSttAudio(id, data);
+          break;
+        }
+
+        case "sttResultFromClient": {
+          if (!isSttResultData(data)) {
+            console.warn("invalid sttResultFromClient data:", id);
+            break;
+          }
+          if (!handleSttResult(id, data)) {
+            console.warn("rejected sttResultFromClient:", id, data.clientId);
           }
           break;
         }
@@ -418,6 +470,7 @@ export const wsServer = (
       console.log("disconnect:", id);
       facade.removeClient(id);
       handleRelayDisconnect(id);
+      handleSttDisconnect(id);
       removeClientState(id);
       handleProjectClientDisconnect();
     });
