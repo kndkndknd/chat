@@ -13,6 +13,7 @@ import { execStreamPreparation } from "../execStreamPreparation";
 import { splitBeat } from "../../stream/quantize/splitBeat";
 import { execChangeBPM } from "../../bpm/changeBpm";
 import { parseMuteFlag, setMute } from "../mute";
+import { noiseCancel } from "../noiseCancel";
 
 export const numTarget = (
   targetArr: Array<string>,
@@ -85,6 +86,12 @@ export const numTarget = (
           parameterChange("VOICE", { source: target, value: 0 });
         }
       }
+    }
+  } else if (stringArr[0] === "NOISECANCEL") {
+    // <index> NOISECANCEL: 指定クライアントだけを単純トグルする。
+    for (const target of targetArr) {
+      if (target === undefined) continue;
+      noiseCancel(target);
     }
   } else if (stringArr[0] === "QUANTIZE") {
     splitQuantize(stringArr.slice(1), targetArr);

@@ -1,4 +1,10 @@
-import { contextState, audioWorkletState, faceDetectChatBuffer, sttState } from "../state";
+import {
+  contextState,
+  audioWorkletState,
+  faceDetectChatBuffer,
+  noiseCancelState,
+  sttState,
+} from "../state";
 import { SocketFacade } from "../socket/SocketFacade";
 import { toBase64 } from "../canvasEvent/toBase64";
 import { bufferSizeState, wholeState } from "../state";
@@ -11,14 +17,18 @@ const SEND_INTERVAL_BUFFERS = 2;
 
 export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
   await contextState.audioContext.audioWorklet.addModule("chat-processor.js");
-  const source = contextState.audioContext.createMediaStreamSource(stream);
+  const rawInput =
+    audioWorkletState.chat.rawInput ??
+    contextState.audioContext.createMediaStreamSource(stream);
+  const cleanInput = audioWorkletState.chat.cleanInput ?? rawInput;
   audioWorkletState.chat.audioWorklet = new AudioWorkletNode(
     contextState.audioContext,
     "chat-processor",
     {
-      numberOfInputs: 1,
+      numberOfInputs: 2,
       numberOfOutputs: 0,
       channelCount: 1,
+      channelCountMode: "explicit",
       processorOptions: {
         initialBufferLength: audioWorkletState.chat.length,
       },
@@ -61,10 +71,24 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
     if (!shouldCaptureFaceDetect && !shouldSend && !shouldSendStt) {
       return;
     }
-    // payload は Transfer された ArrayBuffer（Float32Array の中身）
-    // 必要ならメタを付けて送る。ここでは生バイナリでPOST
+    // payload は { raw, clean } の2バッファ。旧キャッシュの
+    // 単一 ArrayBuffer も受けられるようにしておく。
+    const bufferPayload = payload as
+      | ArrayBuffer
+      | { raw: ArrayBuffer; clean?: ArrayBuffer };
+    const rawAudio =
+      bufferPayload instanceof ArrayBuffer
+        ? bufferPayload
+        : bufferPayload?.raw;
+    const cleanAudio =
+      bufferPayload instanceof ArrayBuffer
+        ? bufferPayload
+        : bufferPayload?.clean ?? bufferPayload?.raw;
+    if (!rawAudio) {
+      return;
+    }
+
     try {
-      const ab: ArrayBuffer = payload; // Float32Array.buffer
       let video: string | null = null;
       const getVideo = (): string => {
         if (video === null) {
@@ -77,14 +101,14 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
         // backend は生のサンプルレートのまま bridge へ中継し、bridge 側で
         // 16kHz mono s16le へリサンプリングする。
         socket.emit("sttAudioFromClient", {
-          audio: ab,
+          audio: rawAudio,
           sampleRate: contextState.audioContext.sampleRate,
         });
       }
 
       if (shouldCaptureFaceDetect) {
         // 顔認識中は送信フラグに関係なく最新1バッファだけ保持する。
-        faceDetectChatBuffer.audio = ab;
+        faceDetectChatBuffer.audio = rawAudio;
         faceDetectChatBuffer.video = getVideo();
       }
 
@@ -103,6 +127,13 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
             return;
           }
           if (audioWorkletState.chat.flag[streamSource]) {
+            // CHAT 送信だけ NLMS 後のマイクを使う。PLAYBACK/TIMELAPSE は
+            // 生マイクのままにする。
+            const useClean =
+              streamSource === "CHAT" &&
+              noiseCancelState.modeEnabled &&
+              noiseCancelState.chatActive;
+            const audio = useClean ? cleanAudio : rawAudio;
             // socket.emit("audiobufferFromClient", {
             //   buffer: ab,
             //   type: streamSource,
@@ -110,7 +141,7 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
             console.log("workletFromClient emit:", streamSource);
             socket.emit("workletBufferFromClient", {
               video: videoData,
-              audio: ab,
+              audio: audio,
               source: streamSource,
               bufferSize: bufferSizeState.bufferSize,
               ...(["PLAYBACK"].includes(streamSource)
@@ -127,7 +158,7 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
           }
         });
         if (wholeState.flag) {
-          wholeState.audio = ab;
+          wholeState.audio = rawAudio;
           wholeState.video = videoData;
         }
       }
@@ -136,8 +167,9 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
     }
   };
 
-  // 接続（source -> worklet）
-  source.connect(audioWorkletState.chat.audioWorklet);
+  // input 0: 生マイク、input 1: NLMS 後マイク
+  rawInput.connect(audioWorkletState.chat.audioWorklet, 0, 0);
+  cleanInput.connect(audioWorkletState.chat.audioWorklet, 0, 1);
 }
 
 // 動的に bufferLengthState を変更したい場合

@@ -98,6 +98,7 @@ import { socket } from "../../src/socket";
 import {
   canvasState,
   faceDetectStreamBuffers,
+  noiseCancelState,
   quantizeState,
   socketState,
   sttState,
@@ -136,6 +137,7 @@ describe("socket handler wiring", () => {
     for (const key of Object.keys(faceDetectStreamBuffers)) {
       delete faceDetectStreamBuffers[key];
     }
+    noiseCancelState.modeEnabled = false;
     socket();
   });
 
@@ -266,6 +268,20 @@ describe("socket handler wiring", () => {
     fire("muteReqFromServer", { flag: true });
 
     expect(mocks.mute).toHaveBeenCalledWith(true);
+  });
+
+  it("noiseCancelFromServer は ON/OFF を2秒表示する", () => {
+    fire("noiseCancelFromServer", { bool: true });
+    expect(mocks.textPrint).toHaveBeenCalledWith("NOISECANCEL ON", {
+      timeout: true,
+      timeoutDuration: 2000,
+    });
+
+    fire("noiseCancelFromServer", { bool: false });
+    expect(mocks.textPrint).toHaveBeenCalledWith("NOISECANCEL OFF", {
+      timeout: true,
+      timeoutDuration: 2000,
+    });
   });
 
   it("clientSettingsFromServer は顔認識の開始・停止を切り替える", () => {

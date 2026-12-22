@@ -30,6 +30,7 @@ import { isFaceMaskRunning } from "../faceMask/state";
 
 import { wholeEmit } from "../stream/wholeEmit";
 import { toggleProjectMode } from "../project/projectCommand";
+import { noiseCancel } from "./noiseCancel";
 
 export const receiveEnter = async (
   strings: string,
@@ -165,6 +166,8 @@ export const receiveEnter = async (
       wholeEmit();
       // stringEmit(io, "WHOLE CMD", true);
     }
+  } else if (strings === "NOISECANCEL") {
+    noiseCancel();
   } else {
     voiceEmit(strings, id);
   }

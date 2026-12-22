@@ -57,7 +57,13 @@ import {
   handleRelayDisconnect,
 } from "../relay";
 import { IoFacade } from "./IoFacade";
-import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
+import {
+  stringEmit,
+  videoBufferEmit,
+  muteReqEmit,
+  noiseCancelEmit,
+  erasePrintEmit,
+} from "./ioEmit";
 import { handleProjectClientDisconnect } from "../project/projectCommand";
 import {
   handleSttAudio,
@@ -146,6 +152,8 @@ export const wsServer = (
             // 接続直後の同期を取りこぼしても、初期化完了後の登録時に再送する。
             muteReqEmit(flagState.mute, id);
             handleSttClientConnect(id);
+            // クライアント個別の NOISECANCEL 状態を接続時に同期する。
+            noiseCancelEmit(clientState.client[id]?.noiseCancel ?? false, id);
           } else {
             console.log("connectFromClient failed");
           }

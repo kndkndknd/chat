@@ -167,6 +167,14 @@ export const muteReqEmit = (flag: boolean, target?: string) => {
   }
 };
 
+export const noiseCancelEmit = (bool: boolean, target?: string) => {
+  if (target === undefined) {
+    ioState?.io.emit("noiseCancelFromServer", { bool });
+  } else {
+    ioState?.io.to(target).emit("noiseCancelFromServer", { bool });
+  }
+};
+
 // PLAYVIDEOBUFFER: バックエンドが保持した録画を対象クライアントへ送り返す。
 // フロントは mediaRecFromServer 受信時に playRecording で再生する。
 export const videoBufferEmit = (
