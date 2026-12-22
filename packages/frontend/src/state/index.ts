@@ -9,6 +9,7 @@ import { faceDetectChatBuffer } from "./stream/faceDetectChatBuffer";
 import { faceDetectStreamBuffers } from "./stream/faceDetectStreamBuffers";
 import { quantizeState } from "./quantizeState";
 import { socketState } from "./socketState";
+import { sttState } from "./sttState";
 import { streamState } from "./streamState";
 import { timelapseState } from "./timelapseState";
 // import { webAudioState } from "./webAudioState";
@@ -52,6 +53,7 @@ export {
   quantizeState,
   sensorState,
   socketState,
+  sttState,
   stereoPannerState,
   streamFlagState,
   streamChunk,

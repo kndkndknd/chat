@@ -100,6 +100,7 @@ import {
   faceDetectStreamBuffers,
   quantizeState,
   socketState,
+  sttState,
 } from "../../src/state";
 
 type Handler = (data?: any) => void;
@@ -130,6 +131,8 @@ describe("socket handler wiring", () => {
     };
     socketState.socket = fakeSocket as any;
     canvasState.stringsClient = "";
+    sttState.enabled = false;
+    sttState.bridgeConnected = false;
     for (const key of Object.keys(faceDetectStreamBuffers)) {
       delete faceDetectStreamBuffers[key];
     }
@@ -138,6 +141,8 @@ describe("socket handler wiring", () => {
 
   afterEach(() => {
     socketState.socket = null as any;
+    sttState.enabled = false;
+    sttState.bridgeConnected = false;
     for (const key of Object.keys(faceDetectStreamBuffers)) {
       delete faceDetectStreamBuffers[key];
     }
@@ -158,8 +163,30 @@ describe("socket handler wiring", () => {
         "playFaceDetectChatFromServer",
         "playFaceDetectStreamFromServer",
         "faceDetectStreamBufferFromServer",
+        "sttFromServer",
+        "sttStatusFromServer",
       ]),
     );
+  });
+
+  it("sttFromServer はテキストを canvas に表示する", () => {
+    fire("sttFromServer", { text: "こんにちは", from: "c1", t: 1 });
+
+    expect(mocks.textPrint).toHaveBeenCalledWith(
+      "こんにちは",
+      expect.objectContaining({ timeout: true }),
+    );
+  });
+
+  it("sttStatusFromServer は STT 状態を更新する", () => {
+    fire("sttStatusFromServer", { enabled: true, bridgeConnected: true });
+
+    expect(sttState.enabled).toBe(true);
+    expect(sttState.bridgeConnected).toBe(true);
+
+    fire("sttStatusFromServer", { enabled: false, bridgeConnected: false });
+    expect(sttState.enabled).toBe(false);
+    expect(sttState.bridgeConnected).toBe(false);
   });
 
   it("playFaceDetectChatFromServer は保持中の chat バッファ再生を呼び出す", () => {

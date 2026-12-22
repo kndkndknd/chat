@@ -1,4 +1,4 @@
-import { contextState, audioWorkletState, faceDetectChatBuffer } from "../state";
+import { contextState, audioWorkletState, faceDetectChatBuffer, sttState } from "../state";
 import { SocketFacade } from "../socket/SocketFacade";
 import { toBase64 } from "../canvasEvent/toBase64";
 import { bufferSizeState, wholeState } from "../state";
@@ -57,7 +57,8 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
       (activeStreams.includes("CHAT") ||
         activeStreams.includes("TIMELAPSE") ||
         messageCount % SEND_INTERVAL_BUFFERS === 0);
-    if (!shouldCaptureFaceDetect && !shouldSend) {
+    const shouldSendStt = sttState.enabled;
+    if (!shouldCaptureFaceDetect && !shouldSend && !shouldSendStt) {
       return;
     }
     // payload は Transfer された ArrayBuffer（Float32Array の中身）
@@ -71,6 +72,15 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
         }
         return video;
       };
+
+      if (shouldSendStt) {
+        // backend は生のサンプルレートのまま bridge へ中継し、bridge 側で
+        // 16kHz mono s16le へリサンプリングする。
+        socket.emit("sttAudioFromClient", {
+          audio: ab,
+          sampleRate: contextState.audioContext.sampleRate,
+        });
+      }
 
       if (shouldCaptureFaceDetect) {
         // 顔認識中は送信フラグに関係なく最新1バッファだけ保持する。

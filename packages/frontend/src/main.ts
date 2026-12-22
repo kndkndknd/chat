@@ -21,6 +21,7 @@ socketState.socket.on("connected", (data) => {
 
 import { initialize } from "./initialize";
 import { socket } from "./socket";
+import { initSttUI } from "./ui/sttUI";
 
 import {
   flagState,
@@ -98,6 +99,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 socket();
+initSttUI();
 
 // remoteVideo / remoteAudio: WebRTC で受信したメディアを流す <video>/<audio>
 webRtcState.videoPlayer = <HTMLVideoElement>document.getElementById("remoteVideo");

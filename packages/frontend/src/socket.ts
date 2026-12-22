@@ -4,6 +4,7 @@ import {
   metronomeState,
   quantizeState,
   socketState,
+  sttState,
   streamChunk,
   loopChunk,
   streamFlagState,
@@ -45,6 +46,7 @@ import {
 import { streamReq } from "./stream/streamReq";
 import { voice } from "./voice";
 import { mute } from "./webaudio";
+import { updateSttUI } from "./ui/sttUI";
 
 export const socket = (): void => {
   // 再接続時も最新のグローバルゲインを取得する。
@@ -388,6 +390,27 @@ export const socket = (): void => {
       erasePrint();
       canvasState.stringsClient = data.strings;
       textPrint(canvasState.stringsClient, { timeout: data.timeout });
+    },
+  );
+
+  socketState.socket.on(
+    "sttFromServer",
+    (data: { text: string; from?: string; t?: number }) => {
+      if (!data || typeof data.text !== "string" || data.text.length === 0) {
+        return;
+      }
+      // canvas の fillText で描画するため HTML として解釈されない。
+      textPrint(data.text, { timeout: true, timeoutDuration: 4000 });
+    },
+  );
+
+  socketState.socket.on(
+    "sttStatusFromServer",
+    (data: { enabled: boolean; bridgeConnected: boolean }) => {
+      if (!data) return;
+      sttState.enabled = Boolean(data.enabled);
+      sttState.bridgeConnected = Boolean(data.bridgeConnected);
+      updateSttUI();
     },
   );
 
