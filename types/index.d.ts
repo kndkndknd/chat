@@ -43,6 +43,7 @@ import {
   VideoChatClipType,
   VideoChatUploadDataType,
 } from "./videoChatType";
+import { TorchCommand, TorchMode } from "./torchType";
 
 
 export {
@@ -84,5 +85,7 @@ export {
   VideoChatMinLengthMs,
   VideoChatMaxLengthMs,
   VideoChatClipType,
-  VideoChatUploadDataType
+  VideoChatUploadDataType,
+  TorchCommand,
+  TorchMode
 };

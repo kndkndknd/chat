@@ -28,17 +28,24 @@ describe("validateMessage", () => {
     expect(isAllowedSource(123)).toBe(false);
   });
 
-  test("connectFromClient の必須項目を検証する", () => {
+  test("connectFromClient の必須項目と torchSupported を検証する", () => {
     expect(
       isConnectData({
         urlPathName: "/1",
         width: 100,
         height: 200,
         isMobile: false,
+        torchSupported: true,
       }),
+    ).toBe(true);
+    expect(
+      isConnectData({ urlPathName: "/1", torchSupported: false }),
     ).toBe(true);
     expect(isConnectData({ width: 100 })).toBe(false);
     expect(isConnectData({ urlPathName: "/1", width: "100" })).toBe(false);
+    expect(
+      isConnectData({ urlPathName: "/1", torchSupported: "true" }),
+    ).toBe(false);
   });
 
   test("chatFromClient の audio / source を検証する", () => {

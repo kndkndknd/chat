@@ -15,8 +15,17 @@ socketState.socket.on("connected", (data) => {
       width: window.innerWidth,
       height: window.innerHeight,
       isMobile: flagState.isMobile,
+      torchSupported: torchState.isSupported,
     });
   }
+});
+
+// ページ離脱時に点滅タイマーを止めて消灯する。
+window.addEventListener("pagehide", () => {
+  cleanupTorch();
+});
+window.addEventListener("beforeunload", () => {
+  cleanupTorch();
 });
 
 import { initialize } from "./initialize";
@@ -27,6 +36,7 @@ import {
   flagState,
   socketState,
   streamState,
+  torchState,
   voiceState,
   webRtcState,
 } from "./state";
@@ -37,6 +47,7 @@ import { keyDown } from "./textInput";
 import { simulateWorklet } from "./audioWorklet/simulateWorklet";
 import { SyncClient } from "./webRTC/syncClient";
 import { RelayReceiver } from "./webRTC/relayReceiver";
+import { cleanupTorch } from "./stream/torch";
 
 const ua = navigator.userAgent.toLowerCase();
 flagState.isMobile = /iphone|ipad|ipod|android/.test(ua);

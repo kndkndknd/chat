@@ -40,6 +40,7 @@ export type ConnectData = {
   width?: number;
   height?: number;
   isMobile?: boolean;
+  torchSupported?: boolean;
   sttToken?: string;
 };
 
@@ -50,6 +51,8 @@ export const isConnectData = (value: unknown): value is ConnectData =>
   isOptionalNumber(value.width) &&
   isOptionalNumber(value.height) &&
   (value.isMobile === undefined || typeof value.isMobile === "boolean") &&
+  (value.torchSupported === undefined ||
+    typeof value.torchSupported === "boolean") &&
   (value.sttToken === undefined || typeof value.sttToken === "string");
 
 export type SttToggleData = { enabled: boolean };

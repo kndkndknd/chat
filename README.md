@@ -203,7 +203,7 @@ pnpm install
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
 | `NOISECANCEL` | FEEDBACK 発音中と CHAT 送信中のフィードバック除去（NLMS）をトグル。PLAYBACK / TIMELAPSE は対象外。引数なしで全端末、`<index> NOISECANCEL` で指定端末のみ。 |
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
-| `TORCH` / `BLINK` | 端末の照明を点灯（STEADY）／点滅（BLINK）。 |
+| `STEADY` / `BLINK` | torch 対応端末の照明を常灯（`STEADY`）／点滅（`BLINK`、BPM に追従）に切り替える。`TORCH` は `BLINK` の別名。引数なしは全 torch 対応端末、`<index> STEADY` / `<index> BLINK` で個別指定。同じコマンドの再実行で消灯、`STOP` / `STOP ALL` で全消灯。非対応端末を指定した場合は入力元に `torch not supported` を表示。 |
 | `SWITCH` / `ROTATE` | M5 の vibration / rotation リレーをトグル。 |
 | `PROJECT` | プロジェクトモードをトグル。`/project` 端末が無ければ入力端末に `no project` を表示。サイン波 220Hz・ストリーム 22050Hz の閾値で project / 非 project に振り分け、画像は project 端末へ TILE mirror する。詳細は [document/projectMode.md](./document/projectMode.md)。 |
 | `FLOATING` | フローティング表示をトグル。 |

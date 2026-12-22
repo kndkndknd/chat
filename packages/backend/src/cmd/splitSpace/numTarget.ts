@@ -14,11 +14,13 @@ import { splitBeat } from "../../stream/quantize/splitBeat";
 import { execChangeBPM } from "../../bpm/changeBpm";
 import { parseMuteFlag, setMute } from "../mute";
 import { noiseCancel } from "../noiseCancel";
+import { execTorch } from "../execTorch";
 
 export const numTarget = (
   targetArr: Array<string>,
   stringArr: Array<string>,
   arrTypeArr: Array<string>,
+  source?: string,
 ) => {
   console.log("num target: ", stringArr);
   // 送信先を指定したコマンド/SINEWAVE
@@ -93,6 +95,16 @@ export const numTarget = (
       if (target === undefined) continue;
       noiseCancel(target);
     }
+  } else if (
+    stringArr[0] === "STEADY" ||
+    stringArr[0] === "TORCH" ||
+    stringArr[0] === "BLINK"
+  ) {
+    execTorch(
+      stringArr[0] === "STEADY" ? "steady" : "blink",
+      targetArr,
+      source,
+    );
   } else if (stringArr[0] === "QUANTIZE") {
     splitQuantize(stringArr.slice(1), targetArr);
   } else if (stringArr[0] === "BEAT" && (arrTypeArr[1] === "number" || stringArr[1] === "RANDOM")) {

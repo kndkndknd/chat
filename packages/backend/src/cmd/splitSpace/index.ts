@@ -144,7 +144,7 @@ export const splitSpace = async (
       (key) => clientState.client[key].index === Number(stringArr[0])
     );
 
-    numTarget([target],stringArr.splice(1), arrTypeArr.splice(1));
+    numTarget([target],stringArr.splice(1), arrTypeArr.splice(1), source);
     if (stringArr[1] !== "VOICE") {
       voiceEmit(
         stringArr.slice(1).join(" "),
@@ -160,7 +160,7 @@ export const splitSpace = async (
         (key) => clientState.client[key].index === Number(numStr.trim())
       );
     });
-    numTarget(targetArr, stringArr.splice(1), arrTypeArr.splice(1));
+    numTarget(targetArr, stringArr.splice(1), arrTypeArr.splice(1), source);
     if (stringArr[1] !== "VOICE") {
       voiceEmit(
         stringArr.slice(1).join(" "),
