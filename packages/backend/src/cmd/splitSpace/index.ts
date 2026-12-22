@@ -63,6 +63,10 @@ import { splitRotate } from "./splitRotate";
 import { splitToPostgres } from "./splitToPostgres";
 import { splitPlaybackWithIndex } from "./splitPlaybackWithIndex";
 import { clearPlaybackFilter } from "../../stream/playbackFilter";
+import {
+  filterClientIdsBySide,
+  routingSideForSineFrequency,
+} from "../../project/projectMode";
 
 import { execChangeBPM } from "../../bpm/changeBpm";
 import {
@@ -271,9 +275,18 @@ export const splitSpace = async (
         execCmd(stringArr[1], client);
       });
     } else if (arrTypeArr[1] === "number") {
-      clientState.cmdClient.forEach((client, index) => {
-        // Object.keys(clientState.client).forEach((target) => {
-        execSinewave(Number(stringArr[1]), client);
+      const frequency = Number(stringArr[1]);
+      const side = routingSideForSineFrequency(frequency);
+      const targets =
+        side === undefined
+          ? clientState.cmdClient
+          : filterClientIdsBySide(
+              clientState.cmdClient,
+              side,
+              clientState.client,
+            );
+      targets.forEach((client) => {
+        execSinewave(frequency, client);
       });
     } else if (streamList.includes(stringArr[1])) {
       streamState.target[stringArr[1]] = [];

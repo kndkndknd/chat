@@ -12,10 +12,12 @@ import {
   setPlaybackFilter,
 } from "../../src/stream/playbackFilter";
 import { resolvePlaybackRequest } from "../../src/stream/resolvePlaybackRequest";
+import { setProjectMode } from "../../src/project/projectMode";
 
 describe("resolvePlaybackRequest", () => {
   beforeEach(() => {
     clearPlaybackFilter();
+    setProjectMode(false);
     streamState.target.PLAYBACK = [];
   });
 
@@ -59,5 +61,13 @@ describe("resolvePlaybackRequest", () => {
 
     expect(resolvePlaybackRequest("c1", 99)).toEqual({ recorderIndex: 2 });
     expect(resolvePlaybackRequest("c1")).toEqual({ recorderIndex: 2 });
+  });
+
+  test("プロジェクトモード中は target 外の端末からの継続要求を弾かない", () => {
+    setProjectMode(true);
+    streamState.target.PLAYBACK = ["c1"];
+    setPlaybackFilter({ kind: "recorderIndex", index: 2 });
+
+    expect(resolvePlaybackRequest("c2")).toEqual({ recorderIndex: 2 });
   });
 });

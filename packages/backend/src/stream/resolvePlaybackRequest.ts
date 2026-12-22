@@ -1,5 +1,6 @@
 import { streamState } from "../state";
 import { getPlaybackFilter } from "./playbackFilter";
+import { isProjectMode } from "../project/projectMode";
 
 export type PlaybackRequest = {
   recordIndex?: number;
@@ -29,8 +30,14 @@ export const resolvePlaybackRequest = (
   // 再生開始時に target を絞っている場合、古い端末からのリクエストを
   // 受け付けると別セッションが混ざるため無視する。target が空の場合は
   // 切断後のフォールバックを許す。
+  // プロジェクトモード中はサンプルレート側で宛先が切り替わるため、
+  // メンバーシップ判定は execStream 側の側判定に委ねる。
   const targets = streamState.target.PLAYBACK ?? [];
-  if (targets.length > 0 && !targets.includes(clientId)) {
+  if (
+    !isProjectMode() &&
+    targets.length > 0 &&
+    !targets.includes(clientId)
+  ) {
     return null;
   }
 

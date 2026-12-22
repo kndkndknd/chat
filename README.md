@@ -103,6 +103,7 @@ pnpm install
 | `counterbalance` | 端末の加速度センサー値を feedbackGain に反映。 |
 | `webrtc` | 初期化を自動実行し、`chat_sync` へ直接 WebRTC 接続する送信端末。 |
 | `relay` | `/webrtc` 端末から `/ws` 経由で中継された映像・音声を受信する端末。 |
+| `project` | `projection: true` の投影端末。`PROJECT` コマンドのプロジェクトモード対象。詳細は [document/projectMode.md](./document/projectMode.md)。 |
 
 `html/snowleopard.html` は Safari / WebKit 向けのフォールバック（AudioWorklet の代わりに ScriptProcessor、wasm を使わない）です。
 
@@ -172,6 +173,7 @@ pnpm install
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
 | `TORCH` / `BLINK` | 端末の照明を点灯（STEADY）／点滅（BLINK）。 |
 | `SWITCH` / `ROTATE` | M5 の vibration / rotation リレーをトグル。 |
+| `PROJECT` | プロジェクトモードをトグル。`/project` 端末が無ければ入力端末に `no project` を表示。サイン波 220Hz・ストリーム 22050Hz の閾値で project / 非 project に振り分け、画像は project 端末へ TILE mirror する。詳細は [document/projectMode.md](./document/projectMode.md)。 |
 | `FLOATING` | フローティング表示をトグル。 |
 | `WHOLE` | 全画面コマンド表示をトグル。 |
 | `LATENCY` | 対象ストリームに `{cmd:"LATENCY"}` を送信。 |

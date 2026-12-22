@@ -10,6 +10,7 @@ const {
   handleFaceMaskCommand,
   isStreamCommandBlocked,
   isFaceMaskRunning,
+  toggleProjectMode,
 } = vi.hoisted(() => ({
   execEnter: vi.fn(),
   execStop: vi.fn(),
@@ -20,6 +21,7 @@ const {
   handleFaceMaskCommand: vi.fn(),
   isStreamCommandBlocked: vi.fn(() => false),
   isFaceMaskRunning: vi.fn(() => false),
+  toggleProjectMode: vi.fn(() => true),
 }));
 
 vi.mock("../../src/cmd/execEnter", () => ({ execEnter }));
@@ -33,6 +35,7 @@ vi.mock("../../src/faceMask", () => ({
   isStreamCommandBlocked,
 }));
 vi.mock("../../src/faceMask/state", () => ({ isFaceMaskRunning }));
+vi.mock("../../src/project/projectCommand", () => ({ toggleProjectMode }));
 
 import { receiveEnter } from "../../src/cmd/receiveEnter";
 import { streamState } from "../../src/state/states/streamState";
@@ -104,6 +107,13 @@ describe("receiveEnter", () => {
 
     await receiveEnter("FLOATING", "c1");
     expect(streamState.floating).toBe(false);
+  });
+
+  it("PROJECT は toggleProjectMode を入力端末 ID 付きで呼ぶ", async () => {
+    await receiveEnter("PROJECT", "c1");
+
+    expect(toggleProjectMode).toHaveBeenCalledWith("c1");
+    expect(execEnter).not.toHaveBeenCalled();
   });
 
   it("FACEDETECT を execEnter へ渡す", async () => {

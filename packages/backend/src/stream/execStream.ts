@@ -3,18 +3,17 @@ import {
   currentState,
   streamState,
   glitchState,
-  sampleRateState,
-  clientState,
   bpmState,
 } from "../state";
 import { streamsRedis } from "../data";
 import { resolveStreamTarget } from "./resolveStreamTarget";
-import { pickupPaStreamTarget } from "./pickupStreamTarget";
+import { pickupPaStreamTarget, pickupStreamTarget } from "./pickupStreamTarget";
 import { glitchStream } from "./glitchStream";
 import { gridTimeoutVal } from "./gridTimeoutVal";
 import { streamEmit, stringEmit } from "../socket/ioEmit";
-import { tileMeta } from "../clientSetting/tileLayout";
-import { randomRateForStream } from "./sampleRateRandomize";
+import { routingSideForSampleRate } from "../project/projectMode";
+import { resolveEffectiveSampleRate } from "./effectiveSampleRate";
+import { emitStreamWithTiles } from "./emitStreamWithTiles";
 import { clearPlaybackFilter } from "./playbackFilter";
 import { getFaceMaskRunningStream } from "../faceMask/state";
 import { isStreamBlockedByFaceMask } from "../faceMask/streamName";
@@ -88,7 +87,10 @@ export const execStream = async (
     clearPlaybackFilter();
   }
 
-  const targetId = resolveStreamTarget(source, from, target);
+  // プロジェクトモードの振り分けに使う実効サンプルレートを先に確定する。
+  const effectiveSampleRate = resolveEffectiveSampleRate(source);
+  const side = routingSideForSampleRate(effectiveSampleRate);
+  const targetId = resolveStreamTarget(source, from, target, side);
   if (targetId === "") {
     console.log("no target", source, "from:", from, "target:", target);
     return;
@@ -210,7 +212,7 @@ export const execStream = async (
   if (buff) {
     const stream = {
       source: source,
-      sampleRate: sampleRateState.sampleRate[source],
+      sampleRate: effectiveSampleRate,
       glitch: glitchState.glitch[source] ? glitchState.glitch[source] : false,
       filter: streamState.filter[source],
       ...buff,
@@ -218,10 +220,6 @@ export const execStream = async (
     };
     if (glitchState.glitch[source] && stream.video && stream.video.length > 0) {
       stream.video = await glitchStream(stream.video);
-    }
-
-    if (sampleRateState.randomrate[source]) {
-      stream.sampleRate = randomRateForStream(source);
     }
     // console.log("sampleRateState", sampleRateState);
     if (!stream.video) console.log("not video");
@@ -244,36 +242,13 @@ export const execStream = async (
   }
 };
 
-const projectionTargetId = (): string | undefined =>
-  Object.keys(clientState.client).find(
-    (key) => clientState.client[key].projection,
-  );
-
 const ioEmitStreamFromServer = async (stream, targetId, source) => {
   console.log("targetId", targetId);
 
-  // TILEモード（旧 floating を統合）。映像フレームを投影先クライアントの
-  // タイルとして描画する。投影先自身が送出先の場合もタイル情報を付与して
-  // 送り、通常の最大化描画・消去パスに流れないようにする。
-  const tileEnabled = streamState.tile || streamState.floating;
-  const projectionId = projectionTargetId();
-
-  if (tileEnabled && projectionId !== undefined) {
-    const meta = tileMeta(source, stream.from ?? stream.id);
-    if (targetId === projectionId) {
-      // 投影先自身が送出先。タイル描画後に投影先から次のフレームを
-      // 要求させるため request を付与する（ストリームを止めないため）。
-      streamEmit({ ...stream, ...meta, request: true }, targetId);
-    } else {
-      // 通常クライアントへ送出（次フレームはこのクライアントが要求する）。
-      // 投影先へは映像のみのミラーを送る（音声は通常クライアントが担当）。
-      streamEmit(stream, targetId);
-      streamEmit({ ...stream, ...meta, mirror: true }, projectionId);
-    }
-    return;
-  }
-
-  streamEmit(stream, targetId);
+  // TILEモード（旧 floating を統合）およびプロジェクトモード。
+  // 映像フレームを投影先クライアントのタイルとして描画し、
+  // 音声側の宛先には通常どおり送出する。
+  emitStreamWithTiles(source, stream, targetId, streamEmit);
 };
 
 export const paStreamEmit = async (
@@ -281,7 +256,12 @@ export const paStreamEmit = async (
 ) => {
   currentState.stream[source] = true;
   console.log(`debug ${source} targetArr`, streamState.target[source]);
-  const targetId = pickupPaStreamTarget();
+  const effectiveSampleRate = resolveEffectiveSampleRate(source);
+  const side = routingSideForSampleRate(effectiveSampleRate);
+  let targetId = pickupPaStreamTarget({ side });
+  if (side !== undefined && targetId === "") {
+    targetId = pickupStreamTarget(source, undefined, { side });
+  }
   if (targetId === "") {
     return;
   }
@@ -340,7 +320,7 @@ export const paStreamEmit = async (
   if (buff) {
     const stream = {
       source: source,
-      sampleRate: sampleRateState.sampleRate[source],
+      sampleRate: effectiveSampleRate,
       glitch: glitchState.glitch[source] ? glitchState.glitch[source] : false,
       filter: streamState.filter[source],
       ...buff,
@@ -348,11 +328,6 @@ export const paStreamEmit = async (
     if (glitchState.glitch[source] && stream.video && stream.video.length > 0) {
       stream.video = await glitchStream(stream.video);
     }
-
-    if (sampleRateState.randomrate[source]) {
-      stream.sampleRate = randomRateForStream(source);
-    }
-    console.log("sampleRateState", sampleRateState);
     if (!stream.video) console.log("not video");
     console.log(
       "bpmState, gridFlag:",

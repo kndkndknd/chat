@@ -29,6 +29,7 @@ import {
 import { isFaceMaskRunning } from "../faceMask/state";
 
 import { wholeEmit } from "../stream/wholeEmit";
+import { toggleProjectMode } from "../project/projectCommand";
 
 export const receiveEnter = async (
   strings: string,
@@ -143,6 +144,8 @@ export const receiveEnter = async (
       tileClearEmit();
     }
     stringEmit("TILE: " + streamState.tile, true);
+  } else if (strings === "PROJECT") {
+    toggleProjectMode(id);
   } else if (strings === "LATENCY") {
     cmdEmit(mergeStreamTarget(streamState), { cmd: "LATENCY" });
   } else if (strings === "MEDIARECORD") {

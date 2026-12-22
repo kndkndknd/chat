@@ -96,12 +96,16 @@ import {
   setPlaybackFilter,
 } from "../../src/stream/playbackFilter";
 import { setFaceMaskRunning } from "../../src/faceMask/state";
+import { setProjectMode } from "../../src/project/projectMode";
 
 describe("execStream の再生絞り込み", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setFaceMaskRunning(false);
+    setProjectMode(false);
     clearPlaybackFilter();
+    state.sampleRateState.sampleRate.PLAYBACK = 44100;
+    state.sampleRateState.randomrate = {};
     state.currentState.stream = {};
     state.streamState.random = { PLAYBACK: false };
     state.streamState.target = { PLAYBACK: ["target"] };
@@ -116,6 +120,7 @@ describe("execStream の再生絞り込み", () => {
 
   afterEach(() => {
     setFaceMaskRunning(false);
+    setProjectMode(false);
     vi.restoreAllMocks();
   });
 
@@ -223,5 +228,45 @@ describe("execStream の再生絞り込み", () => {
     expect(streamsRedisMock.get).toHaveBeenCalledWith("PLAYBACK", 0);
     expect(streamsRedisMock.incrementIndex).toHaveBeenCalledWith("PLAYBACK");
     expect(streamEmitMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("プロジェクトモードでは実効サンプルレートの側で宛先解決する", async () => {
+    setProjectMode(true);
+    state.sampleRateState.sampleRate.PLAYBACK = 11025;
+
+    await execStream("PLAYBACK");
+
+    expect(resolveStreamTargetMock).toHaveBeenCalledWith(
+      "PLAYBACK",
+      undefined,
+      undefined,
+      "project",
+    );
+    expect(streamEmitMock).toHaveBeenCalledWith(
+      expect.objectContaining({ sampleRate: 11025 }),
+      "target",
+    );
+
+    state.sampleRateState.sampleRate.PLAYBACK = 44100;
+    await execStream("PLAYBACK");
+
+    expect(resolveStreamTargetMock).toHaveBeenLastCalledWith(
+      "PLAYBACK",
+      undefined,
+      undefined,
+      "normal",
+    );
+  });
+
+  test("プロジェクトモードで許容側に宛先が無ければバッファを消費しない", async () => {
+    setProjectMode(true);
+    state.sampleRateState.sampleRate.PLAYBACK = 11025;
+    resolveStreamTargetMock.mockReturnValueOnce("");
+
+    await execStream("PLAYBACK");
+
+    expect(streamsRedisMock.getIndex).not.toHaveBeenCalled();
+    expect(streamsRedisMock.get).not.toHaveBeenCalled();
+    expect(streamEmitMock).not.toHaveBeenCalled();
   });
 });

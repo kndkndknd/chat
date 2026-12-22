@@ -55,6 +55,7 @@ import {
 } from "../relay";
 import { IoFacade } from "./IoFacade";
 import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
+import { handleProjectClientDisconnect } from "../project/projectCommand";
 
 let strings = "";
 
@@ -418,6 +419,7 @@ export const wsServer = (
       facade.removeClient(id);
       handleRelayDisconnect(id);
       removeClientState(id);
+      handleProjectClientDisconnect();
     });
   });
 

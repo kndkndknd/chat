@@ -1,5 +1,12 @@
 import { clientState, currentState } from "../state";
 import { cmdList } from "../data";
+import {
+  filterClientIdsBySide,
+  isClientOnSide,
+  routingSideForBass,
+  routingSideForSineFrequency,
+  type ProjectSide,
+} from "../project/projectMode";
 
 interface Cmd {
   cmd: string;
@@ -16,6 +23,14 @@ const isActiveClient = (id: string): boolean =>
 const pickRandom = (arr: string[]): string =>
   arr.length > 0 ? arr[Math.floor(Math.random() * arr.length)] : "";
 
+const filterBySide = (
+  ids: string[],
+  side: ProjectSide | undefined,
+): string[] =>
+  side === undefined
+    ? ids
+    : filterClientIdsBySide(ids, side, clientState.client);
+
 export const commonPickupCmdTarget = (
   cmdString: string,
   clientArr: string[],
@@ -26,13 +41,25 @@ export const commonPickupCmdTarget = (
 ): string[] => {
   const cmd =
     cmdString === "SINEWAVE" ? "SINEWAVE" : (cmdString as keyof typeof cmdList);
-  const activeClients = clientArr.filter(isActiveClient);
+  // プロジェクトモード中はサイン波周波数 / BASS の側へ候補を制限する。
+  const side =
+    cmd === "SINEWAVE"
+      ? routingSideForSineFrequency(option?.value)
+      : cmd === "BASS"
+        ? routingSideForBass()
+        : undefined;
+  const activeClients = filterBySide(
+    clientArr.filter(isActiveClient),
+    side,
+  );
 
   if (
     option !== undefined &&
     option.target !== undefined &&
     option.target &&
-    isActiveClient(option.target)
+    isActiveClient(option.target) &&
+    (side === undefined ||
+      isClientOnSide(option.target, side, clientState.client))
   ) {
     return [option.target];
   }
@@ -45,8 +72,9 @@ export const commonPickupCmdTarget = (
     case "BASS":
     case "WHITENOISE":
     case "FEEDBACK": {
-      const currentTargets = (currentState.cmd[cmd] ?? []).filter(
-        isActiveClient,
+      const currentTargets = filterBySide(
+        (currentState.cmd[cmd] ?? []).filter(isActiveClient),
+        side,
       );
       if (currentTargets.length === 0) {
         const target = pickRandom(activeClients);
@@ -58,8 +86,9 @@ export const commonPickupCmdTarget = (
       console.log("SIMULATE:", activeClients);
       return activeClients;
     case "SINEWAVE": {
-      const activeSinewave = Object.keys(currentState.sinewave).filter(
-        isActiveClient,
+      const activeSinewave = filterBySide(
+        Object.keys(currentState.sinewave).filter(isActiveClient),
+        side,
       );
       if (activeSinewave.length === 0) {
         //どの端末も音を出していない場合
@@ -83,8 +112,9 @@ export const commonPickupCmdTarget = (
       }
 
       // 音が出ていない端末があれば、その中からランダムに発音する。
-      const remaining = Object.keys(currentState.sinewave).filter(
-        isActiveClient,
+      const remaining = filterBySide(
+        Object.keys(currentState.sinewave).filter(isActiveClient),
+        side,
       );
       const unsoundArr = activeClients.filter(
         (client) => !remaining.includes(client),
