@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  getTextAnchor,
   layoutMultilineText,
   visualLength,
 } from "../../src/canvasEvent/textLayout";
@@ -42,5 +43,20 @@ describe("textLayout", () => {
   test("空行を保持する", () => {
     const layout = layoutMultilineText("A\n\nB", 1920, 1080);
     expect(layout.lines).toEqual(["A", "", "B"]);
+  });
+
+  test("align=left は左余白付きで左詰め、既定は中央配置", () => {
+    expect(getTextAnchor(1920, "left")).toEqual({
+      x: 96,
+      textAlign: "left",
+    });
+    expect(getTextAnchor(1920)).toEqual({
+      x: 960,
+      textAlign: "center",
+    });
+    expect(getTextAnchor(1920, "center")).toEqual({
+      x: 960,
+      textAlign: "center",
+    });
   });
 });

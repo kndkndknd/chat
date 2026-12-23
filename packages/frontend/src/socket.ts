@@ -404,12 +404,15 @@ export const socket = (): void => {
 
   socketState.socket.on(
     "stringsFromServer",
-    (data: { strings: string; timeout: boolean }) => {
+    (data: { strings: string; timeout: boolean; align?: "left" }) => {
       // console.log("stringsFromServer", data.strings);
       textPrint(data.strings + "debug", { timeout: data.timeout });
       erasePrint();
       canvasState.stringsClient = data.strings;
-      textPrint(canvasState.stringsClient, { timeout: data.timeout });
+      textPrint(canvasState.stringsClient, {
+        timeout: data.timeout,
+        align: data.align,
+      });
     },
   );
 

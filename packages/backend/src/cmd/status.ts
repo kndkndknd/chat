@@ -245,6 +245,6 @@ export const runStatusCommand = (
   sourceId: string,
 ): string => {
   const text = buildStatusText(command);
-  stringEmit(text, false, sourceId);
+  stringEmit(text, false, sourceId, { align: "left" });
   return text;
 };

@@ -303,8 +303,10 @@ describe("status commands", () => {
     expect(buildStatusText("TOTAL STATUS")).toBe(formatTotalStatus());
   });
 
-  test("STATUS は入力端末のみへ timeout=false で送る", () => {
+  test("STATUS は入力端末のみへ timeout=false・左詰めで送る", () => {
     const text = runStatusCommand("TOTAL STATUS", "input-client");
-    expect(stringEmitMock).toHaveBeenCalledWith(text, false, "input-client");
+    expect(stringEmitMock).toHaveBeenCalledWith(text, false, "input-client", {
+      align: "left",
+    });
   });
 });

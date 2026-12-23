@@ -3,6 +3,16 @@ const MAX_FONT_SIZE = 32;
 const LINE_HEIGHT_FACTOR = 1.25;
 const HEIGHT_USAGE = 0.85;
 
+export type TextAlign = "left" | "center";
+
+export const getTextAnchor = (
+  canvasWidth: number,
+  align?: TextAlign,
+): { x: number; textAlign: TextAlign } =>
+  align === "left"
+    ? { x: canvasWidth / 20, textAlign: "left" }
+    : { x: canvasWidth / 2, textAlign: "center" };
+
 export const visualLength = (text: string): number => {
   let length = 0;
   for (let i = 0; i < text.length; i++) {
