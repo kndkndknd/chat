@@ -39,9 +39,11 @@
 
 ### 出力先
 
-`stringEmit(text, false, sourceId)` でコマンド入力端末のみへ送る。
+`stringEmit(text, false, sourceId, { align: "left" })` でコマンド入力端末のみへ送る。
 
 - `timeout: false` のため、次の入力などで上書きされるまで表示を保持する
+- `align: "left"` を付与し、STATUS の表示だけ左詰めにする
+- `align` を付けない既存の `stringsFromServer` は従来どおり中央配置
 - `voiceEmit` は行わない
 - 入力内容は既存の `cmdLogging` に記録され、`previousState.text` も通常コマンド同様に更新される
 
@@ -174,7 +176,9 @@ STATUS の複数行表示のため、`textEvent.ts` の `print()` に `\n` を�
   - 幅: `canvasWidth * 4 / 3 / 最大行幅`
   - 高さ: `canvasHeight * 0.85 / (行数 * 1.25)`
 - 行間は `fontSize * 1.25`
-- 複数行ブロックはキャンバス中央に配置する
+- 既定の複数行ブロックはキャンバス中央に配置する
+- `align: "left"` の場合は各行を左詰めにし、左余白はキャンバス幅の5%（`canvasWidth / 20`）とする
+- `align` は `stringsFromServer` の任意フィールドとして送り、STATUS コマンドだけが指定する
 
 `\n` を含まない文字列は従来の描画処理をそのまま通るため、既存コマンドの表示仕様は変わらない。
 
@@ -186,13 +190,17 @@ STATUS の複数行表示のため、`textEvent.ts` の `print()` に `\n` を�
   - クライアントの index 昇順ソート
   - クライアント・ストリーム・全体設定の収集と整形
   - 欠損値の `-` 表示
-  - 入力端末のみへの `timeout=false` 送信
+  - 入力端末のみへの `timeout=false`・`align="left"` 送信
+- バックエンド: `packages/backend/test/socket/ioEmit/stringEmit.test.ts`
+  - `align` 未指定時の従来ペイロード維持
+  - `align="left"` 指定時のペイロード付与
 - フロントエンド: `packages/frontend/test/canvasEvent/textLayout.test.ts`
   - 全角幅計算
   - 明示的改行の維持
   - 単語単位の折り返し
   - 行数に応じたフォントサイズ縮小
   - 空行保持
+  - 左詰めアンカーと中央配置アンカー
 
 ## 懸念点・制限
 

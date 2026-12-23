@@ -283,21 +283,21 @@ export const streamEmit = (stream: any, target?: string) => {
 export const stringEmit = (
   strings: string,
   timeout?: boolean,
-  target?: string
+  target?: string,
+  option?: { align?: "left" }
 ) => {
   console.log('stringEmit', strings);
   if (timeout === undefined) timeout = true;
+  const payload = {
+    strings: strings,
+    timeout: timeout,
+    ...(option?.align === "left" ? { align: "left" as const } : {}),
+  };
   if (target === undefined) {
     console.log("target is undefined", strings);
-    ioState?.io.emit("stringsFromServer", {
-      strings: strings,
-      timeout: timeout,
-    });
+    ioState?.io.emit("stringsFromServer", payload);
   } else {
-    ioState?.io.to(target).emit("stringsFromServer", {
-      strings: strings,
-      timeout: timeout,
-    });
+    ioState?.io.to(target).emit("stringsFromServer", payload);
   }
 };
 
