@@ -10,6 +10,8 @@ export type VideoChatClipType = {
   container: VideoChatContainerType;
   mimeType: string;
   blob: ArrayBuffer;
+  // 録音元音声トラックのサンプルレート (Hz)。未指定・不正値は 1 倍速で再生する。
+  sampleRate?: number;
   from?: string;
   createdAt?: number;
 };
@@ -20,4 +22,5 @@ export type VideoChatUploadDataType = {
   container: VideoChatContainerType;
   mimeType: string;
   blob: ArrayBuffer;
+  sampleRate?: number;
 };

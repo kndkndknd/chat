@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { redis } from "../../src/redis/client";
+import { normalizeVideoChatSampleRate } from "../../src/media/videoChatSampleRate";
 import {
   MAX_VIDEO_CHAT_BYTES,
   clearVideoChatQueue,
@@ -17,6 +18,7 @@ const makeClip = (bytes: number[] = [1, 2, 3]): VideoChatClip => ({
   container: "webm",
   mimeType: "video/webm",
   blob: new Uint8Array(bytes).buffer,
+  sampleRate: 48000,
   from: "c1",
   createdAt: 123,
 });
@@ -53,11 +55,27 @@ describe("videoChatRedis", () => {
     const restored = deserializeVideoChatClip(json);
     expect(restored.container).toBe("webm");
     expect(restored.mimeType).toBe("video/webm");
+    expect(restored.sampleRate).toBe(48000);
     expect(restored.from).toBe("c1");
     expect(restored.createdAt).toBe(123);
     expect(new Uint8Array(restored.blob)).toEqual(
       new Uint8Array([1, 2, 3, 4]),
     );
+  });
+
+  test("不正な sampleRate は undefined として扱う", () => {
+    expect(normalizeVideoChatSampleRate(48000)).toBe(48000);
+    expect(normalizeVideoChatSampleRate(0)).toBeUndefined();
+    expect(normalizeVideoChatSampleRate(-1)).toBeUndefined();
+    expect(normalizeVideoChatSampleRate(Number.NaN)).toBeUndefined();
+    expect(normalizeVideoChatSampleRate(192001)).toBeUndefined();
+    expect(normalizeVideoChatSampleRate("48000")).toBeUndefined();
+
+    const invalidClip = { ...makeClip(), sampleRate: 0 };
+    const restored = deserializeVideoChatClip(
+      serializeVideoChatClip(invalidClip),
+    );
+    expect(restored.sampleRate).toBeUndefined();
   });
 
   test("container を whitelist で検証する", () => {

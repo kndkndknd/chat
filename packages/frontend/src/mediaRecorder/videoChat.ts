@@ -103,6 +103,7 @@ export async function handleVideoChatRequest(
           container: data.clip.container,
           mimeType: data.clip.mimeType,
           blob: data.clip.blob,
+          sampleRate: data.clip.sampleRate,
         });
       } catch (err) {
         console.error("[videoChat] playback failed:", err);
@@ -182,6 +183,7 @@ export async function handleVideoChatRequest(
       container: usable.container,
       mimeType: usable.mimeType,
       blob: buffer,
+      sampleRate: usable.sampleRate,
     });
   } finally {
     if (token === processingToken) {

@@ -1,4 +1,5 @@
 import { contextState, gainState } from "../state";
+import { resolveVideoChatPlaybackRate } from "./playbackRate";
 
 /**
  * サーバから受信した録画 Blob を再生する。
@@ -11,10 +12,47 @@ export type PlaybackHandle = {
   stop: () => void;
 };
 
+/**
+ * 録音元サンプルレートに応じて再生速度と音程追従を設定する。
+ * 1 倍速の場合は既定値のままにする。
+ */
+export const applyPlaybackRate = (
+  video: HTMLVideoElement,
+  sampleRate?: number,
+): void => {
+  const playbackRate = resolveVideoChatPlaybackRate(sampleRate);
+  if (playbackRate === 1) return;
+
+  try {
+    video.playbackRate = playbackRate;
+  } catch (err) {
+    console.warn("[playRecording] failed to set playbackRate:", err);
+    try {
+      video.playbackRate = 1;
+    } catch {
+      // 1 倍速に戻せない場合は既定値のまま再生する
+    }
+    return;
+  }
+
+  try {
+    video.preservesPitch = false;
+    const legacyVideo = video as HTMLVideoElement & {
+      webkitPreservesPitch?: boolean;
+      mozPreservesPitch?: boolean;
+    };
+    legacyVideo.webkitPreservesPitch = false;
+    legacyVideo.mozPreservesPitch = false;
+  } catch (err) {
+    console.warn("[playRecording] failed to disable pitch preservation:", err);
+  }
+};
+
 export function playRecording(data: {
   container: string;
   mimeType: string;
   blob: ArrayBuffer;
+  sampleRate?: number;
 }): PlaybackHandle | null {
   const canvas = document.getElementById(
     "videoBufferCnvs",
@@ -33,6 +71,7 @@ export function playRecording(data: {
   const url = URL.createObjectURL(blob);
 
   const video = document.createElement("video");
+  applyPlaybackRate(video, data.sampleRate);
   video.src = url;
   video.muted = true; // 音声は WebAudio 経由で出すため、要素自体には出力させない
 

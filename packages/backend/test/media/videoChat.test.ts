@@ -96,7 +96,13 @@ describe("media/videoChat", () => {
     mocks.shiftClip.mockResolvedValue(clip);
 
     await mod.handleVideoChatUpload(
-      { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+      {
+        sessionId,
+        container: "webm",
+        mimeType: "video/webm",
+        blob: clip.blob,
+        sampleRate: 48000,
+      },
       "a",
     );
 
@@ -105,6 +111,7 @@ describe("media/videoChat", () => {
         container: "webm",
         mimeType: "video/webm",
         blob: clip.blob,
+        sampleRate: 48000,
         from: "a",
       }),
     );
@@ -115,6 +122,28 @@ describe("media/videoChat", () => {
       length: 300,
       clip,
     });
+  });
+
+  test("不正な sampleRate は undefined に落として保存・中継する", async () => {
+    const mod = await loadModule();
+    await mod.startVideoChat();
+    const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
+    mocks.shiftClip.mockResolvedValue(clip);
+
+    await mod.handleVideoChatUpload(
+      {
+        sessionId,
+        container: "webm",
+        mimeType: "video/webm",
+        blob: clip.blob,
+        sampleRate: 0,
+      },
+      "a",
+    );
+
+    expect(mocks.pushClip).toHaveBeenCalledTimes(1);
+    expect(mocks.pushClip.mock.calls[0][0].sampleRate).toBeUndefined();
+    expect(mocks.pushClip.mock.calls[0][0]).not.toHaveProperty("sampleRate");
   });
 
   test("旧・未開始セッションのアップロードは破棄する", async () => {

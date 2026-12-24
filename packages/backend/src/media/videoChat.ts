@@ -7,6 +7,7 @@ import {
   shiftVideoChatClip,
   unshiftVideoChatClip,
 } from "../redis/videoChatRedis";
+import { normalizeVideoChatSampleRate } from "./videoChatSampleRate";
 import type { VideoChatClip } from "../redis/videoChatRedis";
 import type {
   VideoChatMaxLengthMs,
@@ -124,10 +125,12 @@ export const handleVideoChatUpload = (
   return enqueueTask(async () => {
     if (activeSessionId !== data.sessionId) return;
 
+    const sampleRate = normalizeVideoChatSampleRate(data.sampleRate);
     const clip: VideoChatClip = {
       container: data.container,
       mimeType: data.mimeType,
       blob: data.blob,
+      ...(sampleRate !== undefined ? { sampleRate } : {}),
       from,
       createdAt: Date.now(),
     };

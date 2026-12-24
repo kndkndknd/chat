@@ -34,16 +34,22 @@ const loadModule = async () => {
   return import("../../src/mediaRecorder/videoChat");
 };
 
-const makeRecording = (size: number, container: "webm" | "ogg" = "webm") => ({
+const makeRecording = (
+  size: number,
+  container: "webm" | "ogg" = "webm",
+  sampleRate?: number,
+) => ({
   container,
   mimeType: container === "webm" ? "video/webm" : "video/ogg",
   blob: new Blob([new Uint8Array(size)], { type: "video/webm" }),
+  ...(sampleRate !== undefined ? { sampleRate } : {}),
 });
 
 const clipData = {
   container: "webm",
   mimeType: "video/webm",
   blob: new Uint8Array([1, 2, 3]).buffer,
+  sampleRate: 48000,
 };
 
 describe("mediaRecorder/videoChat", () => {
@@ -60,7 +66,7 @@ describe("mediaRecorder/videoChat", () => {
 
   test("初回リクエストは指定 length で録画して videoChatFromClient を送る", async () => {
     const mod = await loadModule();
-    const recording = makeRecording(4);
+    const recording = makeRecording(4, "webm", 48000);
     mocks.recordAll.mockResolvedValue([recording]);
 
     await mod.handleVideoChatRequest({ sessionId: "s1", length: 450 });
@@ -78,7 +84,20 @@ describe("mediaRecorder/videoChat", () => {
         container: "webm",
         mimeType: "video/webm",
         blob: expect.any(ArrayBuffer),
+        sampleRate: 48000,
       },
+    );
+  });
+
+  test("sampleRate 未取得の録画は sampleRate を undefined で送る", async () => {
+    const mod = await loadModule();
+    mocks.recordAll.mockResolvedValue([makeRecording(4)]);
+
+    await mod.handleVideoChatRequest({ sessionId: "s1", length: 300 });
+
+    expect(mocks.socketState.socket.emit).toHaveBeenCalledWith(
+      "videoChatFromClient",
+      expect.objectContaining({ sampleRate: undefined }),
     );
   });
 
