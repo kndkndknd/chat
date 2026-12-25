@@ -73,7 +73,9 @@ export function playRecording(data: {
   const video = document.createElement("video");
   applyPlaybackRate(video, data.sampleRate);
   video.src = url;
-  video.muted = true; // 音声は WebAudio 経由で出すため、要素自体には出力させない
+  // <video> を muted にすると Chrome では MediaElementAudioSourceNode の出力も
+  // 無音になるためミュートしない。createMediaElementSource により要素の直接出力は
+  // 抑止されるので、WebAudio 経由の二重再生にはならない。
 
   const source = contextState.audioContext!.createMediaElementSource(video);
   source.connect(gainState.chatGain!);
@@ -122,8 +124,11 @@ export function playRecording(data: {
   video.addEventListener("loadedmetadata", startDraw);
   video.addEventListener("ended", cleanup);
   video.addEventListener("error", cleanup);
-  video.play().catch(() => {
-    // 音声付き自動再生がブロックされた場合はミュートで再試行する。
+  video.play().catch((err) => {
+    // 音声付き自動再生がブロックされた場合の映像フォールバック。
+    // muted にすると MediaElementAudioSourceNode 経由の音声も無音になるため、
+    // ここでは音声を再生できないことをログに残す。
+    console.warn("[playRecording] audio playback blocked; retrying muted:", err);
     video.muted = true;
     video.play().catch((e) => {
       console.error("[playRecording] play failed:", e);
