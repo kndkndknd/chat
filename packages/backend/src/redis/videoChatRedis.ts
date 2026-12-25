@@ -1,5 +1,4 @@
 import { redis } from "./client";
-import { normalizeVideoChatSampleRate } from "../media/videoChatSampleRate";
 import type {
   VideoChatClipType,
   VideoChatContainerType,
@@ -27,12 +26,10 @@ export type VideoChatClip = VideoChatClipType;
 
 export const serializeVideoChatClip = (clip: VideoChatClip): string => {
   const blobB64 = Buffer.from(clip.blob).toString("base64");
-  const sampleRate = normalizeVideoChatSampleRate(clip.sampleRate);
   return JSON.stringify({
     container: clip.container,
     mimeType: clip.mimeType,
     blob: blobB64,
-    ...(sampleRate !== undefined ? { sampleRate } : {}),
     from: clip.from,
     createdAt: clip.createdAt,
   });
@@ -41,7 +38,6 @@ export const serializeVideoChatClip = (clip: VideoChatClip): string => {
 export const deserializeVideoChatClip = (raw: string): VideoChatClip => {
   const obj = JSON.parse(raw);
   const buf = Buffer.from(obj.blob, "base64");
-  const sampleRate = normalizeVideoChatSampleRate(obj.sampleRate);
   // Buffer.from(string, "base64") は Node の内部プールからスライスを返すことが
   // あるため、実データ範囲のみを切り出して返す (videoBufferStore と同じ理由)。
   return {
@@ -51,7 +47,6 @@ export const deserializeVideoChatClip = (raw: string): VideoChatClip => {
       buf.byteOffset,
       buf.byteOffset + buf.byteLength,
     ) as ArrayBuffer,
-    ...(sampleRate !== undefined ? { sampleRate } : {}),
     from: obj.from,
     createdAt: obj.createdAt,
   };

@@ -140,6 +140,36 @@ describe("playRecording", () => {
     expect(source.disconnect).toHaveBeenCalled();
   });
 
+  test("再生サンプルレートは src 代入後に playbackRate へ反映する", () => {
+    const video = makeMockVideo();
+    const events: string[] = [];
+    let src = "";
+    let playbackRate = 1;
+    Object.defineProperty(video, "src", {
+      configurable: true,
+      get: () => src,
+      set: (value: string) => {
+        events.push("src");
+        src = value;
+      },
+    });
+    Object.defineProperty(video, "playbackRate", {
+      configurable: true,
+      get: () => playbackRate,
+      set: (value: number) => {
+        events.push(`playbackRate:${value}`);
+        playbackRate = value;
+      },
+    });
+    setupPlayRecordingDom(video);
+
+    const handle = playRecording({ ...recordingData, sampleRate: 88200 });
+
+    expect(events).toEqual(["src", "playbackRate:2"]);
+    expect(video.preservesPitch).toBe(false);
+    handle?.stop();
+  });
+
   test("自動再生ブロック時は警告を出し muted で映像再生を再試行する", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const video = makeMockVideo();

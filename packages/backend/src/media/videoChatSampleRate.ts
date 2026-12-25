@@ -1,6 +1,7 @@
 export const MAX_VIDEO_CHAT_SAMPLE_RATE = 192000;
 
-// 未指定・不正値は undefined に落とし、再生側で 1 倍速フォールバックさせる。
+// SAMPLERATE コマンド由来の VIDEOCHAT 再生サンプルレートを検証する。
+// 未指定・不正値は undefined に落とし、呼び出し側で既定値 (44100Hz) にフォールバックする。
 export const normalizeVideoChatSampleRate = (
   value: unknown,
 ): number | undefined =>

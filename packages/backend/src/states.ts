@@ -11,7 +11,7 @@ export const helpList = {
   PORTAMENT:
     "サイン波の周波数の変化をなだらかにする。数字を指定するとその秒数で変化する",
   SAMPLERATE:
-    "SAMPLERATEまたはRATEのあとに数字でサンプリングレートを指定する、CHATやPLAYBACKの再生速度・ピッチが変わる",
+    "SAMPLERATEまたはRATEのあとに数字でサンプリングレートを指定する、CHATやPLAYBACK、VIDEOCHATの再生速度・ピッチが変わる",
   BPM: "後ろに数字をつけてBPMを指定する。METRONOMEや、CHAT等をGRIDで再生するときにそのBPMで再生される",
   GLITCH: "カメラで拾った画像をグリッチさせる。音声はリバーブ音のみになる",
   GRID: "CHAT、PLAYBACK等をBPMのグリッドに沿って再生する（マシンパワー等によってはずれる）",

@@ -13,8 +13,8 @@ export type PlaybackHandle = {
 };
 
 /**
- * 録音元サンプルレートに応じて再生速度と音程追従を設定する。
- * 1 倍速の場合は既定値のままにする。
+ * 再生サンプルレート（SAMPLERATE コマンドの VIDEOCHAT 値）に応じて
+ * 再生速度と音程追従を設定する。1 倍速の場合は既定値のままにする。
  */
 export const applyPlaybackRate = (
   video: HTMLVideoElement,
@@ -71,8 +71,10 @@ export function playRecording(data: {
   const url = URL.createObjectURL(blob);
 
   const video = document.createElement("video");
-  applyPlaybackRate(video, data.sampleRate);
   video.src = url;
+  // src 設定時のロードで playbackRate が既定値 (1) にリセットされるため、
+  // playbackRate の適用は必ず src 代入後に行う。
+  applyPlaybackRate(video, data.sampleRate);
   // <video> を muted にすると Chrome では MediaElementAudioSourceNode の出力も
   // 無音になるためミュートしない。createMediaElementSource により要素の直接出力は
   // 抑止されるので、WebAudio 経由の二重再生にはならない。

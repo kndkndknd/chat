@@ -132,15 +132,6 @@ describe("validateMessage", () => {
     expect(
       isVideoChatUploadData({
         sessionId: "session-1",
-        container: "webm",
-        mimeType: "video/webm",
-        blob: audio,
-        sampleRate: 48000,
-      }),
-    ).toBe(true);
-    expect(
-      isVideoChatUploadData({
-        sessionId: "session-1",
         container: "mp4",
         mimeType: "video/mp4",
         blob: audio,

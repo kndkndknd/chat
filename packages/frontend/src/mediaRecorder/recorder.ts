@@ -4,8 +4,6 @@ export type Recording = {
   container: Container
   mimeType: string
   blob: Blob
-  // 録音元音声トラックのサンプルレート (Hz)。取得できない場合は undefined。
-  sampleRate?: number
 }
 
 export type RecordOptions = {
@@ -33,19 +31,6 @@ const MIME_CANDIDATES: Record<Container, string[]> = {
     'video/ogg;codecs="vp9,opus"',
     'video/ogg;codecs=vp9',
   ],
-}
-
-/**
- * MediaStream の先頭音声トラックから録音元のサンプルレートを取得する。
- * ブラウザが getSettings().sampleRate に対応していない場合は undefined。
- */
-export function getAudioSampleRate(stream: MediaStream): number | undefined {
-  const track = stream.getAudioTracks?.()[0]
-  const rate = track?.getSettings?.().sampleRate
-  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) {
-    return undefined
-  }
-  return rate
 }
 
 export function pickMimeType(container: Container): string | null {
@@ -86,7 +71,6 @@ function recordOne(
   mimeType: string,
   durationMs: number,
   signal?: AbortSignal,
-  sampleRate?: number,
 ): Promise<Recording> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -141,7 +125,6 @@ function recordOne(
         mimeType,
         // recorder.mimeType にはブラウザが確定させた完全な値が入る
         blob: new Blob(chunks, { type: recorder.mimeType || mimeType }),
-        ...(sampleRate !== undefined ? { sampleRate } : {}),
       })
     })
 
@@ -169,17 +152,9 @@ export function recordAll(
       new Error('VP9 で録画できるコンテナ (WebM / Ogg) がこのブラウザにありません'),
     )
   }
-  const sampleRate = getAudioSampleRate(stream)
   return Promise.all(
     targets.map(({ container, mimeType }) =>
-      recordOne(
-        stream,
-        container,
-        mimeType,
-        durationMs,
-        options?.signal,
-        sampleRate,
-      ),
+      recordOne(stream, container, mimeType, durationMs, options?.signal),
     ),
   )
 }

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   shiftClip: vi.fn(async () => null),
   unshiftClip: vi.fn(async () => {}),
   clientState: { client: {} as Record<string, { stream?: boolean }> },
+  sampleRateState: { sampleRate: { VIDEOCHAT: 44100 } as Record<string, number> },
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -22,6 +23,7 @@ vi.mock("../../src/redis/videoChatRedis", () => ({
 }));
 vi.mock("../../src/state", () => ({
   clientState: mocks.clientState,
+  sampleRateState: mocks.sampleRateState,
 }));
 
 const loadModule = async () => {
@@ -45,6 +47,7 @@ describe("media/videoChat", () => {
       c: { stream: true },
     };
     mocks.shiftClip.mockResolvedValue(null);
+    mocks.sampleRateState.sampleRate = { VIDEOCHAT: 44100 };
     vi.spyOn(Math, "random").mockReturnValue(0);
   });
 
@@ -101,7 +104,6 @@ describe("media/videoChat", () => {
         container: "webm",
         mimeType: "video/webm",
         blob: clip.blob,
-        sampleRate: 48000,
       },
       "a",
     );
@@ -111,39 +113,59 @@ describe("media/videoChat", () => {
         container: "webm",
         mimeType: "video/webm",
         blob: clip.blob,
-        sampleRate: 48000,
         from: "a",
       }),
     );
+    expect(mocks.pushClip).toHaveBeenCalledTimes(1);
+    expect(mocks.pushClip.mock.calls[0][0]).not.toHaveProperty("sampleRate");
     expect(mocks.shiftClip).toHaveBeenCalledTimes(1);
     expect(mocks.requestEmit).toHaveBeenCalledTimes(2);
     expect(mocks.requestEmit).toHaveBeenLastCalledWith("a", {
       sessionId,
       length: 300,
       clip,
+      sampleRate: 44100,
     });
   });
 
-  test("不正な sampleRate は undefined に落として保存・中継する", async () => {
+  test("再生リクエストには SAMPLERATE の VIDEOCHAT 値を載せる", async () => {
+    const mod = await loadModule();
+    await mod.startVideoChat();
+    const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
+    mocks.shiftClip.mockResolvedValue(clip);
+    mocks.sampleRateState.sampleRate = { VIDEOCHAT: 88200 };
+
+    await mod.handleVideoChatUpload(
+      { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+      "a",
+    );
+
+    expect(mocks.requestEmit).toHaveBeenLastCalledWith("a", {
+      sessionId,
+      length: 300,
+      clip,
+      sampleRate: 88200,
+    });
+  });
+
+  test("VIDEOCHAT サンプルレートが未設定・不正なら 44100Hz にフォールバックする", async () => {
     const mod = await loadModule();
     await mod.startVideoChat();
     const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
     mocks.shiftClip.mockResolvedValue(clip);
 
-    await mod.handleVideoChatUpload(
-      {
-        sessionId,
-        container: "webm",
-        mimeType: "video/webm",
-        blob: clip.blob,
-        sampleRate: 0,
-      },
-      "a",
-    );
-
-    expect(mocks.pushClip).toHaveBeenCalledTimes(1);
-    expect(mocks.pushClip.mock.calls[0][0].sampleRate).toBeUndefined();
-    expect(mocks.pushClip.mock.calls[0][0]).not.toHaveProperty("sampleRate");
+    for (const invalid of [undefined, 0, -1, Number.NaN]) {
+      mocks.requestEmit.mockClear();
+      mocks.sampleRateState.sampleRate = { VIDEOCHAT: invalid as number };
+      await mod.handleVideoChatUpload(
+        { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+        "a",
+      );
+      expect(mocks.requestEmit).toHaveBeenLastCalledWith(
+        "a",
+        expect.objectContaining({ sampleRate: 44100 }),
+      );
+    }
   });
 
   test("旧・未開始セッションのアップロードは破棄する", async () => {
