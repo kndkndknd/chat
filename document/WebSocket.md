@@ -296,7 +296,7 @@ socketState.socket.on("connected", (data) => {
 | `playFaceDetectChatFromServer` | happy 表情の検出端末で、保持中の chat 用1チャンク（音声+映像）を再生 |
 | `playFaceDetectStreamFromServer` | fearful / surprised 表情の検出端末で、サーバーがランダム選択した `{ source }` の保存バッファを再生（同時に同じストリームを通常コマンドとして開始） |
 | `faceDetectStreamBufferFromServer` | 顔認識ON時に全端末へ届く各ストリーム（PLAYBACK/TIMELAPSE/EMPTY/アップロード等）の1バッファ。再生せずストリーム別に保存 |
-| `videoChatRequestFromServer` | VIDEOCHAT の録画要求 `{ sessionId, length, clip? }`。`clip` があれば再生し、`length` ms 録画して `videoChatFromClient` で送信 |
+| `videoChatRequestFromServer` | VIDEOCHAT の録画要求 `{ sessionId, length, clip?, sampleRate? }`。`clip` があれば `sampleRate` (SAMPLERATE コマンドの VIDEOCHAT 値、既定 44100Hz) に応じた速度で再生し、`length` ms 録画して `videoChatFromClient` で送信 |
 | `videoChatStopFromServer` | 実行中の VIDEOCHAT の録画・再生を中断し、セッションを停止 |
 | `streamFromServer` | CHAT以外のストリームを受信して再生 |
 | `workletBufferFromServer` | 旧 AudioWorklet バッファ再生ハンドラ（現在バックエンドから送信されない） |

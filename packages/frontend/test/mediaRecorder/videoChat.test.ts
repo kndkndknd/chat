@@ -34,7 +34,10 @@ const loadModule = async () => {
   return import("../../src/mediaRecorder/videoChat");
 };
 
-const makeRecording = (size: number, container: "webm" | "ogg" = "webm") => ({
+const makeRecording = (
+  size: number,
+  container: "webm" | "ogg" = "webm",
+) => ({
   container,
   mimeType: container === "webm" ? "video/webm" : "video/ogg",
   blob: new Blob([new Uint8Array(size)], { type: "video/webm" }),
@@ -60,7 +63,7 @@ describe("mediaRecorder/videoChat", () => {
 
   test("初回リクエストは指定 length で録画して videoChatFromClient を送る", async () => {
     const mod = await loadModule();
-    const recording = makeRecording(4);
+    const recording = makeRecording(4, "webm");
     mocks.recordAll.mockResolvedValue([recording]);
 
     await mod.handleVideoChatRequest({ sessionId: "s1", length: 450 });
@@ -90,9 +93,15 @@ describe("mediaRecorder/videoChat", () => {
       sessionId: "s1",
       length: 300,
       clip: clipData,
+      sampleRate: 88200,
     });
 
-    expect(mocks.playRecording).toHaveBeenCalledWith(clipData);
+    expect(mocks.playRecording).toHaveBeenCalledWith({
+      container: clipData.container,
+      mimeType: clipData.mimeType,
+      blob: clipData.blob,
+      sampleRate: 88200,
+    });
     expect(mocks.recordAll).toHaveBeenCalledTimes(1);
     await pending;
   });

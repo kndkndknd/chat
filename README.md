@@ -183,7 +183,7 @@ pnpm install
 | コマンド | 概要 |
 | --- | --- |
 | `PORTAMENT` / `PORT` | サイン波周波数変化を滑らかに（秒指定／単体で 0⇔5 切替）。 |
-| `SAMPLERATE` / `RATE` | サンプリングレート変更（約 4000〜132300Hz）。 |
+| `SAMPLERATE` / `RATE` | サンプリングレート変更（約 4000〜132300Hz）。CHAT / PLAYBACK / VIDEOCHAT 等の再生速度・ピッチが変わる。 |
 | `GLITCH` | カメラ画像のグリッチ（音声はリバーブ）。単体で全トグル、`ON`/`TRUE`・`OFF`/`FALSE` で全指定、`CHAT`/`PLAYBACK`/`TIMELAPSE` で個別トグル。 |
 | `GRID` | BPM グリッド再生。 |
 | `VOICE` | その端末の読み上げモードをトグル（`<index> VOICE ON/OFF` で指定端末を設定）。詳細は [voice.md](./document/voice.md)。 |

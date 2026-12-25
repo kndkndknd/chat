@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { clientState } from "../state";
+import { clientState, sampleRateState } from "../state";
 import { videoChatRequestEmit, videoChatStopEmit } from "../socket/ioEmit";
 import {
   clearVideoChatQueue,
@@ -7,12 +7,20 @@ import {
   shiftVideoChatClip,
   unshiftVideoChatClip,
 } from "../redis/videoChatRedis";
+import { normalizeVideoChatSampleRate } from "./videoChatSampleRate";
 import type { VideoChatClip } from "../redis/videoChatRedis";
 import type {
   VideoChatMaxLengthMs,
   VideoChatMinLengthMs,
   VideoChatUploadDataType,
 } from "../../../../types";
+
+// VIDEOCHAT の再生速度・ピッチに使うサンプルレート。
+// SAMPLERATE コマンドの VIDEOCHAT キー（未設定・不正値は 44100Hz）を参照する。
+export const VIDEO_CHAT_DEFAULT_SAMPLE_RATE = 44100;
+export const getVideoChatPlaybackSampleRate = (): number =>
+  normalizeVideoChatSampleRate(sampleRateState.sampleRate.VIDEOCHAT) ??
+  VIDEO_CHAT_DEFAULT_SAMPLE_RATE;
 
 // 空・再生不能なクリップを避けるための最小録画長 (ms)。最大は 1000ms。
 export const VIDEO_CHAT_MIN_LENGTH_MS: VideoChatMinLengthMs = 300;
@@ -153,6 +161,7 @@ export const handleVideoChatUpload = (
       sessionId: data.sessionId,
       length: randomVideoChatLength(),
       clip: head,
+      sampleRate: getVideoChatPlaybackSampleRate(),
     });
   });
 };

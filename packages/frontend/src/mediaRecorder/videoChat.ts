@@ -14,6 +14,8 @@ export type VideoChatRequestFromServer = {
   sessionId: string;
   length: number;
   clip?: VideoChatClip;
+  // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
+  sampleRate?: number;
 };
 
 // バックエンドの VIDEO_CHAT_MIN_LENGTH_MS と同じ初期値。
@@ -103,6 +105,7 @@ export async function handleVideoChatRequest(
           container: data.clip.container,
           mimeType: data.clip.mimeType,
           blob: data.clip.blob,
+          sampleRate: data.sampleRate,
         });
       } catch (err) {
         console.error("[videoChat] playback failed:", err);

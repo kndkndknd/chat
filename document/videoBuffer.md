@@ -181,8 +181,12 @@ cmdEmit(["対象id"], { cmd: "VIDEOBUFFER" }) ── cmdFromServer ──► 対
 - 受信 Blob を `<video>` でデコードし、`requestAnimationFrame` で
   `#videoBufferCnvs` 全面へ、アスペクト比を保った contain 配置で描画する。
   毎フレーム `clearRect` してから `drawImage` する。
-- 音声は `createMediaElementSource` → `gainState.chatGain` へ接続する
-  （`<video>` 要素自体は `muted`）。
+- 音声は `createMediaElementSource` → `gainState.chatGain` へ接続する。
+  `<video>` は `muted` にしない（Chrome では `muted` の media 要素から作った
+  `MediaElementAudioSourceNode` は無音になるため）。`createMediaElementSource` 接続により
+  要素の直接出力は抑止されるので二重再生にはならない。
+  自動再生がブロックされた場合のみ、警告を出して `muted` で映像再生を再試行する
+  （このフォールバック時は音声は出ない）。
 - `ended` / `error` の cleanup で RAF 停止・node 切断・ObjectURL 解放に加えて
   `#videoBufferCnvs` を `clearRect` する（`#cnvs` の内容は消さない）。
 

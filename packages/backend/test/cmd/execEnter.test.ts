@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   cleanupFaceDetectResources: vi.fn(),
   resetFaceDetectFailures: vi.fn(),
   toggleVideoChat: vi.fn(),
+  erasePrintEmit: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -32,7 +33,7 @@ vi.mock("../../src/socket/ioEmit", () => ({
   cmdEmit: vi.fn(),
   emitChangeBPM: vi.fn(),
   emojiEmit: mocks.emojiEmit,
-  erasePrintEmit: vi.fn(),
+  erasePrintEmit: mocks.erasePrintEmit,
   loopClearEmit: vi.fn(),
   loopToggleEmit: vi.fn(),
   mediaRecReqEmit: vi.fn(),
@@ -247,9 +248,16 @@ describe("execEnter", () => {
     expect(mocks.stringEmit).toHaveBeenCalledWith("1", true, "c1");
   });
 
-  it("VIDEOCHAT は toggleVideoChat を呼ぶ", async () => {
+  it("VIDEOCHAT は toggleVideoChat を呼び、送出元以外の文字列を消す", async () => {
+    clientState.client = {
+      c1: {} as any,
+      c2: {} as any,
+    };
+
     await execEnter("VIDEOCHAT", "c1");
 
     expect(mocks.toggleVideoChat).toHaveBeenCalledTimes(1);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledWith("c2");
   });
 });

@@ -1,5 +1,6 @@
 
 import { execCmd } from "./execCmd";
+import { notTargetEmit } from "./notTargetEmit";
 // import { voiceEmit } from "./voiceEmit";
 import { execSinewave } from "./execSinewave";
 import { m5Switch } from "../rotate/m5Access";
@@ -168,6 +169,8 @@ export const execEnter = async (
   } else if (strings === "TWICE" || strings === "HALF") {
     sinewaveChange(strings);
   } else if (strings === "VIDEOCHAT") {
+    // 入力文字列は全端末へ配信されるため、送出元以外の端末に残った文字列を消す。
+    notTargetEmit(id, Object.keys(clientState.client));
     await toggleVideoChat();
   }
 };

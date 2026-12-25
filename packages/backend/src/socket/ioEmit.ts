@@ -353,6 +353,8 @@ export const videoChatRequestEmit = (
       from?: string;
       createdAt?: number;
     };
+    // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
+    sampleRate?: number;
   },
 ) => {
   ioState?.io.to(target).emit("videoChatRequestFromServer", data);
