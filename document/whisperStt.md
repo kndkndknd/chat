@@ -116,7 +116,7 @@ ffmpeg 由来のローカルマイク入力は**統合版では撤廃**する (�
 
 ### 4. frontend 追加
 
-- STT ON/OFF の UI (ボタン): 画面右上に固定表示 (`ui/sttUI.ts`)。表示は `STT OFF` / `STT ON` / `STT ON (waiting)`。`sttStatusFromServer` で状態を同期する
+- 表示は `WHISPER` コマンドで制御する（`WHISPER` / `WHISPER ON` / `WHISPER OFF`、`<index> WHISPER` で個別）。状態は `CLIENT STATUS` の `stt=0/1` と `TOTAL STATUS` の `STT_BRIDGE=ON/OFF` で表示する。画面右上の UI ボタンは廃止し、`sttStatusFromServer` は `sttState` の同期のみに使う
 - マイク取得: 既存 `initialize.ts` の `getUserMedia` → `chatWorklet` 経路を再利用。`chatWorklet.ts` の AudioWorklet バッファを、STT 有効時に `sttAudioFromClient` (`{ audio: ArrayBuffer, sampleRate: audioContext.sampleRate }`) として追加送信する。チャット/TIMELAPSE 等の送信フラグがすべて OFF でも STT 有効なら送信する（初期化前はマイクが無いため送信されない）
 - `sttFromServer` の表示: 既存 `stringsFromServer` 表示 (`socket.ts:384`) とは別メッセージとし、専用ハンドラで既存 canvas の `textPrint(text, { timeout: true, timeoutDuration: 4000 })` により表示する。canvas の fillText 描画のため HTML として解釈されず XSS リスクはない
 

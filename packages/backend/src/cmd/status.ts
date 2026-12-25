@@ -9,6 +9,7 @@ import {
   streamState,
 } from "../state";
 import { projectState } from "../state/states/projectState";
+import { sttState } from "../state/states/sttState";
 import { stringEmit } from "../socket/ioEmit";
 
 export const STATUS_COMMANDS = [
@@ -35,6 +36,7 @@ export type ClientStatus = {
   projection: boolean;
   facedetection: boolean;
   noiseCancel: boolean;
+  stt: boolean;
   torchSupported: boolean;
   bpm: number | undefined;
   voice: boolean;
@@ -59,6 +61,7 @@ export type GlobalStatus = {
   mute: boolean;
   emoji: boolean;
   vosk: boolean;
+  sttBridge: boolean;
   bufferSize: number;
   floating: boolean;
   tile: boolean;
@@ -86,6 +89,7 @@ export const collectClientStatuses = (): ClientStatus[] => {
         projection: client.projection === true,
         facedetection: client.facedetection === true,
         noiseCancel: client.noiseCancel === true,
+        stt: sttState.enabledClients.has(id),
         torchSupported: client.torchSupported === true,
         bpm: clientBpm?.bpm,
         voice: cmdState.VOICE.includes(id),
@@ -139,6 +143,7 @@ export const collectGlobalStatus = (): GlobalStatus => ({
   mute: flagState.mute === true,
   emoji: flagState.emoji === true,
   vosk: flagState.vosk === true,
+  sttBridge: sttState.bridgeClientId !== null,
   bufferSize: streamState.basisBufferSize,
   floating: streamState.floating === true,
   tile: streamState.tile === true,
@@ -168,9 +173,9 @@ export const formatClientStatus = (
         client.projection,
       )} face=${toBit(client.facedetection)} nc=${toBit(
         client.noiseCancel,
-      )} torch=${toBit(client.torchSupported)} bpm=${
-        client.bpm ?? "-"
-      } voice=${toBit(client.voice)}`,
+      )} stt=${toBit(client.stt)} torch=${toBit(
+        client.torchSupported,
+      )} bpm=${client.bpm ?? "-"} voice=${toBit(client.voice)}`,
     );
     const streamText = client.streams
       .map(
@@ -222,6 +227,7 @@ export const formatTotalStatus = (
     `MUTE=${toOnOff(status.mute)}`,
     `EMOJI=${toOnOff(status.emoji)}`,
     `VOSK=${toOnOff(status.vosk)}`,
+    `STT_BRIDGE=${toOnOff(status.sttBridge)}`,
     `BUFFERSIZE=${status.bufferSize}`,
     `FLOATING=${toBit(status.floating)} TILE=${toBit(status.tile)}`,
     `RANDOMRATE_MODE=${status.randomRateMode}`,

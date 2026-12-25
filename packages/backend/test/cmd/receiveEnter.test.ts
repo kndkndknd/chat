@@ -13,6 +13,7 @@ const {
   isStreamCommandBlocked,
   isFaceMaskRunning,
   toggleProjectMode,
+  whisperCommand,
 } = vi.hoisted(() => ({
   execEnter: vi.fn(),
   execStop: vi.fn(),
@@ -26,6 +27,7 @@ const {
   isStreamCommandBlocked: vi.fn(() => false),
   isFaceMaskRunning: vi.fn(() => false),
   toggleProjectMode: vi.fn(() => true),
+  whisperCommand: vi.fn(),
 }));
 
 vi.mock("../../src/cmd/execEnter", () => ({ execEnter }));
@@ -44,6 +46,7 @@ vi.mock("../../src/faceMask", () => ({
 }));
 vi.mock("../../src/faceMask/state", () => ({ isFaceMaskRunning }));
 vi.mock("../../src/project/projectCommand", () => ({ toggleProjectMode }));
+vi.mock("../../src/cmd/whisper", () => ({ whisperCommand }));
 
 import { receiveEnter } from "../../src/cmd/receiveEnter";
 import { streamState } from "../../src/state/states/streamState";
@@ -70,6 +73,12 @@ describe("receiveEnter", () => {
     await receiveEnter("SOLFEGGIO", "all");
 
     expect(execEnter).toHaveBeenCalledWith("SOLFEGGIO", "all");
+  });
+
+  it("WHISPER は whisperCommand を全端末対象で呼ぶ", async () => {
+    await receiveEnter("WHISPER", "c1");
+
+    expect(whisperCommand).toHaveBeenCalledWith([], undefined, "c1");
   });
 
   it("CHAT を execStreamPreparation へ渡す", async () => {

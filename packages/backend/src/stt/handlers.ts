@@ -64,22 +64,30 @@ export const handleSttClientConnect = (
   notifyClientStatus(id);
 };
 
+/** クライアント単位の STT ON/OFF を設定し、状態を通知する。 */
+export const setSttEnabled = (clientId: string, enabled: boolean): boolean => {
+  if (!clientState.client[clientId]) {
+    return false;
+  }
+  if (enabled) {
+    sttState.enabledClients.add(clientId);
+  } else {
+    sttState.enabledClients.delete(clientId);
+  }
+  notifyClientStatus(clientId);
+  return true;
+};
+
 /** クライアント単位の STT ON/OFF。未登録クライアントは拒否する。 */
 export const handleSttToggle = (
   id: string,
   data: SttToggleData,
 ): boolean => {
-  if (!clientState.client[id]) {
+  if (!setSttEnabled(id, data.enabled)) {
     // 未登録クライアントからの操作を拒否し、フロントの表示を OFF に戻す。
     notifyClientStatus(id);
     return false;
   }
-  if (data.enabled) {
-    sttState.enabledClients.add(id);
-  } else {
-    sttState.enabledClients.delete(id);
-  }
-  notifyClientStatus(id);
   return true;
 };
 

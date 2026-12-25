@@ -40,6 +40,7 @@ vi.mock("../../../src/cmd/execStreamPreparation", () => ({
 vi.mock("../../../src/stream/quantize/splitBeat", () => ({ splitBeat: vi.fn() }));
 vi.mock("../../../src/bpm/changeBpm", () => ({ execChangeBPM: vi.fn() }));
 vi.mock("../../../src/cmd/noiseCancel", () => ({ noiseCancel: vi.fn() }));
+vi.mock("../../../src/cmd/whisper", () => ({ whisperCommand: vi.fn() }));
 vi.mock("../../../src/cmd/execTorch", () => ({ execTorch: vi.fn() }));
 
 import { numTarget } from "../../../src/cmd/splitSpace/numTarget";
@@ -49,6 +50,7 @@ import { muteReqEmit, stringEmit } from "../../../src/socket/ioEmit";
 import { execCmd } from "../../../src/cmd/execCmd";
 import { currentState } from "../../../src/state";
 import { noiseCancel } from "../../../src/cmd/noiseCancel";
+import { whisperCommand } from "../../../src/cmd/whisper";
 import { execTorch } from "../../../src/cmd/execTorch";
 
 describe("numTarget cmd alias", () => {
@@ -88,6 +90,14 @@ describe("numTarget cmd alias", () => {
   test("NOISECANCEL は対象クライアントだけをトグルする", () => {
     numTarget(["c1"], ["NOISECANCEL"], ["string"]);
     expect(noiseCancel).toHaveBeenCalledWith("c1");
+  });
+
+  test("WHISPER は対象クライアントと引数を whisperCommand へ渡す", () => {
+    numTarget(["c1"], ["WHISPER"], ["string"], "input");
+    expect(whisperCommand).toHaveBeenLastCalledWith([], ["c1"], "input");
+
+    numTarget(["c2"], ["WHISPER", "OFF"], ["string", "string"], "input");
+    expect(whisperCommand).toHaveBeenLastCalledWith(["OFF"], ["c2"], "input");
   });
 
   test("STEADY / BLINK / TORCH は対象と入力元を execTorch へ渡す", () => {

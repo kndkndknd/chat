@@ -91,7 +91,8 @@ pnpm -F whisper-bridge test
 ```
 
 - bridge は `wss://127.0.0.1:8888/ws`（既定）へ接続し、`connectFromClient` に `clientMode: "sttBridge"`, `urlPathName: "/stt"` を付けて疑似クライアントとして登録します。
-- ブラウザ右上の `STT OFF / STT ON` ボタンでクライアント単位に ON/OFF します。ON のクライアントのマイク音声（Float32 PCM、生のサンプルレート）が backend 経由で bridge へ中継され、bridge が ffmpeg で 16kHz mono s16le に変換して 2 秒チャンクで推論します。
+- STT の ON/OFF は `WHISPER` コマンドで行います（`WHISPER` で全端末トグル、`WHISPER ON` / `WHISPER OFF` で明示指定、`<index> WHISPER` で個別トグル）。ON のクライアントのマイク音声（Float32 PCM、生のサンプルレート）が backend 経由で bridge へ中継され、bridge が ffmpeg で 16kHz mono s16le に変換して 2 秒チャンクで推論します。
+- STT の状態は `CLIENT STATUS`（各クライアントの `stt=0/1`）と `TOTAL STATUS`（`STT_BRIDGE=ON/OFF`）で確認できます。
 - 文字起こし結果 `sttFromServer` は全クライアントの canvas に `textPrint` で 4 秒表示されます（HTML としては描画されません）。
 - runtime config（`language` / `temperature` / `prompt`）は bridge のローカル WS（既定 `ws://127.0.0.1:9000`）へ `{ "type": "config", "language": "ja", "temperature": 0.8, "prompt": "" }` を送って変更できます。`STT_CONFIG_PORT=0` で無効化します。
 - 設計と未決事項は [`document/whisperStt.md`](./document/whisperStt.md) を参照してください。

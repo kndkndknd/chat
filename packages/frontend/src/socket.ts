@@ -47,7 +47,6 @@ import {
 import { streamReq } from "./stream/streamReq";
 import { voice } from "./voice";
 import { mute } from "./webaudio";
-import { updateSttUI } from "./ui/sttUI";
 import { noiseCancelSwitch } from "./audioWorklet/noiseCancelWorklet";
 import {
   cleanupTorch,
@@ -433,7 +432,6 @@ export const socket = (): void => {
       if (!data) return;
       sttState.enabled = Boolean(data.enabled);
       sttState.bridgeConnected = Boolean(data.bridgeConnected);
-      updateSttUI();
     },
   );
 

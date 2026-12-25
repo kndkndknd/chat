@@ -13,6 +13,7 @@ const {
   splitPlaybackWithIndex,
   uploadStream,
   recordAsOtherEmit,
+  whisperCommand,
 } = vi.hoisted(() => ({
   fadeCmd: vi.fn(),
   execChangeBPM: vi.fn(),
@@ -26,6 +27,7 @@ const {
   splitPlaybackWithIndex: vi.fn(),
   uploadStream: vi.fn(),
   recordAsOtherEmit: vi.fn(),
+  whisperCommand: vi.fn(),
 }));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
@@ -48,6 +50,7 @@ vi.mock("../../../src/stream/uploadModule/uploadStream", () => ({
   uploadStream,
 }));
 vi.mock("../../../src/stream/recordEmit", () => ({ recordAsOtherEmit }));
+vi.mock("../../../src/cmd/whisper", () => ({ whisperCommand }));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
 import { ioState } from "../../../src/state/states/ioState";
@@ -83,6 +86,12 @@ describe("splitSpace", () => {
     await splitSpace(["FADE", "IN"], "c1");
 
     expect(fadeCmd).toHaveBeenCalledWith(["FADE", "IN"], ["string", "string"]);
+  });
+
+  it("WHISPER は引数と入力元を whisperCommand へ渡す", async () => {
+    await splitSpace(["WHISPER", "ON"], "c1");
+
+    expect(whisperCommand).toHaveBeenCalledWith(["ON"], undefined, "c1");
   });
 
   it("HELP は引数なしで helpPrint を呼ぶ", async () => {

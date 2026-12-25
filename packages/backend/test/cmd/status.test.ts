@@ -34,6 +34,7 @@ import {
   streamState,
 } from "../../src/state";
 import { projectState } from "../../src/state/states/projectState";
+import { sttState } from "../../src/state/states/sttState";
 
 const initialStreamList = [...streamList];
 
@@ -104,6 +105,8 @@ const resetState = () => {
   sampleRateState.randomratemode = "random";
   glitchState.glitch = { CHAT: false, PLAYBACK: false, TIMELAPSE: false };
   projectState.enabled = false;
+  sttState.enabledClients.clear();
+  sttState.bridgeClientId = null;
   streamList.splice(0, streamList.length, ...initialStreamList);
 };
 
@@ -143,12 +146,15 @@ describe("status commands", () => {
     ) as any;
     bpmState["b"] = makeBpmState({ EMPTY: true }) as any;
     cmdState.VOICE = ["a"];
+    sttState.enabledClients.add("a");
 
     const clients = collectClientStatuses();
 
     expect(clients.map((client) => client.id)).toEqual(["a", "c", "b"]);
     expect(clients[0].bpm).toBe(60);
     expect(clients[0].voice).toBe(true);
+    expect(clients[0].stt).toBe(true);
+    expect(clients[1].stt).toBe(false);
     expect(clients[0].streams).toEqual([
       { stream: "CHAT", gridFlag: true, quantizeFlag: false },
       { stream: "PLAYBACK", gridFlag: false, quantizeFlag: true },
@@ -172,6 +178,7 @@ describe("status commands", () => {
         projection: false,
         facedetection: true,
         noiseCancel: false,
+        stt: true,
         torchSupported: true,
         bpm: 60,
         voice: false,
@@ -185,7 +192,7 @@ describe("status commands", () => {
     expect(formatClientStatus(clients)).toBe(
       [
         "CLIENT STATUS",
-        "[0] stream=1 proj=0 face=1 nc=0 torch=1 bpm=60 voice=0",
+        "[0] stream=1 proj=0 face=1 nc=0 stt=1 torch=1 bpm=60 voice=0",
         "STREAMS CHAT G=0 Q=0 | PLAYBACK G=1 Q=-",
       ].join("\n"),
     );
@@ -264,6 +271,7 @@ describe("status commands", () => {
     streamState.tile = true;
     sampleRateState.randomratemode = "uniform";
     projectState.enabled = true;
+    sttState.bridgeClientId = "bridge-1";
 
     const global: GlobalStatus = collectGlobalStatus();
     expect(global).toMatchObject({
@@ -275,6 +283,7 @@ describe("status commands", () => {
       mute: true,
       emoji: true,
       vosk: false,
+      sttBridge: true,
       bufferSize: 16384,
       floating: true,
       tile: true,
@@ -291,6 +300,7 @@ describe("status commands", () => {
         "MUTE=ON",
         "EMOJI=ON",
         "VOSK=OFF",
+        "STT_BRIDGE=ON",
         "BUFFERSIZE=16384",
         "FLOATING=1 TILE=1",
         "RANDOMRATE_MODE=uniform",

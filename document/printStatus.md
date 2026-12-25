@@ -71,6 +71,7 @@ Array.from(new Set(["CHAT", ...streamList]))
 | `proj` | `clientState.client[id].projection` |
 | `face` | `clientState.client[id].facedetection` |
 | `nc` | `clientState.client[id].noiseCancel` |
+| `stt` | `sttState.enabledClients.has(id)` |
 | `torch` | `clientState.client[id].torchSupported` |
 | `bpm` | `bpmState[id]?.bpm` |
 | `voice` | `cmdState.VOICE.includes(id)` |
@@ -80,7 +81,7 @@ Array.from(new Set(["CHAT", ...streamList]))
 
 ```text
 CLIENT STATUS
-[0] stream=1 proj=0 face=1 nc=0 torch=1 bpm=60 voice=0
+[0] stream=1 proj=0 face=1 nc=0 stt=1 torch=1 bpm=60 voice=0
 STREAMS CHAT G=0 Q=0 | PLAYBACK G=1 Q=0 | TIMELAPSE G=0 Q=0 | EMPTY G=0 Q=0
 ```
 
@@ -134,6 +135,7 @@ EMPTY rate=44100 rateRnd=0 glitch=0 orderRnd=0 grid=-
 | `MUTE` | `flagState.mute` |
 | `EMOJI` | `flagState.emoji` |
 | `VOSK` | `flagState.vosk` |
+| `STT_BRIDGE` | `sttState.bridgeClientId !== null` |
 | `BUFFERSIZE` | `streamState.basisBufferSize` |
 | `FLOATING` / `TILE` | `streamState.floating` / `streamState.tile` |
 | `RANDOMRATE_MODE` | `sampleRateState.randomratemode` |
@@ -150,13 +152,14 @@ CLICKFREQ=440
 MUTE=OFF
 EMOJI=OFF
 VOSK=ON
+STT_BRIDGE=OFF
 BUFFERSIZE=8192
 FLOATING=0 TILE=0
 RANDOMRATE_MODE=random
 PROJECT=OFF
 ```
 
-- `MUTE` / `EMOJI` / `VOSK` / `PROJECT` は `ON` / `OFF`
+- `MUTE` / `EMOJI` / `VOSK` / `STT_BRIDGE` / `PROJECT` は `ON` / `OFF`
 - `MUTE=OFF` は UNMUTE、`EMOJI=OFF` は FUSEJI 相当
 - `FLOATING` / `TILE` は `1` / `0`
 

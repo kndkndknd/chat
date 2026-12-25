@@ -14,6 +14,7 @@ import { splitBeat } from "../../stream/quantize/splitBeat";
 import { execChangeBPM } from "../../bpm/changeBpm";
 import { parseMuteFlag, setMute } from "../mute";
 import { noiseCancel } from "../noiseCancel";
+import { whisperCommand } from "../whisper";
 import { execTorch } from "../execTorch";
 
 export const numTarget = (
@@ -95,6 +96,9 @@ export const numTarget = (
       if (target === undefined) continue;
       noiseCancel(target);
     }
+  } else if (stringArr[0] === "WHISPER") {
+    // <index> WHISPER [ON|OFF]: 指定クライアントだけをトグル／指定状態にする。
+    whisperCommand(stringArr.slice(1), targetArr, source);
   } else if (
     stringArr[0] === "STEADY" ||
     stringArr[0] === "TORCH" ||

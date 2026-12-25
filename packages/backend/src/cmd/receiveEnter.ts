@@ -32,6 +32,7 @@ import { isFaceMaskRunning } from "../faceMask/state";
 import { wholeEmit } from "../stream/wholeEmit";
 import { toggleProjectMode } from "../project/projectCommand";
 import { noiseCancel } from "./noiseCancel";
+import { whisperCommand } from "./whisper";
 import { isStatusCommand, runStatusCommand } from "./status";
 
 export const receiveEnter = async (
@@ -174,6 +175,8 @@ export const receiveEnter = async (
     }
   } else if (strings === "NOISECANCEL") {
     noiseCancel();
+  } else if (strings === "WHISPER") {
+    whisperCommand([], undefined, id);
   } else {
     voiceEmit(strings, id);
   }
