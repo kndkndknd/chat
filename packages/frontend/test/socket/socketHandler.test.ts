@@ -110,6 +110,7 @@ import {
   quantizeState,
   socketState,
   sttState,
+  streamFlagState,
 } from "../../src/state";
 
 type Handler = (data?: any) => void;
@@ -140,6 +141,9 @@ describe("socket handler wiring", () => {
     };
     socketState.socket = fakeSocket as any;
     canvasState.stringsClient = "";
+    for (const key of Object.keys(streamFlagState)) {
+      streamFlagState[key] = false;
+    }
     sttState.enabled = false;
     sttState.bridgeConnected = false;
     for (const key of Object.keys(faceDetectStreamBuffers)) {
@@ -367,6 +371,47 @@ describe("socket handler wiring", () => {
       "STREAM",
       expect.objectContaining({ source: "PLAYBACK" }),
     );
+  });
+
+  it("chatFromServer の tile なし mirror は全画面表示のみ行い音声再生と次要求をしない", () => {
+    quantizeState.stream.CHAT.flag = false;
+    const data = {
+      video: "data:image/jpeg;base64,full",
+      sampleRate: 132000,
+      glitch: false,
+      bufferSize: 8192,
+      source: "CHAT",
+      mirror: true,
+    };
+
+    fire("chatFromServer", data);
+
+    expect(mocks.showImage).toHaveBeenCalledWith(data.video);
+    expect(mocks.streamPlay).not.toHaveBeenCalled();
+    expect(mocks.playAudioStream).not.toHaveBeenCalled();
+    expect(mocks.streamReq).not.toHaveBeenCalled();
+    expect(mocks.chatReq).not.toHaveBeenCalled();
+    expect(mocks.drawTile).not.toHaveBeenCalled();
+  });
+
+  it("streamFromServer の tile なし mirror は全画面表示のみ行い音声再生と次要求をしない", () => {
+    const data = {
+      source: "PLAYBACK",
+      video: "data:image/jpeg;base64,full",
+      sampleRate: 132000,
+      glitch: false,
+      bufferSize: 8192,
+      mirror: true,
+    };
+
+    fire("streamFromServer", data);
+
+    expect(mocks.showImage).toHaveBeenCalledWith(data.video);
+    expect(mocks.streamPlay).not.toHaveBeenCalled();
+    expect(mocks.playAudioStream).not.toHaveBeenCalled();
+    expect(mocks.streamReq).not.toHaveBeenCalled();
+    expect(mocks.drawTile).not.toHaveBeenCalled();
+    expect(streamFlagState.PLAYBACK).toBe(false);
   });
 
   it("videoChatRequestFromServer は handleVideoChatRequest を呼ぶ", () => {

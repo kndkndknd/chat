@@ -42,6 +42,12 @@
 
 - 再生サンプル周波数が `22050Hz` 未満の音声はすべて `/project` 端末で再生し、
   ほかの端末では再生されない。
+- 再生サンプル周波数が `22050Hz` 未満の映像は、`/project` 端末で TILE 再生すると
+  同時に、非 `/project` 端末のうちランダムな 1 台でも音声なしで全画面再生する。
+  - 選択はチャンクごとに行う。
+  - 送信元が非 `/project` 端末の場合は送信元を優先的に除外し、他に候補が無ければ
+    送信元も候補に含める。
+  - 非 `/project` 端末が 0 台の場合は全画面再生しない。
 - 再生サンプル周波数が `22050Hz` 以上の音声はすべて `/project` 以外の端末で再生し、
   `/project` 端末では再生されない。
 - 「再生サンプル周波数」は実際にクライアントへ送出する実効値
@@ -58,6 +64,8 @@
 - project 端末が音声の再生端末である場合、その端末へ
   「音声＋画像の TILE 描画＋次フレーム要求」を 1 メッセージで送り、
   TILE として再生する。
+- さらに project 端末が音声の再生端末である場合、非 project 端末のうちランダムな
+  1 台へ画像のみを送信し、音声なしで全画面再生する（チャンクごとに選択）。
 - `/project` 端末が複数ある場合、画像は全 project 端末へ TILE mirror する。
 
 ### 1.5 複数 `/project` 端末
@@ -210,10 +218,10 @@
 
 #### 送出パターン（プロジェクトモード中）
 
-| 音声の宛先 | 音声宛先への送出 | project 端末への送出 |
-| --- | --- | --- |
-| 非 project 端末 | 通常チャンク（音声＋画像）を TILE なしで送出 | 全 project 端末へ `audio` を除いた画像のみ `mirror: true` |
-| project 端末 | 宛先へ `audio + tileMeta + request: true` を 1 メッセージで送出 | 他の project 端末がいる場合のみ、その端末へ画像のみ `mirror: true` |
+| 音声の宛先 | 音声宛先への送出 | project 端末への送出 | 非 project 端末への送出 |
+| --- | --- | --- | --- |
+| 非 project 端末 | 通常チャンク（音声＋画像）を TILE なしで送出 | 全 project 端末へ `audio` を除いた画像のみ `tile` + `mirror: true` | なし |
+| project 端末 | 宛先へ `audio + tileMeta + request: true` を 1 メッセージで送出 | 他の project 端末がいる場合のみ、その端末へ画像のみ `tile` + `mirror: true` | ランダムな非 project 端末 1 台へ画像のみ `mirror: true`（`tile` なし） |
 
 - `tileMeta(source, origin)` は既存の `tileLayout.ts` を利用する。
   - `origin` は `chunk.from ?? chunk.id`。
@@ -223,6 +231,8 @@
   音声再生・TILE 描画・次フレーム要求を行う。
 - 宛先が非 project 端末の場合、フロントは通常どおり音声再生・画像表示・
   次フレーム要求を行い、project 端末は画像のみ TILE 描画する（音声再生・要求なし）。
+- 宛先が project 端末の場合、フロントの非 project 全画面 mirror 受信端末は
+  画像のみを `showImage` で全画面描画する（音声再生・次フレーム要求なし）。
 
 ### 2.6 フロントエンド受信処理
 
@@ -234,6 +244,10 @@
   - `data.mirror` が false: 音声を再生し、`data.request` があれば次フレームを要求する。
     `drawTile` も行う。
   - 既存の全画面描画（`showImage`）や通常の quantize 経路には流さない。
+- `data.tile` が false かつ `data.mirror` が true の場合（非 project 全画面 mirror）:
+  - 音声データの変換・再生を行わず、`showImage(video)` のみ行う。
+  - `streamFlagState` / `loopChunk` / quantize 経路には流さず、
+    次フレーム要求（`streamReq` / `chatReq`）も行わない。
 - プロジェクトモード OFF 時は既存の `TILE` / `FLOATING` と同一挙動。
 
 ### 2.7 モード OFF・切断時
@@ -301,6 +315,7 @@
   - 実効サンプルレートの側で宛先解決、宛先なし時バッファ未消費
 - `packages/backend/test/stream/emitStreamWithTiles.test.ts`
   - 通常＋全 project mirror、project 宛先の音声＋TILE＋request、
+    project 宛先時の非 project 全画面 mirror（送信元除外・候補 0 件）、
     既存 TILE モードでの先頭 1 台挙動
 
 検証コマンド:
