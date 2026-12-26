@@ -169,6 +169,13 @@ export const socket = (): void => {
         }
         return;
       }
+      // 音声なしの全画面ミラー: 映像のみ表示し、音声再生・次フレーム要求は行わない。
+      if (data.mirror) {
+        if (data.video) {
+          showImage(data.video);
+        }
+        return;
+      }
       const float32Array = new Float32Array(data.audio);
       const streamData = {
         audio: float32Array,
@@ -362,6 +369,13 @@ export const socket = (): void => {
       request?: boolean;
       mirror?: boolean;
     }) => {
+      // 音声なしの全画面ミラー: 映像のみ表示し、音声再生・次フレーム要求は行わない。
+      if (data.mirror && !data.tile) {
+        if (data.video) {
+          showImage(data.video);
+        }
+        return;
+      }
       streamFlagState[data.source] = true;
       // TILEモード: 投影先。映像はタイルとして描画する。
       // 通常の最大化描画 (showImage) は行わない。

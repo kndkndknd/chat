@@ -33,6 +33,8 @@ export const workletBufferFromClient = async (
       audio: data.audio,
       bufferSize,
       duration: bufferSize / 44100,
+      // CHAT の送信元を保持し、宛先選択・全画面 mirror の除外判定に使う。
+      from: id,
     };
     console.log("debug: Received buffer from client for CHAT");
     chatReceive(buff);

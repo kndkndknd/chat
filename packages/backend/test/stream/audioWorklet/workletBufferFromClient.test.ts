@@ -47,6 +47,7 @@ describe("workletBufferFromClient", () => {
     const buff = chatReceiveMock.mock.calls[0][0];
     expect(buff.bufferSize).toBe(frames);
     expect(buff.duration).toBeCloseTo(frames / 44100);
+    expect(buff.from).toBe("client-1");
   });
 
   test("許可されていない source は拒否する", async () => {
