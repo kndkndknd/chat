@@ -122,7 +122,7 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 | `bufferRecFromClient` | `ArrayBuffer` | 録音WebMデータ受信（現状ログのみ） |
 | `bufferFromClient` | `ArrayBuffer` | `feedWebMChunk()` でweriftのWebRTCパイプラインに渡す |
 | `wholeReqFromClient` | `{ audio, video, source, bufferSize } \| undefined` | `receiveWholeReq()` でWHOLEストリーム処理 |
-| `faceDetectFromClient` | `{ faces: [{ trackId, x, y, width, height, expression, score }], x, y, width, height, expression, timestamp }`（旧単一顔形式も可） | 顔検出カウンタをインクリメントし、全端末へ各ストリームの1バッファを送信。代表顔の表情でバックエンド分岐（[faceDetect.md](./faceDetect.md) 参照） |
+| `faceDetectFromClient` | `{ faces: [{ trackId, x, y, width, height, expression, score }], x, y, width, height, expression, timestamp }`（旧単一顔形式も可） | 新しい顔の確定時と代表顔の表情変化時に送信。顔検出カウンタをインクリメントし、全端末へ各ストリームの1バッファを送信。代表顔の表情でバックエンド分岐（[faceDetect.md](./faceDetect.md) 参照） |
 | `faceDetectStatusFromClient` | `{ detected: boolean }` | 1周期ごとの顔検出成否。`true` で連続失敗回数リセット、`false` が2回連続で顔認識由来の所有コマンド・ストリームを停止 |
 | `videoChatFromClient` | `{ sessionId, container, mimeType, blob: ArrayBuffer }` | VIDEOCHAT の録画クリップ。有効セッションなら Redis キューへ保存し、先頭クリップをランダムな stream 端末へ `videoChatRequestFromServer` で中継する。古い・未開始セッションは破棄 |
 
@@ -286,7 +286,7 @@ socketState.socket.on("connected", (data) => {
 |---|---|
 | `stringsFromServer` | キャンバスにテキストを表示 |
 | `erasePrintFromServer` | キャンバスのテキストを消去 |
-| `cmdFromServer` | BPM・ストリーム等のコマンドを適用 |
+| `cmdFromServer` | BPM・ストリーム等のコマンドを適用（`silent: true` は画面テキスト表示を抑制） |
 | `stopFromServer` | 音声フェードアウト・停止 |
 | `loopToggleFromServer` | 対象ストリームの LOOP 状態を切り替える |
 | `loopClearFromServer` | STOP 時に LOOP を明示的に解除する（トグルしない） |

@@ -97,10 +97,16 @@ import {
 } from "../../src/stream/playbackFilter";
 import { setFaceMaskRunning } from "../../src/faceMask/state";
 import { setProjectMode } from "../../src/project/projectMode";
+import {
+  isFaceDetectOwnedStream,
+  ownFaceDetectStream,
+  releaseAllFaceDetectOwnership,
+} from "../../src/scenario/faceDetectOwnership";
 
 describe("execStream の再生絞り込み", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    releaseAllFaceDetectOwnership();
     setFaceMaskRunning(false);
     setProjectMode(false);
     clearPlaybackFilter();
@@ -228,6 +234,27 @@ describe("execStream の再生絞り込み", () => {
     expect(streamsRedisMock.get).toHaveBeenCalledWith("PLAYBACK", 0);
     expect(streamsRedisMock.incrementIndex).toHaveBeenCalledWith("PLAYBACK");
     expect(streamEmitMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("開始時は顔認識の所有権を解除し、次チャンクの継続要求では維持する", async () => {
+    ownFaceDetectStream("c1", "PLAYBACK");
+    expect(isFaceDetectOwnedStream("PLAYBACK")).toBe(true);
+
+    // 継続要求（streamReqFromClient 経由）では所有権を解除しない。
+    await execStream(
+      "PLAYBACK",
+      "target",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { continuation: true },
+    );
+    expect(isFaceDetectOwnedStream("PLAYBACK")).toBe(true);
+
+    // ユーザー操作等による開始呼び出しでは従来どおり解除する。
+    await execStream("PLAYBACK", "target");
+    expect(isFaceDetectOwnedStream("PLAYBACK")).toBe(false);
   });
 
   test("プロジェクトモードでは実効サンプルレートの側で宛先解決する", async () => {

@@ -28,6 +28,7 @@ export type FaceTrackingState = {
   tracks: TrackedFace[];
   nextTrackId: number;
   lastEmittedAt: number;
+  lastEmittedExpression: string | null;
 };
 
 export type FaceDetectPayloadFace = {
@@ -62,6 +63,7 @@ export const createFaceTrackingState = (): FaceTrackingState => ({
   tracks: [],
   nextTrackId: 1,
   lastEmittedAt: 0,
+  lastEmittedExpression: null,
 });
 
 const area = (box: FaceBox): number => box.width * box.height;
@@ -178,7 +180,12 @@ export const updateFaceTracks = (
     .sort((a, b) => area(b.box) - area(a.box) || b.score - a.score)
     .slice(0, MAX_TRACKED_FACES);
 
-  return { tracks: limited, nextTrackId, lastEmittedAt: state.lastEmittedAt };
+  return {
+    tracks: limited,
+    nextTrackId,
+    lastEmittedAt: state.lastEmittedAt,
+    lastEmittedExpression: state.lastEmittedExpression,
+  };
 };
 
 const toPayloadFace = (track: TrackedFace): FaceDetectPayloadFace => ({
@@ -192,7 +199,8 @@ const toPayloadFace = (track: TrackedFace): FaceDetectPayloadFace => ({
 });
 
 /**
- * 新しい確定トラックがあれば、現在の確定トラックをまとめて1つの
+ * 新しい確定トラックがあるか、代表顔（面積最大）の表情が前回通知時から
+ * 変化していれば、現在の確定トラックをまとめて1つの
  * faceDetectFromClient ペイロードにする。EMIT_INTERVAL_MS 内は送らない。
  */
 export const takeFaceDetectPayload = (
@@ -204,25 +212,36 @@ export const takeFaceDetectPayload = (
   }
 
   const confirmed = state.tracks.filter((track) => track.confirmed);
-  if (!confirmed.some((track) => !track.emitted)) {
+  if (confirmed.length === 0) {
     return { state, payload: null };
   }
 
-  const faces = confirmed
-    .sort((a, b) => area(b.box) - area(a.box) || b.score - a.score)
+  const sortedConfirmed = [...confirmed].sort(
+    (a, b) => area(b.box) - area(a.box) || b.score - a.score,
+  );
+  const representative = sortedConfirmed[0];
+  const hasNewFace = confirmed.some((track) => !track.emitted);
+  const expressionChanged =
+    representative.expression !== state.lastEmittedExpression;
+  if (!hasNewFace && !expressionChanged) {
+    return { state, payload: null };
+  }
+
+  const faces = sortedConfirmed
     .slice(0, MAX_TRACKED_FACES)
     .map(toPayloadFace);
-  if (faces.length === 0) {
-    return { state, payload: null };
-  }
-
   const primary = faces[0];
   const tracks = state.tracks.map((track) =>
     track.confirmed ? { ...track, emitted: true } : track,
   );
 
   return {
-    state: { ...state, tracks, lastEmittedAt: now },
+    state: {
+      ...state,
+      tracks,
+      lastEmittedAt: now,
+      lastEmittedExpression: primary.expression,
+    },
     payload: {
       faces,
       timestamp: now,

@@ -59,6 +59,11 @@ const nextRecorderPosition = async (
   return positions[ordinal];
 };
 
+export type ExecStreamOptions = {
+  // 次チャンク要求からの継続呼び出し。開始操作ではないため所有権を解除しない。
+  continuation?: boolean;
+};
+
 export const execStream = async (
   source: string,
   from?: string,
@@ -66,6 +71,7 @@ export const execStream = async (
   index?: number,
   target?: string,
   recorderIndex?: number,
+  options?: ExecStreamOptions,
 ) => {
   if (isStreamBlockedByFaceMask(source, getFaceMaskRunningStream())) {
     console.log(`[faceMask] ${source} playback blocked`);
@@ -74,7 +80,10 @@ export const execStream = async (
 
   // 通常コマンド・PA・PREVIOUS・splitPlus など、どの経路から開始しても
   // 顔認識由来のストリーム所有権を解除する。
-  releaseFaceDetectStream(source);
+  // 次チャンク要求による継続では解除しない（顔検出失敗時の自動停止を維持する）。
+  if (!options?.continuation) {
+    releaseFaceDetectStream(source);
+  }
 
   // PA / PREVIOUS / splitPlus など execStreamPreparation を経由せずに
   // 絞り込み無しで PLAYBACK を開始する経路では、前回の条件を引き継がない。

@@ -9,9 +9,14 @@ import {
   type DetectedFace,
 } from "../../src/faceApi/tracking";
 
-const face = (x: number, y = 10, size = 100): DetectedFace => ({
+const face = (
+  x: number,
+  y = 10,
+  size = 100,
+  expression = "neutral",
+): DetectedFace => ({
   box: { x, y, width: size, height: size },
-  expression: "neutral",
+  expression,
   score: 0.9,
 });
 
@@ -78,6 +83,63 @@ describe("face tracking", () => {
 
     const second = takeFaceDetectPayload(state, 2000 + EMIT_INTERVAL_MS + 1);
     expect(second.payload).toBeNull();
+  });
+
+  test("同じ顔でも代表顔の表情が変わると再通知する", () => {
+    let state = createFaceTrackingState();
+    state = updateFaceTracks(state, [face(10)], 1000);
+    state = updateFaceTracks(state, [face(10)], 1200);
+    const first = takeFaceDetectPayload(state, 2000);
+    expect(first.payload?.expression).toBe("neutral");
+    state = first.state;
+
+    state = updateFaceTracks(state, [face(10, 10, 100, "happy")], 2100);
+    state = updateFaceTracks(state, [face(10, 10, 100, "happy")], 2300);
+    const second = takeFaceDetectPayload(state, 2000 + EMIT_INTERVAL_MS + 1);
+    expect(second.payload?.expression).toBe("happy");
+    expect(second.payload?.faces[0].trackId).toBe(1);
+  });
+
+  test("通知間隔内の表情変化は最新の表情だけを次回通知する", () => {
+    let state = createFaceTrackingState();
+    state = updateFaceTracks(state, [face(10)], 1000);
+    state = updateFaceTracks(state, [face(10)], 1200);
+    const first = takeFaceDetectPayload(state, 2000);
+    state = first.state;
+
+    state = updateFaceTracks(state, [face(10, 10, 100, "happy")], 2100);
+    const early = takeFaceDetectPayload(state, 2500);
+    expect(early.payload).toBeNull();
+    state = early.state;
+
+    state = updateFaceTracks(state, [face(10, 10, 100, "sad")], 2600);
+    const later = takeFaceDetectPayload(state, 2000 + EMIT_INTERVAL_MS + 1);
+    expect(later.payload?.expression).toBe("sad");
+  });
+
+  test("代表顔以外の表情変化だけでは再通知しない", () => {
+    let state = createFaceTrackingState();
+    const small = face(10, 10, 80, "neutral");
+    const large = face(300, 20, 120, "neutral");
+    state = updateFaceTracks(state, [small, large], 1000);
+    state = updateFaceTracks(state, [small, large], 1200);
+    const first = takeFaceDetectPayload(state, 2000);
+    expect(first.payload?.faces[0].expression).toBe("neutral");
+    state = first.state;
+
+    const smallChanged = face(10, 10, 80, "happy");
+    state = updateFaceTracks(state, [smallChanged, large], 2100);
+    state = updateFaceTracks(state, [smallChanged, large], 2300);
+    const unchanged = takeFaceDetectPayload(state, 2000 + EMIT_INTERVAL_MS + 1);
+    expect(unchanged.payload).toBeNull();
+    state = unchanged.state;
+
+    const largeChanged = face(300, 20, 120, "sad");
+    state = updateFaceTracks(state, [smallChanged, largeChanged], 3100);
+    state = updateFaceTracks(state, [smallChanged, largeChanged], 3300);
+    const changed = takeFaceDetectPayload(state, 3100 + EMIT_INTERVAL_MS);
+    expect(changed.payload?.expression).toBe("sad");
+    expect(changed.payload?.faces[0].trackId).toBe(first.payload?.faces[0].trackId);
   });
 
   test("通知間隔内は送らない", () => {
