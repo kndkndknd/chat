@@ -219,6 +219,21 @@ describe("faceDetectOwnership", () => {
     });
   });
 
+  it("同じ端末が複数ストリームを所有している場合は失敗時にまとめて停止する", () => {
+    mocks.currentState.stream.PLAYBACK = true;
+    mocks.currentState.stream.TIMELAPSE = true;
+    ownFaceDetectStream("c1", "PLAYBACK");
+    ownFaceDetectStream("c1", "TIMELAPSE");
+
+    receiveFaceDetectStatus("c1", false);
+    receiveFaceDetectStatus("c1", false);
+
+    expect(mocks.currentState.stream.PLAYBACK).toBe(false);
+    expect(mocks.currentState.stream.TIMELAPSE).toBe(false);
+    expect(mocks.clearLoop).toHaveBeenCalledWith("PLAYBACK");
+    expect(mocks.clearLoop).toHaveBeenCalledWith("TIMELAPSE");
+  });
+
   it("ストリームの所有権が複数端末にある場合は最後の端末が失敗するまで停止しない", () => {
     mocks.currentState.stream.PLAYBACK = true;
     ownFaceDetectStream("c1", "PLAYBACK");
