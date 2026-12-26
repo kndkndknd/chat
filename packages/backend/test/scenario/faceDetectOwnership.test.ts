@@ -112,6 +112,7 @@ describe("faceDetectOwnership", () => {
       flag: false,
       fade: 2,
       gain: 0.5,
+      silent: true,
     });
     expect(mocks.cmdEmit).toHaveBeenCalledWith(["c1"], {
       cmd: "SINEWAVE",
@@ -120,6 +121,7 @@ describe("faceDetectOwnership", () => {
       fade: 2,
       portament: 0.1,
       gain: 0.2,
+      silent: true,
     });
     expect(mocks.clearLoop).toHaveBeenCalledWith("PLAYBACK");
     expect(mocks.clearPlaybackFilter).toHaveBeenCalledTimes(1);
@@ -213,6 +215,7 @@ describe("faceDetectOwnership", () => {
       flag: false,
       fade: 2,
       gain: 0.5,
+      silent: true,
     });
   });
 

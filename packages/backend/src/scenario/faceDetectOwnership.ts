@@ -131,11 +131,14 @@ const stopOwnedCommand = (cmd: string, targetId: string): void => {
 
   previousState.cmd[cmd] = [...active];
   currentState.cmd[cmd] = active.filter((id) => id !== targetId);
+  // 顔認識由来の自動停止は画面の停止表示・読み上げを出さない。
+  // silent を受けたフロントは表示テキストだけ消去する。
   cmdEmit([targetId], {
     cmd,
     flag: false,
     fade: cmdState.FADE.OUT,
     gain: cmdState.GAIN[cmd],
+    silent: true,
   });
 };
 
@@ -152,6 +155,7 @@ const stopOwnedSinewave = (targetId: string, frequency: number): void => {
     fade: cmdState.FADE.OUT,
     portament: cmdState.PORTAMENT,
     gain: cmdState.GAIN.SINEWAVE,
+    silent: true,
   });
 };
 

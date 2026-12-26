@@ -81,6 +81,7 @@ export const cmdEmit = (
     portament?: number;
     gain?: number;
     solo?: boolean;
+    silent?: boolean;
   }
 ) => {
   console.log('idArr', idArr);
