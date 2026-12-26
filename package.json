@@ -8,6 +8,7 @@
     "yarn": "use pnpm"
   },
   "scripts": {
+    "start": "pnpm frontend build && pnpm backend dev",
     "backend": "pnpm -F \"backend\"",
     "frontend": "pnpm -F \"frontend\"",
     "test:face-mask": "docker run --rm -v \"$(pwd)/services/face-mask:/app\" -w /app face-mask-sidecar python -m unittest discover -s test -v"
