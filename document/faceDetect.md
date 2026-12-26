@@ -17,7 +17,7 @@
 `packages/backend/static/models/` へコピーされる。
 
 - `tiny_face_detector_model-*` — 顔検出
-- `face_landmark_68_tiny_model-*` — 68点ランドマーク（現在は未使用）
+- `face_landmark_68_tiny_model-*` — 68点ランドマーク（検出時のワイヤフレーム描画）
 - `face_expression_model-*` — 表情認識
 
 URI は `MODEL_URL = "/models"`。
@@ -36,10 +36,12 @@ URI は `MODEL_URL = "/models"`。
 ```ts
 faceapi
   .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+  .withFaceLandmarks(true)
   .withFaceExpressions();
 ```
 
-- ランドマークは取得・描画しない（顔の向き判定の廃止に伴い削除）
+- FACEDETECT 有効時、顔を1件以上検出した周期に68点ランドマークのワイヤフレーム（線+点）をオーバーレイ canvas へ描画する（`faceapi.draw.drawFaceLandmarks`、水色の線・マゼンタの点）
+- 顔を検出しない周期は canvas をクリアしてワイヤフレームを消す
 - 顔の向き・正面度によるフィルタは行わない
 - 推論・描画が失敗してもループは止めず、次周期で再試行する
 - 推論が完了した各周期で `faceDetectStatusFromClient` `{ detected }` を送信（`detected` はその周期で顔を1件以上検出したか）
@@ -64,7 +66,11 @@ type TrackedFace = {
 
 - 前フレームのトラックとIoUまたは中心距離でマッチング
 - 新規トラックは `FACE_CONFIRM_MS = 200ms` 以上継続したら確定
-- 確定したトラックは1回だけ通知
+- 新しい確定トラックを通知する
+- 代表顔（面積最大）の表情が前回通知時の表情から変わった場合も再通知する
+- 代表顔以外の顔の表情変化だけでは再通知しない
+- 同じ表情のままの周期は通知しない
+- 通知間隔（`EMIT_INTERVAL_MS = 1000ms`）内の表情変化はまとめ、次回通知時は最新の表情だけを送る
 - `TRACK_LOST_MS = 500ms` 以上検出されなければトラックを破棄
 - 破棄後に再登場した顔は新しいトラックとして再通知
 - 最大 `MAX_TRACKED_FACES = 8` 顔。超過時は面積・スコア順で上位8件
@@ -73,11 +79,13 @@ type TrackedFace = {
 
 ### 2.3 通知
 
-- 新しい顔が確定したときだけ送信
+- 新しい顔が確定したとき、または代表顔（面積最大）の表情が前回通知時から変化したとき送信
 - 現在の確定トラックを1つの `faces` 配列にまとめる
 - `EMIT_INTERVAL_MS = 1000ms` の間隔でバッチ化
 - 送信待ちの顔は次の送信に含める
 - 代表顔（面積最大）のフィールドを旧形式互換用にトップレベルへ複製
+- 元の表情のコマンドは表情変化時に停止せず、新しい表情のコマンドを追加する
+- 顔認識が外れたとき（2回連続で未検出）は、顔認識由来の所有コマンド・サイン波・ストリームをまとめて停止する
 
 ### 2.4 ペイロード
 
@@ -176,21 +184,22 @@ type TrackedFace = {
 - 対象ソースが無い・3回目以降の失敗は no-op（所有リソースは停止時にクリア）
 - 失敗判定は 1 周期で検出顔 0 件（`resized.length === 0`）
 - `FACEDETECT` OFF 時は `cleanupFaceDetectResources(id)` で失敗回数を待たずに停止・掃除する。WebSocket 切断時は掃除しない
+- 顔認識由来の自動停止（2回連続失敗・`FACEDETECT` OFF の cleanup）で送る `cmdFromServer` には `silent: true` を付ける。フロントエンドは音声停止・状態変更のみ行い、`STOP ...` の画面表示と読み上げを出さず、表示テキストを消去する。手動操作による停止表示・読み上げは従来どおり
 
 #### 所有権の登録
 顔認識の表情分岐は、既存のコマンド・ストリームが未実行のときだけ開始して所有権を登録する。既にユーザー操作で有効なものは上書き・トグルせず、所有もしない。
 
 | リソース | 顔認識側の開始条件 | 停止方法 |
 |---|---|---|
-| `neutral` のサイン波 | `currentState.sinewave[targetId]` が未設定のときだけ開始し、周波数を所有記録 | 対象端末IDのサイン波を削除し、`SINEWAVE` の `flag:false` を送信 |
-| `WHITENOISE` / `FEEDBACK` | 対象端末IDが `currentState.cmd[cmd]` に無いときだけ開始 | `currentState.cmd[cmd]` から対象端末IDだけ除去し、`flag:false`・`fade: OUT` を送信 |
+| `neutral` のサイン波 | `currentState.sinewave[targetId]` が未設定のときだけ開始し、周波数を所有記録 | 対象端末IDのサイン波を削除し、`SINEWAVE` の `flag:false`・`silent:true` を送信 |
+| `WHITENOISE` / `FEEDBACK` | 対象端末IDが `currentState.cmd[cmd]` に無いときだけ開始 | `currentState.cmd[cmd]` から対象端末IDだけ除去し、`flag:false`・`fade: OUT`・`silent:true` を送信 |
 | `happy` の `CHAT` | `currentState.stream.CHAT` が false のときだけ開始し、宛先は検出端末のみ（`receiveEnter("CHAT", targetId, [targetId])`） | `currentState.stream.CHAT = false`（CHAT専用。既存 `stopStream("CHAT")` は全停止になるため使わない） |
 | `fearful` / `surprised` のストリーム | `currentState.stream[source]` が false のときだけ開始。別の顔認識が開始済み（所有権あり）なら所有者に追加 | 所有者が最後の1端末になったら `currentState.stream[source] = false`、`clearLoop(source)`、`PLAYBACK` は `clearPlaybackFilter()` |
 | `CLICK` / ローカル1チャンク再生 | 一回限りで永続状態なし | 停止対象外 |
 
 - ストリームは複数端末の顔認識が同時に所有でき、所有者が残る場合は停止しない。
 - `SINEWAVE` は所有時の周波数と現在値が一致する場合だけ停止する。
-- 既存の通常コマンド操作（`execCmd` / `execSinewave` / `chatPreparation` / `execStream` / `stopStream` など）は、そのリソースの顔認識所有権を解除する。停止後にユーザーが再開したものを後続の失敗で止めないため。
+- 既存の通常コマンド操作（`execCmd` / `execSinewave` / `chatPreparation` / `execStream` / `stopStream` など）は、そのリソースの顔認識所有権を解除する。停止後にユーザーが再開したものを後続の失敗で止めないため。`execStream` のうち次チャンク要求（`streamReqFromClient`）による継続呼び出しは開始操作ではないため解除しない。
 - `execStop` の全体停止（通常の `STOP` など）は全所有権を解除する。部分停止（self 端末の Escape、`group` / `client` 指定の STOP）では、停止した端末のコマンド・サイン波の所有権だけを解除し、全停止されるストリームの所有権は全解除する。
 - ストリーム停止は既存のストリーム停止と同じく次チャンク要求から止まる（再生中の1チャンクは最後まで鳴る）。
 
@@ -210,6 +219,7 @@ type TrackedFace = {
 - 外部操作（通常のコマンド入力・STOP・`FACEDETECT` OFF 以外の停止操作）で所有権は解除される。`execStop` は全所有権を解除する。WebSocket 切断時は所有リソースを停止しない。
 - `CLICK` と happy / fearful / surprised のローカル1チャンク再生は一回限りで永続状態がないため、失敗時の停止対象外。
 - `happy` の再生は検出端末のフロントエンドが `chatWorklet` で保持している最新1バッファを使う。顔検出中は送信フラグに関係なく更新され続け、バッファが無い場合は何もしない。再検出時はその時点の最新バッファを再生し、再生後もバッファはクリアしない。
+- 表情が連続的に変化した場合、代表顔の表情変化ごとに `faceDetectFromClient` が再送され、`branchFaceExpression` が複数回呼ばれる。既に動作中の同じ表情のコマンドは再実行・再追加せず、別の表情のコマンドは元のコマンドを停止せずに追加・所有する。所有リソースは、顔認識が外れたとき（`faceDetectStatusFromClient` の `detected:false` が2回連続）または `FACEDETECT` OFF でまとめて停止する。
 - `happy` で同時に実行する通常の `CHAT` は、画面から `CHAT` コマンドを入力した場合と同じ処理を通るが、`receiveEnter("CHAT", targetId, [targetId])` により宛先は検出端末のみに限定される。既に `currentState.stream.CHAT` が true の場合は実行も所有もしない。
 - 顔認識ON時に送る各ストリームのバッファは端末側の `faceDetectStreamBuffers` にストリーム種別ごと1件だけ上書き保存する。この受信時点では再生・次バッファ要求は行わない。`PLAYBACK` 等のバッファが未保存の場合は空バッファ（音声は `genEmptyBuff`）を送る。
 - `fearful` / `surprised` のランダム選択はバックエンドの `getFaceDetectStreamSources()` で行い、選んだ `source` を `playFaceDetectStreamFromServer` の `{ source }` として検出端末へ送る。開始するストリームも同じ `source` を `receiveEnter(source, targetId)` に渡す。対象ソースが無い場合は何もしない。
@@ -223,7 +233,7 @@ type TrackedFace = {
 
 ### フロントエンド
 
-- `packages/frontend/src/faceApi/index.ts` — 検出ループ・描画・通知・`faceDetectStatusFromClient` 送信
+- `packages/frontend/src/faceApi/index.ts` — 検出ループ・ランドマーク取得とワイヤフレーム描画・通知・`faceDetectStatusFromClient` 送信
 - `packages/frontend/src/faceApi/tracking.ts` — トラッキング・ペイロード生成
 - `packages/frontend/src/audioWorklet/chatWorklet.ts` — 顔検出中の最新 chat バッファ保持
 - `packages/frontend/src/state/stream/faceDetectStreamBuffers.ts` — 顔認識ON時に届く各ストリームの1バッファ保存先

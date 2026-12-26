@@ -54,7 +54,7 @@ pnpm -F frontend exec vitest run
 
 | テストファイル | 対象関数 | ソース | ケース内容 |
 |---|---|---|---|
-| `test/faceApi/tracking.test.ts` | `updateFaceTracks` / `takeFaceDetectPayload` / `iou` | `src/faceApi/tracking.ts` | IoU / 200ms継続で確定 / 同顔のマッチング / 複数顔バッチ / 1トラック1回通知 / 送信間隔 / 消失後の再検知 / 最大8顔 |
+| `test/faceApi/tracking.test.ts` | `updateFaceTracks` / `takeFaceDetectPayload` / `iou` | `src/faceApi/tracking.ts` | IoU / 200ms継続で確定 / 同顔のマッチング / 複数顔バッチ / 1トラック1回通知 / 代表顔の表情変化で再通知 / 通知間隔内の変化は最新のみ / 代表顔以外の変化では再通知しない / 送信間隔 / 消失後の再検知 / 最大8顔 |
 | `test/socket/SocketFacade/class.test.ts` | `SocketFacade` | `src/socket/SocketFacade.ts` | 接続時購読 / on→handler / connected で id 保存 / OPEN 時のみ emit / 指数バックオフ再接続 / close で停止 / connect 即時再接続 / disconnect 通知 |
 | `test/socket/SocketFacade/serialize.test.ts` | `serialize` | `src/socket/SocketFacade.ts` | { type, data } JSON 化 / ArrayBuffer マーカ変換 / ネスト ArrayBuffer / data=undefined / 8KB を超える ArrayBuffer (CHUNK 境界) |
 | `test/socket/SocketFacade/deserialize.test.ts` | `deserialize` | 同上 | 通常 JSON / __type=ArrayBuffer 復元（バイト一致） / ネスト ArrayBuffer / serialize→deserialize ラウンドトリップ |
@@ -83,6 +83,7 @@ pnpm -F frontend exec vitest run
 | `test/quantize/quantizeStream.test.ts` | `ensureQuantizeStream` | `src/quantize/quantizeStream.ts` | 未知 stream の flag=false 登録 / beat 指定 / 既存参照を返す |
 | `test/ui/textInputBranches.test.ts` | `keyDown` | `src/textInput.ts` | 通常文字 / Enter・VOICE / keyCode フォールバック / BASS / nosound / counter クールダウン |
 | `test/socket/socketHandler.test.ts` | `socket()` | `src/socket.ts` | 主要イベント登録 / connected / cmdFromServer / loopToggle・loopClear / mute / clientSettings / bpm・quantize / chatFromServer / streamFromServer / playFaceDetectChatFromServer / playFaceDetectStreamFromServer は `{ source }` を渡して保存バッファ再生 / faceDetectStreamBufferFromServer は再生せずストリーム別に1バッファ保存 |
+| `test/cmd/cmdFromServer.test.ts` | `cmdFromServer` | `src/cmd/cmdFromServer.ts` | `silent` の停止で表示なし・画面消去・音声停止 / 通常の停止で `STOP ...` 表示 / `silent` の開始でも表示なし |
 | `test/webaudio/sound/globalGainChannels.test.ts` | `sinewave` / `feedback` / `feedbackLevel` / `whitenoise` / `bass` / `simulate` | `src/webaudio/sound/*` | 発音中/停止の切り替えが active GainNode のみを変更 / counterbalance の相対値変換 |
 | `test/webaudio/sound/metronome.test.ts` | `metronome` | `src/webaudio/sound/metronome.ts` | 各tickで最新のグローバル音量を使用 |
 | `test/voice/voice.test.ts` | `voice` | `src/voice.ts` | 中央パンは speechSynthesis / パンありは `/api/voice` を Web Audio で再生 / 英語の女性音声優先 / MUTE 中は発話しない / MASTER を音量へ反映 / 失敗時は speechSynthesis にフォールバック |
