@@ -258,9 +258,12 @@ export const wsServer = (
                 request.recordIndex,
                 undefined,
                 request.recorderIndex,
+                { continuation: true },
               );
             } else {
-              await execStream(source, id, undefined, index);
+              await execStream(source, id, undefined, index, undefined, undefined, {
+                continuation: true,
+              });
             }
           }
           break;
