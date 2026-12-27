@@ -127,6 +127,7 @@ describe("execStop の顔認識所有権", () => {
       flag: false,
       fade: 2,
       gain: 0.6,
+      silent: true,
     });
     expect(mocks.cmdEmit).toHaveBeenCalledWith(["c2"], {
       cmd: "SINEWAVE",
@@ -135,6 +136,7 @@ describe("execStop の顔認識所有権", () => {
       fade: 2,
       portament: 0.1,
       gain: 0.2,
+      silent: true,
     });
   });
 
@@ -156,6 +158,7 @@ describe("execStop の顔認識所有権", () => {
       flag: false,
       fade: 2,
       gain: 0.5,
+      silent: true,
     });
   });
 
