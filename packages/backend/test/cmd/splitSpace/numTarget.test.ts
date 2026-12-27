@@ -42,6 +42,9 @@ vi.mock("../../../src/bpm/changeBpm", () => ({ execChangeBPM: vi.fn() }));
 vi.mock("../../../src/cmd/noiseCancel", () => ({ noiseCancel: vi.fn() }));
 vi.mock("../../../src/cmd/whisper", () => ({ whisperCommand: vi.fn() }));
 vi.mock("../../../src/cmd/execTorch", () => ({ execTorch: vi.fn() }));
+vi.mock("../../../src/cmd/videoChatTarget", () => ({
+  videoChatTargetCommand: vi.fn(),
+}));
 
 import { numTarget } from "../../../src/cmd/splitSpace/numTarget";
 import { execChangeBPM } from "../../../src/bpm/changeBpm";
@@ -52,6 +55,7 @@ import { currentState } from "../../../src/state";
 import { noiseCancel } from "../../../src/cmd/noiseCancel";
 import { whisperCommand } from "../../../src/cmd/whisper";
 import { execTorch } from "../../../src/cmd/execTorch";
+import { videoChatTargetCommand } from "../../../src/cmd/videoChatTarget";
 
 describe("numTarget cmd alias", () => {
   beforeEach(() => {
@@ -98,6 +102,32 @@ describe("numTarget cmd alias", () => {
 
     numTarget(["c2"], ["WHISPER", "OFF"], ["string", "string"], "input");
     expect(whisperCommand).toHaveBeenLastCalledWith(["OFF"], ["c2"], "input");
+  });
+
+  test("VIDEOCHAT TRUE/FALSE は対象端末と入力元を videoChatTargetCommand へ渡す", () => {
+    numTarget(
+      ["c1"],
+      ["VIDEOCHAT", "FALSE"],
+      ["string", "string"],
+      "c2",
+    );
+    expect(videoChatTargetCommand).toHaveBeenLastCalledWith(
+      ["FALSE"],
+      ["c1"],
+      "c2",
+    );
+
+    numTarget(
+      ["c1", "c2"],
+      ["VIDEOCHAT", "TRUE"],
+      ["string", "string"],
+      "input",
+    );
+    expect(videoChatTargetCommand).toHaveBeenLastCalledWith(
+      ["TRUE"],
+      ["c1", "c2"],
+      "input",
+    );
   });
 
   test("STEADY / BLINK / TORCH は対象と入力元を execTorch へ渡す", () => {

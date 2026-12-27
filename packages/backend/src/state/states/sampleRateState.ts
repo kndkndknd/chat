@@ -15,6 +15,7 @@ export const sampleRateState = createPersistedState<sampleRateStateType>("sample
     PLAYBACK: false,
     TIMELAPSE: false,
     EMPTY: false,
+    VIDEOCHAT: false,
   },
   randomratemode: "random",
   randomratekey: "A",
@@ -23,6 +24,7 @@ export const sampleRateState = createPersistedState<sampleRateStateType>("sample
     PLAYBACK: { min: 4000, max: 132300 },
     TIMELAPSE: { min: 4000, max: 132300 },
     EMPTY: { min: 4000, max: 132300 },
+    VIDEOCHAT: { min: 4000, max: 132300 },
   },
   randomratenote: {
     CHAT: false,

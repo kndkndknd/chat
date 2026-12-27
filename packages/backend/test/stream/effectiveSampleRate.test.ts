@@ -22,8 +22,16 @@ import { resolveEffectiveSampleRate } from "../../src/stream/effectiveSampleRate
 describe("resolveEffectiveSampleRate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    sampleRateState.sampleRate = { CHAT: 44100, PLAYBACK: 22050 };
-    sampleRateState.randomrate = { CHAT: false, PLAYBACK: false };
+    sampleRateState.sampleRate = {
+      CHAT: 44100,
+      PLAYBACK: 22050,
+      VIDEOCHAT: 44100,
+    };
+    sampleRateState.randomrate = {
+      CHAT: false,
+      PLAYBACK: false,
+      VIDEOCHAT: false,
+    };
     sampleRateState.randomratenote = { CHAT: false };
   });
 
@@ -36,6 +44,12 @@ describe("resolveEffectiveSampleRate", () => {
     sampleRateState.randomrate.PLAYBACK = true;
     expect(resolveEffectiveSampleRate("PLAYBACK")).toBe(12345);
     expect(randomRateForStream).toHaveBeenCalledWith("PLAYBACK");
+  });
+
+  test("VIDEOCHAT も randomrate ON で randomRateForStream を使う", () => {
+    sampleRateState.randomrate.VIDEOCHAT = true;
+    expect(resolveEffectiveSampleRate("VIDEOCHAT")).toBe(12345);
+    expect(randomRateForStream).toHaveBeenCalledWith("VIDEOCHAT");
   });
 
   test("CHAT は sampleRateRandomize、note 指定時は 11025 刻み", () => {

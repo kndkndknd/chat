@@ -40,15 +40,15 @@
 
 プロジェクトモード中:
 
-- 再生サンプル周波数が `22050Hz` 未満の音声はすべて `/project` 端末で再生し、
+- 再生サンプル周波数が `13230Hz`（0.3倍速）未満の音声はすべて `/project` 端末で再生し、
   ほかの端末では再生されない。
-- 再生サンプル周波数が `22050Hz` 未満の映像は、`/project` 端末で TILE 再生すると
+- 再生サンプル周波数が `13230Hz` 未満の映像は、`/project` 端末で TILE 再生すると
   同時に、非 `/project` 端末のうちランダムな 1 台でも音声なしで全画面再生する。
   - 選択はチャンクごとに行う。
   - 送信元が非 `/project` 端末の場合は送信元を優先的に除外し、他に候補が無ければ
     送信元も候補に含める。
   - 非 `/project` 端末が 0 台の場合は全画面再生しない。
-- 再生サンプル周波数が `22050Hz` 以上の音声はすべて `/project` 以外の端末で再生し、
+- 再生サンプル周波数が `13230Hz` 以上の音声はすべて `/project` 以外の端末で再生し、
   `/project` 端末では再生されない。
 - 「再生サンプル周波数」は実際にクライアントへ送出する実効値
   （`SAMPLERATE` 設定および `RANDOM RATE` のランダム化反映後）とする。
@@ -78,6 +78,34 @@
 - 閾値ルーティングは、明示 target、PA、`streamState.target` より優先する。
 - 禁止側の target が明示された場合は、許容側の候補へ再ルーティングする。
 - 許容側の候補が 0 件の場合は無音（再生しない）。
+
+### 1.7 VIDEOCHAT の振り分け
+
+VIDEOCHAT 対象端末（`videoChatTarget === true`）を対象に、リクエストに載せる
+再生サンプルレート（`SAMPLERATE` の `VIDEOCHAT` 値、既定 44100Hz。`RANDOM RATE`
+有効時はクリップ再生ごとに選ばれた実効値）で振り分ける。
+0.3 倍速 = 13230Hz を境界とし、閾値は STREAM と同じ。
+
+プロジェクトモード中:
+
+- 再生サンプルレートが `13230Hz` 以上（0.3 倍速以上）:
+  - 非 project の VIDEOCHAT 対象端末 1 台へ `videoChatRequestFromServer` を送り、
+    音声・映像を両方再生して次クリップを録画する。
+  - VIDEOCHAT 対象の全 project 端末へ `videoChatMirrorFromServer`（`tile` 付き）を送り、
+    映像のみ TILE 再生する（音声なし・録画なし）。
+- 再生サンプルレートが `13230Hz` 未満（0.3 倍速未満）:
+  - project の VIDEOCHAT 対象端末 1 台へ `videoChatRequestFromServer`
+    （`tile` + `key` + `position` 付き）を送り、音声・映像を再生（映像は TILE）して
+    次クリップを録画する。
+  - 他の VIDEOCHAT 対象 project 端末へ `videoChatMirrorFromServer`（`tile` 付き）を送り、
+    映像のみ TILE 再生する。
+  - 非 project の VIDEOCHAT 対象端末からランダムに 1 台選び（送信元を優先的に除外、
+    他に候補が無ければ送信元を含む）、`videoChatMirrorFromServer`（`tile` なし）で
+    映像のみ全画面再生する（音声なし）。
+- 許容側の VIDEOCHAT 対象端末が 0 台の場合は再生せず、クリップを Redis キュー先頭へ
+  戻す（反対側へはフォールバックしない）。
+- プロジェクトモード OFF 時は従来どおり、全 VIDEOCHAT 対象端末からランダムに選んだ
+  1 台で音声・映像を再生する。
 
 ---
 
@@ -178,8 +206,8 @@
 
 #### 側の判定
 
-- `sampleRate < 22050` → `"project"`
-- `sampleRate >= 22050` → `"normal"`
+- `sampleRate < 13230` → `"project"`
+- `sampleRate >= 13230` → `"normal"`
 
 #### 宛先選択の優先順位（プロジェクトモード中）
 
@@ -282,6 +310,10 @@
 | `packages/backend/src/stream/execStream.ts` | 非 CHAT ストリーム送出 |
 | `packages/backend/src/stream/chatReceive.ts` | CHAT 送出 |
 | `packages/backend/src/stream/emitStreamWithTiles.ts` | TILE mirror / request 送出 |
+| `packages/backend/src/media/videoChat.ts` | VIDEOCHAT の PROJECT モード振り分け・mirror 送出 |
+| `packages/frontend/src/mediaRecorder/playRecording.ts` | VIDEOCHAT の音声なし再生・TILE 描画 |
+| `packages/frontend/src/mediaRecorder/videoChat.ts` | VIDEOCHAT の main / mirror 再生管理 |
+| `packages/frontend/src/canvasEvent/tile.ts` | 映像フレームの TILE 描画 |
 | `packages/backend/src/socket/wsServer.ts` | 切断時の自動 OFF 呼び出し |
 | `packages/frontend/src/socket.ts` | 画像のみ mirror の音声スキップ |
 
@@ -292,7 +324,7 @@
 主な単体テスト:
 
 - `packages/backend/test/project/projectMode.test.ts`
-  - 220Hz / 22050Hz 境界、project 判定、側フィルタ、モード OFF 時制約なし
+  - 220Hz / 13230Hz 境界、project 判定、側フィルタ、モード OFF 時制約なし
 - `packages/backend/test/project/projectCommand.test.ts`
   - `no project`、トグル、TILE 消去、BASS 移設、切断時自動 OFF
 - `packages/backend/test/cmd/pickupCmdTarget/commonPickupCmdTarget.test.ts`
@@ -317,6 +349,11 @@
   - 通常＋全 project mirror、project 宛先の音声＋TILE＋request、
     project 宛先時の非 project 全画面 mirror（送信元除外・候補 0 件）、
     既存 TILE モードでの先頭 1 台挙動
+- `packages/backend/test/media/videoChat.test.ts`
+  - PROJECT モードの 0.3 倍速境界、音声宛先と TILE / 全画面 mirror、
+    非 project mirror の送信元除外、候補 0 件時のクリップ戻し
+- `packages/frontend/test/mediaRecorder/playRecording.test.ts`
+  - 音声なし再生、TILE 描画と終了時クリア
 
 検証コマンド:
 

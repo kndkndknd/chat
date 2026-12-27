@@ -1,6 +1,6 @@
 # RANDOM RATE（サンプルレートのランダマイズ）
 
-> 最終更新: 2026-11-24
+> 最終更新: 2026-12-27
 > 対象: `RANDOM RATE ...` コマンドと `sampleRateState`
 
 ## 概要
@@ -26,7 +26,7 @@
 | `randomratenote` | CHAT の音階モード ON/OFF | `CHAT` / `PLAYBACK` / `TIMELAPSE` は `false`、`EMPTY` はキーなし |
 | `randomratekey` | 未使用 | `"A"` |
 
-`randomrate` / `randomraterange` のキーは `CHAT` / `PLAYBACK` / `TIMELAPSE` / `EMPTY` です。
+`randomrate` / `randomraterange` のキーは `CHAT` / `PLAYBACK` / `TIMELAPSE` / `EMPTY` / `VIDEOCHAT` です。
 
 ### 永続化の注意
 
@@ -36,7 +36,7 @@
 
 ## コマンド一覧
 
-`<STREAM>` は `CHAT` / `PLAYBACK` / `TIMELAPSE` / `EMPTY` のいずれかです。
+`<STREAM>` は `CHAT` / `PLAYBACK` / `TIMELAPSE` / `EMPTY` / `VIDEOCHAT` のいずれかです。
 コマンドは大文字小文字を区別します。
 
 | 入力 | 動作 | 応答メッセージ |
@@ -56,6 +56,7 @@
 ```text
 RANDOM RATE
 RANDOM RATE CHAT
+RANDOM RATE VIDEOCHAT
 RANDOM RATE TRUE
 RANDOM RATE PLAYBACK FALSE
 RANDOM RATE 4000-132300
@@ -105,6 +106,7 @@ RANDOM RATE NOTE
 | `stream/execStream.ts` の `paStreamEmit` | PA 送出時も同じ条件で `sampleRate` を上書き |
 | `stream/chatReceive.ts` | `randomrate.CHAT` が `true` のとき、`randomratenote.CHAT` が `true` なら `11025 × 1〜10`、`false` なら `sampleRateRandomize("CHAT")` |
 | `stream/wholeEmit.ts` | `randomrate` フラグに関係なく、`streamList` のストリームは `randomratemode` に従って `sampleRate` を選ぶ。`CHAT` 分岐は基本サンプルレートのまま |
+| `media/videoChat.ts` | `randomrate.VIDEOCHAT` が `true` のとき、クリップ再生リクエストごとに `resolveEffectiveSampleRate("VIDEOCHAT")` で実効サンプルレートを選び、再生速度と PROJECT モードの振り分け（0.3倍速境界）に使う |
 | `stream/pushStateStream.ts` | キーが存在しない項目だけを初期化（`randomrate` を `false`、範囲を `4000`〜`132300`）。既存ストリームの設定は保持し、`randomratemode` は変更しない |
 
 補足:
@@ -141,8 +143,8 @@ RANDOM RATE NOTE
 
 - `<index> RANDOM RATE ...` と `ALL RANDOM RATE ...` は `splitRandomRate()` を経由しないため、
   端末個別・一括指定はできません。
-- `RANDOM RATE` の全ストリーム操作（フラグ反転・`TRUE` / `FALSE`・範囲指定）は `EMPTY` を含みます。
-  `RANDOM RATE NOTE` は `EMPTY` のキーがないため対象外です。
+- `RANDOM RATE` の全ストリーム操作（フラグ反転・`TRUE` / `FALSE`・範囲指定）は `EMPTY` と `VIDEOCHAT` を含みます。
+  `RANDOM RATE NOTE` は `EMPTY` / `VIDEOCHAT` のキーがないため対象外です。
 - 全ストリームのフラグ反転・NOTE 反転の応答メッセージは `CHAT` の値だけを表示します。
 - 応答は `stringEmit()` で全クライアントへ送信され、`timeout` は既定で `true` です。
 - `RANDOM RATE ...` の処理後、`randomrate` オブジェクト全体が `console.log` に出力されます。

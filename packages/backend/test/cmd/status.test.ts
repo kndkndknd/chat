@@ -42,6 +42,7 @@ const makeClient = (index: number) => ({
   ipAddress: "127.0.0.1",
   urlPathName: "/",
   stream: true,
+  videoChatTarget: true,
   projection: false,
   mobile: false,
   position: { top: 0, left: 0, width: 1920, height: 1080 },
@@ -135,8 +136,10 @@ describe("status commands", () => {
   });
 
   test("クライアント状態を index 昇順で収集する", () => {
+    const clientB = makeClient(2);
+    clientB.videoChatTarget = false;
     clientState.client = {
-      b: makeClient(2),
+      b: clientB,
       a: makeClient(0),
       c: makeClient(1),
     };
@@ -155,6 +158,8 @@ describe("status commands", () => {
     expect(clients[0].voice).toBe(true);
     expect(clients[0].stt).toBe(true);
     expect(clients[1].stt).toBe(false);
+    expect(clients[0].videoChatTarget).toBe(true);
+    expect(clients[2].videoChatTarget).toBe(false);
     expect(clients[0].streams).toEqual([
       { stream: "CHAT", gridFlag: true, quantizeFlag: false },
       { stream: "PLAYBACK", gridFlag: false, quantizeFlag: true },
@@ -175,6 +180,7 @@ describe("status commands", () => {
         id: "c1",
         index: 0,
         stream: true,
+        videoChatTarget: true,
         projection: false,
         facedetection: true,
         noiseCancel: false,
@@ -192,7 +198,7 @@ describe("status commands", () => {
     expect(formatClientStatus(clients)).toBe(
       [
         "CLIENT STATUS",
-        "[0] stream=1 proj=0 face=1 nc=0 stt=1 torch=1 bpm=60 voice=0",
+        "[0] stream=1 proj=0 face=1 nc=0 stt=1 torch=1 bpm=60 voice=0 videochat=1",
         "STREAMS CHAT G=0 Q=0 | PLAYBACK G=1 Q=-",
       ].join("\n"),
     );

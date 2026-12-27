@@ -9,11 +9,12 @@ describe("resolveVideoChatPlaybackRate", () => {
     expect(resolveVideoChatPlaybackRate(48000)).toBeCloseTo(48000 / 44100);
   });
 
-  test("0.25〜4.0 倍にクランプする", () => {
+  test("4000Hz〜132300Hz 相当（約0.0907〜3.0倍）にクランプする", () => {
+    expect(resolveVideoChatPlaybackRate(4000)).toBeCloseTo(4000 / 44100);
+    expect(resolveVideoChatPlaybackRate(1000)).toBeCloseTo(4000 / 44100);
     expect(resolveVideoChatPlaybackRate(11025)).toBe(0.25);
-    expect(resolveVideoChatPlaybackRate(8000)).toBe(0.25);
-    expect(resolveVideoChatPlaybackRate(176400)).toBe(4);
-    expect(resolveVideoChatPlaybackRate(192000)).toBe(4);
+    expect(resolveVideoChatPlaybackRate(132300)).toBe(3);
+    expect(resolveVideoChatPlaybackRate(192000)).toBe(3);
   });
 
   test("未指定・不正値は 1 倍速にする", () => {

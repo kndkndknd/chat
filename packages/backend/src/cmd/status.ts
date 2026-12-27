@@ -33,6 +33,7 @@ export type ClientStatus = {
   id: string;
   index: number;
   stream: boolean;
+  videoChatTarget: boolean;
   projection: boolean;
   facedetection: boolean;
   noiseCancel: boolean;
@@ -86,6 +87,7 @@ export const collectClientStatuses = (): ClientStatus[] => {
         id,
         index: client.index,
         stream: client.stream === true,
+        videoChatTarget: client.videoChatTarget === true,
         projection: client.projection === true,
         facedetection: client.facedetection === true,
         noiseCancel: client.noiseCancel === true,
@@ -175,7 +177,9 @@ export const formatClientStatus = (
         client.noiseCancel,
       )} stt=${toBit(client.stt)} torch=${toBit(
         client.torchSupported,
-      )} bpm=${client.bpm ?? "-"} voice=${toBit(client.voice)}`,
+      )} bpm=${client.bpm ?? "-"} voice=${toBit(
+        client.voice,
+      )} videochat=${toBit(client.videoChatTarget)}`,
     );
     const streamText = client.streams
       .map(

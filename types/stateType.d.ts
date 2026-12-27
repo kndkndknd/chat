@@ -106,6 +106,8 @@ export type clientStateType = {
       urlPathName: string;
       projection: boolean;
       stream: boolean;
+      // VIDEOCHAT の中継対象にするか。接続時は stream と同じ値で初期化する。
+      videoChatTarget: boolean;
       mobile: boolean;
       position: {
         top: number;

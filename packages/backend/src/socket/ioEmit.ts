@@ -342,23 +342,43 @@ export const torchCmdEmit = (cmd: TorchCommand, target?: string) => {
   }
 };
 
+type VideoChatEmitTile = {
+  tile?: boolean;
+  key?: string;
+  position?: { top: number; left: number; width: number; height: number };
+};
+
+type VideoChatEmitClip = {
+  container: "webm" | "ogg";
+  mimeType: string;
+  blob: ArrayBuffer;
+  from?: string;
+  createdAt?: number;
+};
+
 export const videoChatRequestEmit = (
   target: string,
   data: {
     sessionId: string;
     length: number;
-    clip?: {
-      container: "webm" | "ogg";
-      mimeType: string;
-      blob: ArrayBuffer;
-      from?: string;
-      createdAt?: number;
-    };
+    clip?: VideoChatEmitClip;
     // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
     sampleRate?: number;
-  },
+  } & VideoChatEmitTile,
 ) => {
   ioState?.io.to(target).emit("videoChatRequestFromServer", data);
+};
+
+// PROJECT モード時の映像のみ再生（TILE または全画面）を依頼する。録画は行わない。
+export const videoChatMirrorEmit = (
+  target: string,
+  data: {
+    sessionId: string;
+    clip: VideoChatEmitClip;
+    sampleRate?: number;
+  } & VideoChatEmitTile,
+) => {
+  ioState?.io.to(target).emit("videoChatMirrorFromServer", data);
 };
 
 export const videoChatStopEmit = (target?: string) => {

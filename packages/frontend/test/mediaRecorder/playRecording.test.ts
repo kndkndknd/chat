@@ -1,9 +1,19 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { contextState, gainState } from "../../src/state";
 import {
   applyPlaybackRate,
   playRecording,
 } from "../../src/mediaRecorder/playRecording";
+
+const tileMocks = vi.hoisted(() => ({
+  drawTileFrame: vi.fn(),
+  clearTile: vi.fn(),
+}));
+
+vi.mock("../../src/canvasEvent/tile", () => ({
+  drawTileFrame: tileMocks.drawTileFrame,
+  clearTile: tileMocks.clearTile,
+}));
 
 const makeVideo = () => ({
   playbackRate: 1,
@@ -25,12 +35,12 @@ describe("applyPlaybackRate", () => {
 
   test("下限・上限へクランプする", () => {
     const slow = makeVideo();
-    applyPlaybackRate(slow as unknown as HTMLVideoElement, 8000);
-    expect(slow.playbackRate).toBe(0.25);
+    applyPlaybackRate(slow as unknown as HTMLVideoElement, 1000);
+    expect(slow.playbackRate).toBeCloseTo(4000 / 44100);
 
     const fast = makeVideo();
     applyPlaybackRate(fast as unknown as HTMLVideoElement, 192000);
-    expect(fast.playbackRate).toBe(4);
+    expect(fast.playbackRate).toBe(3);
   });
 
   test("未指定・正規レートは既定値のままにする", () => {
@@ -73,6 +83,8 @@ type MockVideo = {
   mozPreservesPitch: boolean;
   src: string;
   muted: boolean;
+  videoWidth: number;
+  videoHeight: number;
   play: ReturnType<typeof vi.fn>;
   pause: ReturnType<typeof vi.fn>;
   addEventListener: ReturnType<typeof vi.fn>;
@@ -85,6 +97,8 @@ const makeMockVideo = (playImpl?: () => Promise<void>): MockVideo => ({
   mozPreservesPitch: true,
   src: "",
   muted: false,
+  videoWidth: 160,
+  videoHeight: 90,
   play: vi.fn(playImpl ?? (() => Promise.resolve())),
   pause: vi.fn(),
   addEventListener: vi.fn(),
@@ -116,6 +130,10 @@ const recordingData = {
 };
 
 describe("playRecording", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -190,5 +208,58 @@ describe("playRecording", () => {
     );
 
     handle?.stop();
+  });
+
+  test("audio:false はミュートして WebAudio に接続しない", () => {
+    const video = makeMockVideo();
+    const { source, audioContext } = setupPlayRecordingDom(video);
+
+    const handle = playRecording({ ...recordingData, audio: false });
+
+    expect(handle).not.toBeNull();
+    expect(video.muted).toBe(true);
+    expect(audioContext.createMediaElementSource).not.toHaveBeenCalled();
+    expect(source.connect).not.toHaveBeenCalled();
+
+    handle?.stop();
+  });
+
+  test("tile 指定時は drawTileFrame で描画し、終了時に clearTile する", () => {
+    const video = makeMockVideo();
+    setupPlayRecordingDom(video);
+    const listeners: Record<string, () => void> = {};
+    video.addEventListener.mockImplementation(
+      (type: string, callback: () => void) => {
+        listeners[type] = callback;
+      },
+    );
+    let rafCallback: FrameRequestCallback | null = null;
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn((callback: FrameRequestCallback) => {
+        rafCallback = callback;
+        return 1;
+      }),
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+    const tile = {
+      key: "VIDEOCHAT",
+      position: { top: 1, left: 2, width: 30, height: 40 },
+    };
+    const handle = playRecording({ ...recordingData, tile });
+
+    expect(handle).not.toBeNull();
+    listeners.loadedmetadata?.();
+    rafCallback?.(0);
+
+    expect(tileMocks.drawTileFrame).toHaveBeenCalledWith(
+      video,
+      tile.position,
+      tile.key,
+    );
+
+    handle?.stop();
+    expect(tileMocks.clearTile).toHaveBeenCalledWith(tile.key);
   });
 });

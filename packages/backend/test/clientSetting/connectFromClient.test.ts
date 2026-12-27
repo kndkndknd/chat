@@ -75,6 +75,7 @@ describe("connectFromClient", () => {
     expect(r).toBe(true);
     expect((clientState.client as any).idA.facedetection).toBe(false);
     expect((clientState.client as any).idA.hanged).toBe(false);
+    expect((clientState.client as any).idA.videoChatTarget).toBe(true);
     expect((clientState.client as any).idA.torchSupported).toBe(false);
     expect(clientState.cmdClient).toContain("idA");
     expect(clientState.streamClient).toContain("idA");
@@ -119,6 +120,7 @@ describe("connectFromClient", () => {
     );
     expect(r).toBe(true);
     expect((clientState.client as any).idP.projection).toBe(true);
+    expect((clientState.client as any).idP.videoChatTarget).toBe(true);
     expect((clientState.client as any).idP.torchSupported).toBe(true);
   });
 
@@ -136,6 +138,7 @@ describe("connectFromClient", () => {
       "ip",
     );
     expect((clientState.client as any).idTorch.torchSupported).toBe(true);
+    expect((clientState.client as any).idTorch.videoChatTarget).toBe(true);
   });
 
   test("clientMode='noStream' は stream:false で登録 ", () => {
@@ -152,6 +155,7 @@ describe("connectFromClient", () => {
     );
     expect(r).toBe(true);
     expect((clientState.client as any).idN.stream).toBe(false);
+    expect((clientState.client as any).idN.videoChatTarget).toBe(false);
   });
 
   test("clientMode='arduinoClient' は arduinoClient フラグ立て true 返す", () => {

@@ -75,13 +75,14 @@ Array.from(new Set(["CHAT", ...streamList]))
 | `torch` | `clientState.client[id].torchSupported` |
 | `bpm` | `bpmState[id]?.bpm` |
 | `voice` | `cmdState.VOICE.includes(id)` |
+| `videochat` | `clientState.client[id].videoChatTarget`（VIDEOCHAT の中継対象か） |
 | `STREAMS ... G= / Q=` | `bpmState[id]?.stream?.[stream]?.gridFlag` / `quantizeFlag` |
 
 ### 表示形式
 
 ```text
 CLIENT STATUS
-[0] stream=1 proj=0 face=1 nc=0 stt=1 torch=1 bpm=60 voice=0
+[0] stream=1 proj=0 face=1 nc=0 stt=1 torch=1 bpm=60 voice=0 videochat=1
 STREAMS CHAT G=0 Q=0 | PLAYBACK G=1 Q=0 | TIMELAPSE G=0 Q=0 | EMPTY G=0 Q=0
 ```
 

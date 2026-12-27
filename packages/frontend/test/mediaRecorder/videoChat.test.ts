@@ -106,6 +106,99 @@ describe("mediaRecorder/videoChat", () => {
     await pending;
   });
 
+  test("tile 付きリクエストは TILE 指定で再生しながら録画する", async () => {
+    const mod = await loadModule();
+    mocks.recordAll.mockResolvedValue([makeRecording(4)]);
+    const tile = {
+      top: 10,
+      left: 20,
+      width: 30,
+      height: 40,
+    };
+
+    await mod.handleVideoChatRequest({
+      sessionId: "s1",
+      length: 300,
+      clip: clipData,
+      sampleRate: 22049,
+      tile: true,
+      key: "VIDEOCHAT",
+      position: tile,
+    });
+
+    expect(mocks.playRecording).toHaveBeenCalledWith({
+      container: clipData.container,
+      mimeType: clipData.mimeType,
+      blob: clipData.blob,
+      sampleRate: 22049,
+      tile: { key: "VIDEOCHAT", position: tile },
+    });
+  });
+
+  test("mirror は音声なしで TILE 再生し、録画も送信もしない", async () => {
+    const mod = await loadModule();
+    const tile = { top: 1, left: 2, width: 3, height: 4 };
+
+    mod.handleVideoChatMirror({
+      sessionId: "s1",
+      clip: clipData,
+      sampleRate: 44100,
+      tile: true,
+      key: "VIDEOCHAT",
+      position: tile,
+    });
+
+    expect(mocks.playRecording).toHaveBeenCalledWith({
+      container: clipData.container,
+      mimeType: clipData.mimeType,
+      blob: clipData.blob,
+      sampleRate: 44100,
+      audio: false,
+      tile: { key: "VIDEOCHAT", position: tile },
+    });
+    expect(mocks.recordAll).not.toHaveBeenCalled();
+    expect(mocks.socketState.socket.emit).not.toHaveBeenCalled();
+  });
+
+  test("tile なし mirror は音声なしの全画面再生になる", async () => {
+    const mod = await loadModule();
+
+    mod.handleVideoChatMirror({
+      sessionId: "s1",
+      clip: clipData,
+      sampleRate: 22049,
+    });
+
+    expect(mocks.playRecording).toHaveBeenCalledWith({
+      container: clipData.container,
+      mimeType: clipData.mimeType,
+      blob: clipData.blob,
+      sampleRate: 22049,
+      audio: false,
+    });
+  });
+
+  test("次の mirror と STOP で前の mirror 再生を停止し、停止後は無視する", async () => {
+    const mod = await loadModule();
+    const stopFirst = vi.fn();
+    const stopSecond = vi.fn();
+    mocks.playRecording
+      .mockReturnValueOnce({ stop: stopFirst })
+      .mockReturnValueOnce({ stop: stopSecond });
+
+    mod.handleVideoChatMirror({ sessionId: "s1", clip: clipData });
+    mod.handleVideoChatMirror({ sessionId: "s1", clip: clipData });
+
+    expect(stopFirst).toHaveBeenCalledTimes(1);
+    expect(mocks.playRecording).toHaveBeenCalledTimes(2);
+
+    mod.stopVideoChat();
+    expect(stopSecond).toHaveBeenCalledTimes(1);
+
+    mod.handleVideoChatMirror({ sessionId: "s1", clip: clipData });
+    expect(mocks.playRecording).toHaveBeenCalledTimes(2);
+  });
+
   test("空 Blob は最小長を上げて再試行し、次のリクエストにも反映する", async () => {
     const mod = await loadModule();
     mocks.recordAll

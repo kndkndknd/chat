@@ -37,6 +37,7 @@ import {
   uploadRecording,
   playRecording,
   handleVideoChatRequest,
+  handleVideoChatMirror,
   stopVideoChat,
 } from "./mediaRecorder";
 import { bpmFromServer } from "./quantize/bpmFromServer";
@@ -502,10 +503,32 @@ export const socket = (): void => {
       sessionId: string;
       length: number;
       clip?: VideoChatClipType;
+      sampleRate?: number;
+      tile?: boolean;
+      key?: string;
+      position?: { top: number; left: number; width: number; height: number };
     }) => {
       void handleVideoChatRequest(data).catch((err) => {
         console.error("[videoChat] handler failed:", err);
       });
+    },
+  );
+
+  socketState.socket.on(
+    "videoChatMirrorFromServer",
+    (data: {
+      sessionId: string;
+      clip: VideoChatClipType;
+      sampleRate?: number;
+      tile?: boolean;
+      key?: string;
+      position?: { top: number; left: number; width: number; height: number };
+    }) => {
+      try {
+        handleVideoChatMirror(data);
+      } catch (err) {
+        console.error("[videoChat] mirror handler failed:", err);
+      }
     },
   );
 

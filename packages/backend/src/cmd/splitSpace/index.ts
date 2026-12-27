@@ -6,6 +6,7 @@ import { execSinewave } from "../execSinewave";
 import { parameterChange } from "../../parameterChange";
 import { parseMuteFlag, setMute } from "../mute";
 import { whisperCommand } from "../whisper";
+import { videoChatTargetCommand } from "../videoChatTarget";
 
 import { cmdEmit } from "../../socket/ioEmit";
 import { stringEmit, voiceEmit, timelapseEmit, tileClearEmit } from "../../socket/ioEmit";
@@ -135,6 +136,9 @@ export const splitSpace = async (
   if (stringArr[0] === "WHISPER") {
     // WHISPER / WHISPER ON / WHISPER OFF（全端末対象）。
     whisperCommand(stringArr.slice(1), undefined, source);
+  } else if (stringArr[0] === "VIDEOCHAT") {
+    // VIDEOCHAT TRUE / FALSE: 入力端末を中継対象に追加 / 除外する。
+    videoChatTargetCommand(stringArr.slice(1), undefined, source);
   } else if (stringArr[0] === "MUTE" || stringArr[0] === "UNMUTE") {
     // MUTE ON / MUTE OFF / UNMUTE のような引数付き指定。
     const flag = parseMuteFlag(stringArr[0], stringArr[1]);

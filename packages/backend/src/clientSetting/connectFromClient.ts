@@ -75,6 +75,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
     clientState.client[id] = {
       ipAddress,
       stream: true,
+      videoChatTarget: true,
       urlPathName: data.urlPathName,
       projection: false,
       mobile: data.isMobile,
@@ -156,6 +157,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
         clientState.client[sockId] = {
           ipAddress,
           stream: true,
+          videoChatTarget: true,
           urlPathName: data.urlPathName,
           projection: true,
           mobile: data.isMobile,
@@ -185,6 +187,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
         clientState.client[sockId] = {
           ipAddress,
           stream: true,
+          videoChatTarget: true,
           urlPathName: data.urlPathName,
           projection: false,
           position,
@@ -267,6 +270,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       ...existing,
       ipAddress,
       stream: false,
+      videoChatTarget: false,
       urlPathName: data.urlPathName,
       projection: false,
       position,

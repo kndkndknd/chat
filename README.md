@@ -200,13 +200,13 @@ pnpm install
 | --- | --- |
 | `SELF` | その端末のみで発音する self フラグをトグル。 |
 | `FACEDETECT` | その端末の顔認識をトグルし、`FACEDETECT true` / `FACEDETECT false` を表示。 |
-| `VIDEOCHAT` | 全 stream 端末で短い録画を中継し合うループをトグル。実行中の再入力または `STOP` で停止する。 |
+| `VIDEOCHAT` | 全 stream 端末で短い録画を中継し合うループをトグル。実行中の再入力または `STOP` で停止する。`VIDEOCHAT TRUE` / `VIDEOCHAT FALSE` で入力端末を中継対象に追加 / 除外する（既定は stream と同じ）。`<index> VIDEOCHAT TRUE/FALSE` で番号指定した端末を操作する。対象状態は `CLIENT STATUS` の `videochat=0/1` で確認できる。PROJECT ON 時は再生速度 0.3 倍速以上で非 project 端末が音声+映像・project 端末が映像のみ TILE、0.3 倍速未満で project 端末が音声+映像 TILE・ランダムな非 project 対象端末が映像のみ全画面になる（[projectMode.md](./document/projectMode.md)）。 |
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
 | `NOISECANCEL` | FEEDBACK 発音中と CHAT 送信中のフィードバック除去（NLMS）をトグル。PLAYBACK / TIMELAPSE は対象外。引数なしで全端末、`<index> NOISECANCEL` で指定端末のみ。 |
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
 | `STEADY` / `BLINK` | torch 対応端末の照明を常灯（`STEADY`）／点滅（`BLINK`、BPM に追従）に切り替える。`TORCH` は `BLINK` の別名。引数なしは全 torch 対応端末、`<index> STEADY` / `<index> BLINK` で個別指定。同じコマンドの再実行で消灯、`STOP` / `STOP ALL` で全消灯。非対応端末を指定した場合は入力元に `torch not supported` を表示。 |
 | `SWITCH` / `ROTATE` | M5 の vibration / rotation リレーをトグル。 |
-| `PROJECT` | プロジェクトモードをトグル。`/project` 端末が無ければ入力端末に `no project` を表示。サイン波 220Hz・ストリーム 22050Hz の閾値で project / 非 project に振り分け、画像は project 端末へ TILE mirror する。詳細は [document/projectMode.md](./document/projectMode.md)。 |
+| `PROJECT` | プロジェクトモードをトグル。`/project` 端末が無ければ入力端末に `no project` を表示。サイン波 220Hz・ストリーム 13230Hz（0.3倍速）の閾値で project / 非 project に振り分け、画像は project 端末へ TILE mirror する。詳細は [document/projectMode.md](./document/projectMode.md)。 |
 | `FLOATING` | フローティング表示をトグル。 |
 | `WHOLE` | 全画面コマンド表示をトグル。 |
 | `LATENCY` | 対象ストリームに `{cmd:"LATENCY"}` を送信。 |
@@ -240,7 +240,7 @@ pnpm install
 | `PA ...` | PA ターゲット制御。 |
 | `PLAYBACK <端末index>` | 指定した端末 index（`<index> <cmd>` と同じ番号）が録音したバッファのみを再生。引数なしは全バッファ。 |
 | `QUANTIZE ...` | クオンタイズパラメータ設定。`CHAT` / `EMPTY` / `UPLOAD` 追加ストリームも指定可。`ALL` は `CHAT` を含む全ストリーム。 |
-| `RANDOM RATE ...` | サンプルレートのランダマイズ設定。詳細は [splitRandomRate.md](./document/splitRandomRate.md)。 |
+| `RANDOM RATE ...` | サンプルレートのランダマイズ設定（CHAT / PLAYBACK / TIMELAPSE / EMPTY / VIDEOCHAT）。VIDEOCHAT は有効時にクリップ再生ごとの実効値で速度と PROJECT 振り分けを決める。詳細は [splitRandomRate.md](./document/splitRandomRate.md)。 |
 | `RECORD AS <name>` | 別名で録音。 |
 | `ROTATE ...` / `SWITCH` | rotation / vibration リレー制御。 |
 | `STOP ...` | 部分停止。 |

@@ -4,6 +4,7 @@ import { playRecording } from "./playRecording";
 import { videoBuffer, requestVideoBuffer } from "./videoBuffer";
 import {
   handleVideoChatRequest,
+  handleVideoChatMirror,
   stopVideoChat,
 } from "./videoChat";
 
@@ -14,5 +15,6 @@ export {
   videoBuffer,
   requestVideoBuffer,
   handleVideoChatRequest,
+  handleVideoChatMirror,
   stopVideoChat,
 };

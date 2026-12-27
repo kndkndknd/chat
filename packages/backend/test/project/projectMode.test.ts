@@ -29,8 +29,9 @@ describe("projectMode helpers", () => {
     expect(sineSideForFrequency(440)).toBe("normal");
   });
 
-  test("ストリームの境界は 22050Hz 未満が project", () => {
-    expect(streamSideForSampleRate(22049.999)).toBe("project");
+  test("ストリームの境界は 13230Hz (0.3倍速) 未満が project", () => {
+    expect(streamSideForSampleRate(13229.999)).toBe("project");
+    expect(streamSideForSampleRate(13230)).toBe("normal");
     expect(streamSideForSampleRate(22050)).toBe("normal");
     expect(streamSideForSampleRate(44100)).toBe("normal");
   });

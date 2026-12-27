@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   uploadRecording: vi.fn(),
   playRecording: vi.fn(),
   handleVideoChatRequest: vi.fn(async () => undefined),
+  handleVideoChatMirror: vi.fn(),
   stopVideoChat: vi.fn(),
   bpmFromServer: vi.fn(),
   loopClear: vi.fn(),
@@ -84,6 +85,7 @@ vi.mock("../../src/mediaRecorder", () => ({
   uploadRecording: mocks.uploadRecording,
   playRecording: mocks.playRecording,
   handleVideoChatRequest: mocks.handleVideoChatRequest,
+  handleVideoChatMirror: mocks.handleVideoChatMirror,
   stopVideoChat: mocks.stopVideoChat,
 }));
 vi.mock("../../src/quantize/bpmFromServer", () => ({
@@ -420,6 +422,24 @@ describe("socket handler wiring", () => {
     fire("videoChatRequestFromServer", data);
 
     expect(mocks.handleVideoChatRequest).toHaveBeenCalledWith(data);
+  });
+
+  it("videoChatMirrorFromServer は handleVideoChatMirror を呼ぶ", () => {
+    const data = {
+      sessionId: "s1",
+      clip: {
+        container: "webm",
+        mimeType: "video/webm",
+        blob: new ArrayBuffer(4),
+      },
+      tile: true,
+      key: "VIDEOCHAT",
+      position: { top: 0, left: 0, width: 10, height: 10 },
+    };
+
+    fire("videoChatMirrorFromServer", data);
+
+    expect(mocks.handleVideoChatMirror).toHaveBeenCalledWith(data);
   });
 
   it("videoChatStopFromServer と stopFromServer は VIDEOCHAT を停止する", () => {

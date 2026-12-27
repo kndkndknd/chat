@@ -3,7 +3,8 @@ import { projectState } from "../state/states/projectState";
 export type ProjectSide = "project" | "normal";
 
 export const SINE_PROJECT_BOUNDARY_HZ = 220;
-export const STREAM_PROJECT_BOUNDARY_HZ = 22050;
+// 44100Hz を 1 倍速の基準とした 0.3 倍速。
+export const STREAM_PROJECT_BOUNDARY_HZ = 13230;
 
 export const isProjectMode = (): boolean => projectState.enabled;
 
@@ -15,7 +16,7 @@ export const setProjectMode = (enabled: boolean): void => {
 export const sineSideForFrequency = (frequency: number): ProjectSide =>
   frequency < SINE_PROJECT_BOUNDARY_HZ ? "project" : "normal";
 
-// 22050Hz 未満は project、22050Hz 以上は非 project。
+// 13230Hz (0.3倍速) 未満は project、13230Hz 以上は非 project。
 export const streamSideForSampleRate = (sampleRate: number): ProjectSide =>
   sampleRate < STREAM_PROJECT_BOUNDARY_HZ ? "project" : "normal";
 

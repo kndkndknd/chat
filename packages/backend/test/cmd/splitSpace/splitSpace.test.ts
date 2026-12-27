@@ -14,6 +14,7 @@ const {
   uploadStream,
   recordAsOtherEmit,
   whisperCommand,
+  videoChatTargetCommand,
 } = vi.hoisted(() => ({
   fadeCmd: vi.fn(),
   execChangeBPM: vi.fn(),
@@ -28,6 +29,7 @@ const {
   uploadStream: vi.fn(),
   recordAsOtherEmit: vi.fn(),
   whisperCommand: vi.fn(),
+  videoChatTargetCommand: vi.fn(),
 }));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
@@ -51,6 +53,7 @@ vi.mock("../../../src/stream/uploadModule/uploadStream", () => ({
 }));
 vi.mock("../../../src/stream/recordEmit", () => ({ recordAsOtherEmit }));
 vi.mock("../../../src/cmd/whisper", () => ({ whisperCommand }));
+vi.mock("../../../src/cmd/videoChatTarget", () => ({ videoChatTargetCommand }));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
 import { ioState } from "../../../src/state/states/ioState";
@@ -92,6 +95,16 @@ describe("splitSpace", () => {
     await splitSpace(["WHISPER", "ON"], "c1");
 
     expect(whisperCommand).toHaveBeenCalledWith(["ON"], undefined, "c1");
+  });
+
+  it("VIDEOCHAT FALSE は引数と入力元を videoChatTargetCommand へ渡す", async () => {
+    await splitSpace(["VIDEOCHAT", "FALSE"], "c1");
+
+    expect(videoChatTargetCommand).toHaveBeenCalledWith(
+      ["FALSE"],
+      undefined,
+      "c1",
+    );
   });
 
   it("HELP は引数なしで helpPrint を呼ぶ", async () => {

@@ -11,6 +11,7 @@ vi.mock("../../../src/state", () => ({
       PLAYBACK: false,
       TIMELAPSE: false,
       EMPTY: false,
+      VIDEOCHAT: false,
     },
     randomratemode: "random",
     randomraterange: {
@@ -18,6 +19,7 @@ vi.mock("../../../src/state", () => ({
       PLAYBACK: { min: 4000, max: 132300 },
       TIMELAPSE: { min: 4000, max: 132300 },
       EMPTY: { min: 4000, max: 132300 },
+      VIDEOCHAT: { min: 4000, max: 132300 },
     },
     randomratenote: {
       CHAT: false,
@@ -35,6 +37,13 @@ describe("splitRandomRate モード切替", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (sampleRateState as any).randomratemode = "random";
+    (sampleRateState as any).randomrate = {
+      CHAT: true,
+      PLAYBACK: false,
+      TIMELAPSE: false,
+      EMPTY: false,
+      VIDEOCHAT: false,
+    };
   });
 
   test("RANDOM RATE RANDOM で完全ランダムモードになる", () => {
@@ -48,5 +57,13 @@ describe("splitRandomRate モード切替", () => {
     splitRandomRate(["RANDOM", "RATE", "LOG"]);
     expect((sampleRateState as any).randomratemode).toBe("random");
     expect(stringEmit).toHaveBeenCalledWith("SAMPLERATE RANDOM MODE: LOG");
+  });
+
+  test("RANDOM RATE VIDEOCHAT で VIDEOCHAT のランダム化を切り替える", () => {
+    splitRandomRate(["RANDOM", "RATE", "VIDEOCHAT"]);
+    expect((sampleRateState as any).randomrate.VIDEOCHAT).toBe(true);
+    expect(stringEmit).toHaveBeenCalledWith(
+      "SAMPLERATE RANDOM(VIDEOCHAT): true",
+    );
   });
 });

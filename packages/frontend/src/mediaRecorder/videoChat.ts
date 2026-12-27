@@ -1,6 +1,10 @@
 import { socketState, streamState } from "../state";
 import { isPlayableRecording } from "./playable";
-import { playRecording, type PlaybackHandle } from "./playRecording";
+import {
+  playRecording,
+  type PlaybackHandle,
+  type PlaybackTile,
+} from "./playRecording";
 import { recordAll, type Recording } from "./recorder";
 import type {
   VideoChatClipType,
@@ -10,13 +14,26 @@ import type {
 
 export type VideoChatClip = VideoChatClipType;
 
+export type VideoChatTilePayload = {
+  tile?: boolean;
+  key?: string;
+  position?: PlaybackTile["position"];
+};
+
 export type VideoChatRequestFromServer = {
   sessionId: string;
   length: number;
   clip?: VideoChatClip;
   // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
   sampleRate?: number;
-};
+} & VideoChatTilePayload;
+
+// PROJECT モード時に録画なしで映像のみ再生させる mirror。
+export type VideoChatMirrorFromServer = {
+  sessionId: string;
+  clip: VideoChatClip;
+  sampleRate?: number;
+} & VideoChatTilePayload;
 
 // バックエンドの VIDEO_CHAT_MIN_LENGTH_MS と同じ初期値。
 // 空 Blob 等で失敗した場合はこの値を段階的に上げて再試行する。
@@ -29,22 +46,40 @@ let processing = false;
 let processingToken = 0;
 let currentAbortController: AbortController | null = null;
 let currentPlayback: PlaybackHandle | null = null;
+let currentMirrorPlayback: PlaybackHandle | null = null;
 let lastSessionId: string | null = null;
 const stoppedSessionIds = new Set<string>();
 
 const isAbortError = (err: unknown): boolean =>
   err instanceof Error && err.name === "AbortError";
 
-const stopCurrentPlayback = (): void => {
-  if (currentPlayback === null) return;
+const stopPlaybackHandle = (
+  handle: PlaybackHandle | null,
+  label: string,
+): null => {
+  if (handle === null) return null;
   try {
-    currentPlayback.stop();
+    handle.stop();
   } catch (err) {
-    console.error("[videoChat] failed to stop playback:", err);
-  } finally {
-    currentPlayback = null;
+    console.error(`[videoChat] failed to stop ${label} playback:`, err);
   }
+  return null;
 };
+
+const stopCurrentPlayback = (): void => {
+  currentPlayback = stopPlaybackHandle(currentPlayback, "main");
+};
+
+const stopCurrentMirrorPlayback = (): void => {
+  currentMirrorPlayback = stopPlaybackHandle(currentMirrorPlayback, "mirror");
+};
+
+const playbackTile = (
+  data: VideoChatTilePayload,
+): PlaybackTile | undefined =>
+  data.tile && data.key && data.position
+    ? { key: data.key, position: data.position }
+    : undefined;
 
 const cancelCurrentWork = (): void => {
   processingToken++;
@@ -52,6 +87,7 @@ const cancelCurrentWork = (): void => {
   currentAbortController?.abort();
   currentAbortController = null;
   stopCurrentPlayback();
+  stopCurrentMirrorPlayback();
 };
 
 /**
@@ -98,14 +134,18 @@ export async function handleVideoChatRequest(
       return;
     }
 
+    stopCurrentMirrorPlayback();
+
     if (data.clip) {
       stopCurrentPlayback();
       try {
+        const tile = playbackTile(data);
         currentPlayback = playRecording({
           container: data.clip.container,
           mimeType: data.clip.mimeType,
           blob: data.clip.blob,
           sampleRate: data.sampleRate,
+          ...(tile ? { tile } : {}),
         });
       } catch (err) {
         console.error("[videoChat] playback failed:", err);
@@ -190,5 +230,44 @@ export async function handleVideoChatRequest(
     if (token === processingToken) {
       processing = false;
     }
+  }
+}
+
+/**
+ * PROJECT モード時の映像のみ再生（音声なし）を処理する。
+ * tile 指定があれば TILE、なければ全画面で描画し、録画・アップロードは行わない。
+ */
+export function handleVideoChatMirror(data: VideoChatMirrorFromServer): void {
+  if (
+    !data ||
+    typeof data.sessionId !== "string" ||
+    data.sessionId.length === 0 ||
+    !data.clip
+  ) {
+    return;
+  }
+  if (stoppedSessionIds.has(data.sessionId)) return;
+
+  if (lastSessionId !== data.sessionId) {
+    if (lastSessionId !== null) stoppedSessionIds.add(lastSessionId);
+    cancelCurrentWork();
+    lastSessionId = data.sessionId;
+  }
+
+  stopCurrentPlayback();
+  stopCurrentMirrorPlayback();
+
+  try {
+    const tile = playbackTile(data);
+    currentMirrorPlayback = playRecording({
+      container: data.clip.container,
+      mimeType: data.clip.mimeType,
+      blob: data.clip.blob,
+      sampleRate: data.sampleRate,
+      audio: false,
+      ...(tile ? { tile } : {}),
+    });
+  } catch (err) {
+    console.error("[videoChat] mirror playback failed:", err);
   }
 }
