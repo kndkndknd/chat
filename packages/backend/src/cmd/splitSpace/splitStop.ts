@@ -11,6 +11,7 @@ import {
 import { wholeParams } from "../../data/list/wholeParams";
 import { stopStream } from "./stopStream";
 import { stopAllTorches } from "../execTorch";
+import { stopVideoChat } from "../../media/videoChat";
 
 export const splitStop = (stringArr: string[]) => {
   console.log("splitStop", stringArr);
@@ -63,6 +64,10 @@ export const splitStop = (stringArr: string[]) => {
       notTargetEmit(target, Object.keys(clientState.client));
     });
     currentState.sinewave = {};
+  } else if (stringArr.length === 2 && stringArr[1] === "VIDEOCHAT") {
+    // VIDEOCHAT のみを停止する。他ストリーム・コマンド・torch は止めない。
+    stopVideoChat();
+    stringEmit(stringArr[0] + " " + stringArr[1]);
   } else if (
     stringArr.length === 2 &&
     (stringArr[1] === "CMD" || stringArr[1] === "COMMAND")

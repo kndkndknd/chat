@@ -17,6 +17,9 @@ vi.mock("../../../src/cmd/notTargetEmit", () => ({ notTargetEmit: vi.fn() }));
 vi.mock("../../../src/cmd/splitSpace/stopStream", () => ({
   stopStream: vi.fn(),
 }));
+vi.mock("../../../src/media/videoChat", () => ({
+  stopVideoChat: vi.fn(),
+}));
 vi.mock("../../../src/state", () => ({
   currentState: { stream: {}, cmd: {} },
   previousState: { cmd: {} },

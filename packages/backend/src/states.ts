@@ -32,5 +32,5 @@ export const helpList = {
   FACEMASK:
     "指定ストリームの全画像を白抜きして置き換える。FACEMASK PLAYBACK / FACEMASK TIMELAPSE / FACEMASK <UPLOAD名> で実行する",
   VIDEOCHAT:
-    "全stream端末で短い録画を中継し合うループをトグルする。実行中の再入力または STOP で停止する。VIDEOCHAT TRUE / FALSE で入力端末を、<index> VIDEOCHAT TRUE / FALSE で番号指定端末を中継対象に追加 / 除外する",
+    "全stream端末で短い録画を中継し合うループをトグルする。実行中の再入力、STOP、STOP VIDEOCHAT で停止する (STOP VIDEOCHAT は他ストリーム・コマンドを止めない)。VIDEOCHAT TRUE / FALSE で入力端末を、<index> VIDEOCHAT TRUE / FALSE で番号指定端末を中継対象に追加 / 除外する",
 };
