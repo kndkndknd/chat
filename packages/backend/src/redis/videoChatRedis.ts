@@ -17,7 +17,7 @@ export const isVideoChatContainer = (
 ): container is VideoChatContainer =>
   (VIDEO_CHAT_CONTAINERS as readonly string[]).includes(container);
 
-// 1 秒 (最大 1000ms) 録画を想定した blob サイズ上限。
+// VIDEOCHAT の録画長上限 (10 秒) を想定した blob サイズ上限。
 export const MAX_VIDEO_CHAT_BYTES = 32 * 1024 * 1024;
 
 export const VIDEO_CHAT_QUEUE_KEY = "videoChats";
