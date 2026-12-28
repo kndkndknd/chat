@@ -1,7 +1,15 @@
 import { describe, expect, test, vi, beforeEach } from "vitest";
 
+const mocks = vi.hoisted(() => ({
+  requestResume: vi.fn(),
+}));
+
 vi.mock("../../../src/socket/ioEmit", () => ({
   stringEmit: vi.fn(),
+}));
+
+vi.mock("../../../src/media/videoChat", () => ({
+  requestResumeVideoChatIfPending: mocks.requestResume,
 }));
 
 vi.mock("../../../src/state", () => ({
@@ -65,5 +73,6 @@ describe("splitRandomRate モード切替", () => {
     expect(stringEmit).toHaveBeenCalledWith(
       "SAMPLERATE RANDOM(VIDEOCHAT): true",
     );
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
   });
 });

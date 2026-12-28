@@ -347,6 +347,16 @@ export const resumeVideoChatIfPending = (): Promise<void> => {
   });
 };
 
+/**
+ * 対象端末の接続・PROJECT 切替・サンプルレート変更などで中継可能な端末が
+ * 変わったときに、保留中クリップの中継再開を投げっぱなしで要求する。
+ */
+export const requestResumeVideoChatIfPending = (): void => {
+  void resumeVideoChatIfPending().catch((err) => {
+    console.error("[videoChat] failed to resume relay:", err);
+  });
+};
+
 export const handleVideoChatUpload = (
   data: VideoChatUploadDataType,
   from: string,

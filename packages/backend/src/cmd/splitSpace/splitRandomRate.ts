@@ -1,5 +1,6 @@
 import { sampleRateState } from "../../state";
 import { stringEmit } from "../../socket/ioEmit";
+import { requestResumeVideoChatIfPending } from "../../media/videoChat";
 
 export const splitRandomRate = (stringArr: string[]) => {
   if (stringArr[1] === "RATE") {
@@ -123,5 +124,8 @@ export const splitRandomRate = (stringArr: string[]) => {
       );
     }
     console.log(sampleRateState.randomrate);
+    // RANDOM RATE の設定により VIDEOCHAT の実効サンプルレートと PROJECT 側が
+    // 変わり得るため、保留中クリップの中継再開を試みる。
+    requestResumeVideoChatIfPending();
   }
 };

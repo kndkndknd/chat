@@ -7,6 +7,7 @@ import { bpmState, bpmStateDefault } from "../state/states/bpmState";
 import { ioState } from "../state/states/ioState";
 import { parameterList } from "../data/list/parameterList";
 import { stringEmit } from "../socket/ioEmit";
+import { requestResumeVideoChatIfPending } from "../media/videoChat";
 
 // 各 state 定義の初期値と一致させること
 // (cmdState.ts / glitchState.ts / sampleRateState.ts / streamState.ts / bpmState.ts)。
@@ -189,6 +190,10 @@ export const resetParameters = (targets?: string[]): string[] => {
 
   if (done.length > 0) {
     stringEmit(`RESET PARAMETERS: ${done.join(", ")}`, true);
+  }
+  if (done.includes("SAMPLERATE")) {
+    // SAMPLERATE の初期化で VIDEOCHAT の PROJECT 側が変わり得るため再開を試みる。
+    requestResumeVideoChatIfPending();
   }
   return done;
 };

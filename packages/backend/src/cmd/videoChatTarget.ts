@@ -4,7 +4,7 @@ import { notTargetEmit } from "./notTargetEmit";
 import {
   parseVideoChatLengthRange,
   parseVideoChatTargetFlag,
-  resumeVideoChatIfPending,
+  requestResumeVideoChatIfPending,
   setVideoChatLengthRange,
   setVideoChatTarget,
 } from "../media/videoChat";
@@ -91,8 +91,6 @@ export const videoChatTargetCommand = (
   stringEmit(`VIDEOCHAT TARGET ${flag ? "TRUE" : "FALSE"}`, true, notify);
 
   if (flag) {
-    void resumeVideoChatIfPending().catch((err) => {
-      console.error("[videoChat] failed to resume relay:", err);
-    });
+    requestResumeVideoChatIfPending();
   }
 };
