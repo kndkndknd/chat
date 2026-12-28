@@ -47,4 +47,14 @@ describe("emitClientSettings", () => {
     expect(mocks.clientSettingEmit).toHaveBeenCalledTimes(1);
     expect(mocks.broadcastFaceDetectStreams).not.toHaveBeenCalled();
   });
+
+  it("broadcast: false なら設定送信のみでバッファ送信を開始しない", () => {
+    emitClientSettings("c1", { broadcast: false });
+
+    expect(mocks.clientSettingEmit).toHaveBeenCalledWith(
+      { facedetection: true, hanged: false },
+      "c1",
+    );
+    expect(mocks.broadcastFaceDetectStreams).not.toHaveBeenCalled();
+  });
 });

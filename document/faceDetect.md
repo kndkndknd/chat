@@ -174,6 +174,13 @@ type TrackedFace = {
 
 `emitClientSettings()` で対象端末の `facedetection` が true のときも `broadcastFaceDetectStreams()` を実行する（接続時・`FACEDETECT` でONにした時）。`faceDetectFromClient` 受信時も表情分岐の前に同送信を行う。
 
+`ALL FACEDETECT` は `clientState.client` の全端末を一括で開始 / 停止する（トグルではない）。
+
+- 引数なし・`ON`・`TRUE`: 全端末を `facedetection = true` にし、失敗回数をリセットして各端末へ `clientSettingsFromServer` を送る。全端末分を送った後に `broadcastFaceDetectStreams()` を1回だけ実行する。
+- `OFF`・`FALSE`: 全端末を `facedetection = false` にし、各端末の顔認識由来リソースを `cleanupFaceDetectResources` で停止・掃除してから `clientSettingsFromServer` を送る。バッファ送信は行わない。
+- それ以外の引数は `FACEDETECT: invalid argument <arg>` を入力元へ表示して何もしない。
+- 対象端末が無い場合は何もしない。
+
 ### 3.3 顔認識失敗時の停止（所有権管理）
 
 `packages/backend/src/scenario/faceDetectOwnership.ts`
@@ -248,6 +255,7 @@ type TrackedFace = {
 - `packages/backend/src/socket/wsServer.ts` — `faceDetectFromClient` 受信
 - `packages/backend/src/stream/faceDetectStreams.ts` — 顔認識ON時に全端末へ各ストリームの1バッファ送信
 - `packages/backend/src/socket/ioEmit.ts` — `faceDetectStreamBufferEmit` / `playFaceDetectChatEmit` / `playFaceDetectStreamEmit`
+- `packages/backend/src/cmd/faceDetectCommand.ts` — `FACEDETECT` / `ALL FACEDETECT` の状態更新と通知
 - `packages/backend/src/clientSetting/clientSettingsEmit.ts` — facedetection ON 時のバッファ送信開始
 - `packages/backend/src/clientSetting/connectFromClient.ts` — 接続時の `facedetection`
 - `packages/backend/src/scenario/faceExpressionBranch.ts` — 表情分岐と検出端末へのコマンド実行
@@ -265,6 +273,7 @@ type TrackedFace = {
 - `packages/backend/test/socket/ioEmit/playFaceDetectChatEmit.test.ts`
 - `packages/backend/test/socket/ioEmit/playFaceDetectStreamEmit.test.ts`
 - `packages/backend/test/scenario/faceDetectOwnership.test.ts`
+- `packages/backend/test/cmd/faceDetectCommand.test.ts`
 - `packages/frontend/test/socket/socketHandler.test.ts`
 - `packages/frontend/test/stream/play/playFaceDetectBuffer.test.ts`
 - `packages/frontend/test/stream/play/playFaceDetectStreamBuffer.test.ts`

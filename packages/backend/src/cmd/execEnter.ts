@@ -12,7 +12,7 @@ import { quantizeCmd } from "../stream/quantize";
 import { stringEmit, emojiEmit, voiceEmit } from "../socket/ioEmit";
 import { toggleVideoChat } from "../media/videoChat";
 import { setMute } from "./mute";
-import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
+import { toggleFaceDetection } from "./faceDetectCommand";
 
 import { parameterList } from "../data";
 import { sinewaveChange } from "./sinewaveChange";
@@ -26,10 +26,6 @@ import { loopToggle } from "../stream/loop/loopToggle";
 
 
 import { joinOrLeave, offerReq } from "../webRTC";
-import {
-  cleanupFaceDetectResources,
-  resetFaceDetectFailures,
-} from "../scenario/faceDetectOwnership";
 
 export const execEnter = async (
   strings: string,
@@ -118,20 +114,7 @@ export const execEnter = async (
   } else if (strings === "FACEDETECT") {
     // その端末の顔認識をトグルし、現在値を表示する。
     // clientSettingsFromServer でフロントの init/stop を切り替える。
-    const client = clientState.client[id];
-    if (!client) {
-      stringEmit("FACEDETECT: client is not registered", true, id);
-      return;
-    }
-    client.facedetection = !client.facedetection;
-    if (client.facedetection) {
-      resetFaceDetectFailures(id);
-    } else {
-      // 顔認識OFF時は、この端末の顔認識由来リソースを掃除する。
-      cleanupFaceDetectResources(id);
-    }
-    emitClientSettings(id);
-    stringEmit(`FACEDETECT ${client.facedetection}`, true, id);
+    toggleFaceDetection(id);
   } else if (strings === "SINEWAVE") {
     const frequency = 20 + Math.random() * 19980;
     voiceEmit(frequency + "Hz", id);

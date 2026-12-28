@@ -15,6 +15,7 @@ const {
   recordAsOtherEmit,
   whisperCommand,
   videoChatTargetCommand,
+  setAllFaceDetection,
 } = vi.hoisted(() => ({
   fadeCmd: vi.fn(),
   execChangeBPM: vi.fn(),
@@ -30,6 +31,7 @@ const {
   recordAsOtherEmit: vi.fn(),
   whisperCommand: vi.fn(),
   videoChatTargetCommand: vi.fn(),
+  setAllFaceDetection: vi.fn(),
 }));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
@@ -54,6 +56,9 @@ vi.mock("../../../src/stream/uploadModule/uploadStream", () => ({
 vi.mock("../../../src/stream/recordEmit", () => ({ recordAsOtherEmit }));
 vi.mock("../../../src/cmd/whisper", () => ({ whisperCommand }));
 vi.mock("../../../src/cmd/videoChatTarget", () => ({ videoChatTargetCommand }));
+vi.mock("../../../src/cmd/faceDetectCommand", () => ({
+  setAllFaceDetection,
+}));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
 import { ioState } from "../../../src/state/states/ioState";
@@ -117,6 +122,46 @@ describe("splitSpace", () => {
     await splitSpace(["STOP"], "c1");
 
     expect(splitStop).toHaveBeenCalledWith(["STOP"]);
+  });
+
+  it("ALL FACEDETECT は全端末の顔認識開始を呼ぶ", async () => {
+    await splitSpace(["ALL", "FACEDETECT"], "c1");
+
+    expect(setAllFaceDetection).toHaveBeenCalledTimes(1);
+    expect(setAllFaceDetection).toHaveBeenCalledWith(true);
+  });
+
+  it("ALL FACEDETECT ON/TRUE は全端末の顔認識開始を呼ぶ", async () => {
+    await splitSpace(["ALL", "FACEDETECT", "ON"], "c1");
+    await splitSpace(["ALL", "FACEDETECT", "TRUE"], "c1");
+
+    expect(setAllFaceDetection).toHaveBeenNthCalledWith(1, true);
+    expect(setAllFaceDetection).toHaveBeenNthCalledWith(2, true);
+  });
+
+  it("ALL FACEDETECT OFF/FALSE は全端末の顔認識停止を呼ぶ", async () => {
+    await splitSpace(["ALL", "FACEDETECT", "OFF"], "c1");
+    await splitSpace(["ALL", "FACEDETECT", "FALSE"], "c1");
+
+    expect(setAllFaceDetection).toHaveBeenNthCalledWith(1, false);
+    expect(setAllFaceDetection).toHaveBeenNthCalledWith(2, false);
+  });
+
+  it("ALL FACEDETECT の不正引数は何も実行せずエラーを表示する", async () => {
+    const emit = vi.fn();
+    ioState.io = {
+      emit: vi.fn(),
+      to: vi.fn(() => ({ emit })),
+    } as any;
+
+    await splitSpace(["ALL", "FACEDETECT", "MAYBE"], "c1");
+
+    expect(setAllFaceDetection).not.toHaveBeenCalled();
+    expect(ioState.io.to).toHaveBeenCalledWith("c1");
+    expect(emit).toHaveBeenCalledWith("stringsFromServer", {
+      strings: "FACEDETECT: invalid argument MAYBE",
+      timeout: true,
+    });
   });
 
   it("末尾スペース付きの INIT は execInit を実行する", async () => {

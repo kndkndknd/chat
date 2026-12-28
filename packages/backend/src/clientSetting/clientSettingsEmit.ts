@@ -11,11 +11,19 @@ export const buildPayload = (id: string) => {
   };
 };
 
-export const emitClientSettings = (id: string): void => {
+type EmitClientSettingsOptions = {
+  // false のときは呼び出し側で broadcastFaceDetectStreams をまとめて実行する。
+  broadcast?: boolean;
+};
+
+export const emitClientSettings = (
+  id: string,
+  options: EmitClientSettingsOptions = {},
+): void => {
   const payload = buildPayload(id);
   if (!payload) return;
   clientSettingEmit(payload, id);
-  if (payload.facedetection) {
+  if (payload.facedetection && options.broadcast !== false) {
     // 顔認識ON時に、全端末へ各ストリームの1バッファを送って保存させる。
     void broadcastFaceDetectStreams().catch((error) => {
       console.error("faceDetectStreamBuffer broadcast failed:", error);

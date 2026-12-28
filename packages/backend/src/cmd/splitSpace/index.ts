@@ -45,6 +45,7 @@ import { modulationByBPM } from "./modulationByBPM";
 import { putLogFile } from "../../logging/putLogFile";
 import { text } from "stream/consumers";
 import { splitQuantize } from "./splitQuantize";
+import { setAllFaceDetection } from "../faceDetectCommand";
 
 import { scheduleSplitCmd } from "../../schedule/scheduleSplitCmd";
 import { getScheduleFromSplitSpace } from "../../schedule/getScheduleFromSplitSpace";
@@ -277,6 +278,20 @@ export const splitSpace = async (
         stringEmit(`${stringArr[1]}: invalid argument ${stringArr[2]}`, true, source);
       } else {
         setMute(flag);
+      }
+    } else if (stringArr[1] === "FACEDETECT") {
+      // ALL FACEDETECT [ON|TRUE|OFF|FALSE]: 全端末の顔認識を開始 / 停止する。
+      const arg = stringArr[2]?.toUpperCase();
+      if (arg === undefined || arg === "ON" || arg === "TRUE") {
+        setAllFaceDetection(true);
+      } else if (arg === "OFF" || arg === "FALSE") {
+        setAllFaceDetection(false);
+      } else {
+        stringEmit(
+          `FACEDETECT: invalid argument ${stringArr[2]}`,
+          true,
+          source,
+        );
       }
     } else if (arrTypeArr[1] === "string" && !streamList.includes(stringArr[1])) {
       clientState.cmdClient.forEach((client, index) => {

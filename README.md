@@ -199,7 +199,7 @@ pnpm install
 | コマンド | 概要 |
 | --- | --- |
 | `SELF` | その端末のみで発音する self フラグをトグル。 |
-| `FACEDETECT` | その端末の顔認識をトグルし、`FACEDETECT true` / `FACEDETECT false` を表示。 |
+| `FACEDETECT` | その端末の顔認識をトグルし、`FACEDETECT true` / `FACEDETECT false` を表示。`ALL FACEDETECT [ON\|TRUE\|OFF\|FALSE]` で全端末を開始 / 停止。 |
 | `VIDEOCHAT` | 全 stream 端末で短い録画を中継し合うループをトグル。実行中の再入力、`STOP`、`STOP VIDEOCHAT` で停止する（`STOP VIDEOCHAT` は VIDEOCHAT のみを停止し、実行中の他ストリーム・コマンドは止めない）。`VIDEOCHAT TRUE` / `VIDEOCHAT FALSE` で入力端末を中継対象に追加 / 除外する（既定は stream と同じ）。`<index> VIDEOCHAT TRUE/FALSE` で番号指定した端末を操作する。対象状態は `CLIENT STATUS` の `videochat=0/1` で確認できる。PROJECT ON 時は再生速度 0.3 倍速以上で非 project 端末が音声+映像・project 端末が映像のみ TILE、0.3 倍速未満で project 端末が音声+映像 TILE・ランダムな非 project 対象端末が映像のみ全画面になる（[projectMode.md](./document/projectMode.md)）。 |
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
 | `NOISECANCEL` | FEEDBACK 発音中と CHAT 送信中のフィードバック除去（NLMS）をトグル。PLAYBACK / TIMELAPSE は対象外。引数なしで全端末、`<index> NOISECANCEL` で指定端末のみ。 |
@@ -227,6 +227,7 @@ pnpm install
 | --- | --- |
 | `<index> <cmd>` | 指定 index の端末に実行（`n,m` や `n-m` で複数指定可）。 |
 | `ALL <cmd>` | 全コマンド対象端末へ実行。 |
+| `ALL FACEDETECT [ON\|TRUE\|OFF\|FALSE]` | 全端末の顔認識を開始（引数なし / `ON` / `TRUE`）または停止（`OFF` / `FALSE`）。トグルではない。 |
 | `BPM <数値>` | BPM を変更。 |
 | `BEAT <数値\|RANDOM> [stream]` | ビート分割再生。 |
 | `BUFFER` / `BUFFERSIZE <数値>` | basisBufferSize を変更。 |
