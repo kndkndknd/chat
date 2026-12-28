@@ -210,6 +210,29 @@ describe("playRecording", () => {
     handle?.stop();
   });
 
+  test("play 待機中に stop されたら reject 後も再生を再試行しない", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let rejectPlay!: (error: Error) => void;
+    const video = makeMockVideo(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectPlay = reject;
+        }),
+    );
+    const { source } = setupPlayRecordingDom(video);
+
+    const handle = playRecording(recordingData);
+    handle?.stop();
+    rejectPlay(new Error("AbortError"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(video.play).toHaveBeenCalledTimes(1);
+    expect(video.muted).toBe(false);
+    expect(source.disconnect).toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   test("audio:false はミュートして WebAudio に接続しない", () => {
     const video = makeMockVideo();
     const { source, audioContext } = setupPlayRecordingDom(video);

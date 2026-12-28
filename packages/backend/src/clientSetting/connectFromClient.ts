@@ -9,6 +9,7 @@ import {
 } from "../state";
 import { streamList } from "../data";
 import { floatingPosition } from "./floatingPosition";
+import { requestResumeVideoChatIfPending } from "../media/videoChat";
 
 const currentIndices = (excludeId?: string): number[] =>
   Object.keys(clientState.client)
@@ -130,6 +131,8 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
         };
       });
     }
+    // VIDEOCHAT 対象端末が復帰したため、保留中クリップがあれば中継を再開する。
+    requestResumeVideoChatIfPending();
     return true;
   }
 
@@ -239,6 +242,8 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
     // console.log("bpmState", sockId, bpmState[sockId]);
 
     // console.log(clientState.client);
+    // VIDEOCHAT 対象端末が復帰したため、保留中クリップがあれば中継を再開する。
+    requestResumeVideoChatIfPending();
     return true;
     // } else if (data.clientMode === "sinewaveClient") {
     //   console.log(sockId + " is sinewaveClient");

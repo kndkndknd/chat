@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   parseLengthRange: vi.fn(),
   setLengthRange: vi.fn(),
   setTarget: vi.fn(),
-  resume: vi.fn(async () => {}),
+  resume: vi.fn(),
 }));
 
 vi.mock("../../src/state", () => ({ clientState: mocks.clientState }));
@@ -25,7 +25,7 @@ vi.mock("../../src/media/videoChat", () => ({
   parseVideoChatLengthRange: mocks.parseLengthRange,
   setVideoChatLengthRange: mocks.setLengthRange,
   setVideoChatTarget: mocks.setTarget,
-  resumeVideoChatIfPending: mocks.resume,
+  requestResumeVideoChatIfPending: mocks.resume,
 }));
 
 import { videoChatTargetCommand } from "../../src/cmd/videoChatTarget";

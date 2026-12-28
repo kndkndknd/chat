@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   stringEmit: vi.fn(),
   tileClearEmit: vi.fn(),
   clearTiles: vi.fn(),
+  requestResume: vi.fn(),
   clientState: {
     client: {} as Record<string, { projection?: boolean }>,
     cmdClient: [] as string[],
@@ -30,6 +31,9 @@ vi.mock("../../src/socket/ioEmit", () => ({
 }));
 vi.mock("../../src/clientSetting/tileLayout", () => ({
   clearTiles: mocks.clearTiles,
+}));
+vi.mock("../../src/media/videoChat", () => ({
+  requestResumeVideoChatIfPending: mocks.requestResume,
 }));
 
 import {
@@ -116,6 +120,28 @@ describe("projectCommand", () => {
 
     expect(mocks.cmdEmit).not.toHaveBeenCalled();
     expect(mocks.currentState.cmd.BASS).toEqual(["p1"]);
+  });
+
+  test("PROJECT 切替と最後の project 端末切断で VIDEOCHAT の保留再開を要求する", () => {
+    toggleProjectMode("n1");
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+
+    mocks.requestResume.mockClear();
+    toggleProjectMode("n1");
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+
+    mocks.requestResume.mockClear();
+    toggleProjectMode("n1");
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+
+    mocks.requestResume.mockClear();
+    delete mocks.clientState.client.p1;
+    handleProjectClientDisconnect();
+    expect(mocks.requestResume).not.toHaveBeenCalled();
+
+    delete mocks.clientState.client.p2;
+    handleProjectClientDisconnect();
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
   });
 
   test("最後の project 端末切断で自動 OFF、別の project が残る場合は維持", () => {

@@ -30,6 +30,13 @@ vi.mock("../../src/clientSetting/floatingPosition", () => ({
   floatingPosition: () => ({ top: 0, left: 0, width: 10, height: 10 }),
 }));
 
+const mocks = vi.hoisted(() => ({
+  requestResume: vi.fn(),
+}));
+vi.mock("../../src/media/videoChat", () => ({
+  requestResumeVideoChatIfPending: mocks.requestResume,
+}));
+
 import {
   connectFromClient,
   updateClientSize,
@@ -54,7 +61,10 @@ const resetState = () => {
 };
 
 describe("connectFromClient", () => {
-  beforeEach(() => resetState());
+  beforeEach(() => {
+    resetState();
+    vi.clearAllMocks();
+  });
 
   test("/nosound はそのまま return（undefined）", () => {
     const r = connectFromClient(
@@ -211,6 +221,38 @@ describe("connectFromClient", () => {
 
     expect(clientState.cmdClient).toEqual(["idRepeatClient"]);
     expect(clientState.streamClient).toEqual(["idRepeatClient"]);
+  });
+
+  test("VIDEOCHAT 対象になるクライアント接続時に保留中継の再開を要求する", () => {
+    connectFromClient(
+      { urlPathName: "/1", isMobile: false, width: 100, height: 200 },
+      "idResume1",
+      "ip",
+    );
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+
+    mocks.requestResume.mockClear();
+    connectFromClient(
+      {
+        clientMode: "client",
+        urlPathName: "/client",
+        isMobile: false,
+        width: 100,
+        height: 100,
+      },
+      "idResume2",
+      "ip",
+    );
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+
+    // noStream は VIDEOCHAT 対象外なので再開を要求しない。
+    mocks.requestResume.mockClear();
+    connectFromClient(
+      { clientMode: "noStream", urlPathName: "/noStream", isMobile: false },
+      "idResume3",
+      "ip",
+    );
+    expect(mocks.requestResume).not.toHaveBeenCalled();
   });
 
   test("updateClientSize は登録済みクライアントの position を更新する", () => {

@@ -162,6 +162,8 @@ export function playRecording(data: PlayRecordingData): PlaybackHandle | null {
   video.addEventListener("ended", cleanup);
   video.addEventListener("error", cleanup);
   video.play().catch((err) => {
+    // stop() 後に play() が reject しても再生を再開しない。
+    if (finished) return;
     // 音声付き自動再生がブロックされた場合の映像フォールバック。
     // muted にすると MediaElementAudioSourceNode 経由の音声も無音になるため、
     // ここでは音声を再生できないことをログに残す。
@@ -173,6 +175,7 @@ export function playRecording(data: PlayRecordingData): PlaybackHandle | null {
     );
     video.muted = true;
     video.play().catch((e) => {
+      if (finished) return;
       console.error("[playRecording] play failed:", e);
       // 再生できないまま RAF / ObjectURL / AudioNode を残さない。
       cleanup();

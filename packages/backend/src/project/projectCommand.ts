@@ -1,6 +1,7 @@
 import { clientState, cmdState, currentState } from "../state";
 import { cmdEmit, stringEmit, tileClearEmit } from "../socket/ioEmit";
 import { clearTiles } from "../clientSetting/tileLayout";
+import { requestResumeVideoChatIfPending } from "../media/videoChat";
 import {
   filterClientIdsBySide,
   isProjectClient,
@@ -66,6 +67,8 @@ export const toggleProjectMode = (sourceId: string): boolean => {
     setProjectMode(false);
     clearProjectTiles(projectIds);
     stringEmit("PROJECT: OFF", true, sourceId);
+    // 振り分け側が無く保留になった VIDEOCHAT クリップがあれば再開する。
+    requestResumeVideoChatIfPending();
     return false;
   }
 
@@ -78,6 +81,7 @@ export const toggleProjectMode = (sourceId: string): boolean => {
   setProjectMode(true);
   migrateBassToProject();
   stringEmit("PROJECT: ON", true, sourceId);
+  requestResumeVideoChatIfPending();
   return true;
 };
 
@@ -87,4 +91,5 @@ export const handleProjectClientDisconnect = (): void => {
   if (getProjectClientIds().length > 0) return;
   setProjectMode(false);
   clearTiles();
+  requestResumeVideoChatIfPending();
 };
