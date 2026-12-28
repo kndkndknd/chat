@@ -28,6 +28,9 @@ const mocks = vi.hoisted(() => ({
     randomratemode: "random",
     randomratenote: {} as Record<string, boolean>,
   },
+  videoChatState: {
+    lengthRange: { minMs: 300, maxMs: 1000 },
+  },
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -44,6 +47,7 @@ vi.mock("../../src/redis/videoChatRedis", () => ({
 vi.mock("../../src/state", () => ({
   clientState: mocks.clientState,
   sampleRateState: mocks.sampleRateState,
+  videoChatState: mocks.videoChatState,
 }));
 vi.mock("../../src/clientSetting/tileLayout", () => ({
   tileMeta: mocks.tileMeta,
@@ -76,6 +80,7 @@ describe("media/videoChat", () => {
       VIDEOCHAT: { min: 4000, max: 132300 },
     };
     mocks.sampleRateState.randomratemode = "random";
+    mocks.videoChatState.lengthRange = { minMs: 300, maxMs: 1000 };
     vi.spyOn(Math, "random").mockReturnValue(0);
   });
 
@@ -92,6 +97,74 @@ describe("media/videoChat", () => {
     expect(mod.randomVideoChatLength()).toBe(1000);
   });
 
+  test("VIDEOCHAT <min>-<max> で設定した範囲から length を選ぶ", async () => {
+    const mod = await loadModule();
+    mocks.videoChatState.lengthRange = { minMs: 500, maxMs: 2500 };
+    const random = vi.mocked(Math.random);
+    random.mockReturnValue(0);
+    expect(mod.randomVideoChatLength()).toBe(500);
+    random.mockReturnValue(0.9999);
+    expect(mod.randomVideoChatLength()).toBe(2500);
+
+    mocks.requestEmit.mockClear();
+    random.mockReturnValue(0);
+    await mod.startVideoChat();
+    expect(mocks.requestEmit).toHaveBeenCalledWith("a", {
+      sessionId: expect.any(String),
+      length: 500,
+      maxLength: 2500,
+    });
+  });
+
+  test("parseVideoChatLengthRange は秒を ms に変換し、下限 0.3 秒・上限 10 秒へ丸める", async () => {
+    const mod = await loadModule();
+    expect(mod.parseVideoChatLengthRange("0.5-2.5")).toEqual({
+      ok: true,
+      minMs: 500,
+      maxMs: 2500,
+    });
+    expect(mod.parseVideoChatLengthRange("0.1-0.2")).toEqual({
+      ok: true,
+      minMs: 300,
+      maxMs: 300,
+    });
+    expect(mod.parseVideoChatLengthRange("0.1-20")).toEqual({
+      ok: true,
+      minMs: 300,
+      maxMs: 10000,
+    });
+    expect(mod.parseVideoChatLengthRange("0.3-0.3")).toEqual({
+      ok: true,
+      minMs: 300,
+      maxMs: 300,
+    });
+    expect(mod.parseVideoChatLengthRange("2-0.5")).toEqual({
+      ok: false,
+      reason: "min>max",
+    });
+    expect(mod.parseVideoChatLengthRange("0.5-abc")).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(mod.parseVideoChatLengthRange("TRUE")).toBeUndefined();
+    expect(mod.parseVideoChatLengthRange("MAYBE")).toBeUndefined();
+    expect(mod.parseVideoChatLengthRange(undefined)).toBeUndefined();
+  });
+
+  test("保存済み範囲が不正でも 300〜10000ms に防御して読む", async () => {
+    const mod = await loadModule();
+    mocks.videoChatState.lengthRange = { minMs: 100, maxMs: 20000 };
+    expect(mod.getVideoChatLengthRange()).toEqual({
+      minMs: 300,
+      maxMs: 10000,
+    });
+    mocks.videoChatState.lengthRange = { minMs: Number.NaN, maxMs: 0 };
+    expect(mod.getVideoChatLengthRange()).toEqual({
+      minMs: 300,
+      maxMs: 300,
+    });
+  });
+
   test("videoChatTarget:true の端末だけを対象に開始し、初回は clip なしで送信する", async () => {
     const mod = await loadModule();
     const started = await mod.startVideoChat();
@@ -101,6 +174,7 @@ describe("media/videoChat", () => {
     expect(mocks.requestEmit).toHaveBeenCalledWith("a", {
       sessionId: expect.any(String),
       length: 300,
+      maxLength: 1000,
     });
     expect(mocks.requestEmit.mock.calls[0][1].clip).toBeUndefined();
   });
@@ -122,6 +196,7 @@ describe("media/videoChat", () => {
     expect(mocks.requestEmit).toHaveBeenCalledWith("c", {
       sessionId: expect.any(String),
       length: 300,
+      maxLength: 1000,
     });
   });
 
@@ -159,6 +234,7 @@ describe("media/videoChat", () => {
     expect(mocks.requestEmit).toHaveBeenCalledWith("a", {
       sessionId,
       length: 300,
+      maxLength: 1000,
       clip,
       sampleRate: 44100,
     });
@@ -223,6 +299,7 @@ describe("media/videoChat", () => {
     expect(mocks.requestEmit).toHaveBeenLastCalledWith("a", {
       sessionId,
       length: 300,
+      maxLength: 1000,
       clip,
       sampleRate: 44100,
     });
@@ -243,6 +320,7 @@ describe("media/videoChat", () => {
     expect(mocks.requestEmit).toHaveBeenLastCalledWith("a", {
       sessionId,
       length: 300,
+      maxLength: 1000,
       clip,
       sampleRate: 88200,
     });
@@ -350,6 +428,7 @@ describe("media/videoChat", () => {
       expect(mocks.requestEmit).toHaveBeenCalledWith("n1", {
         sessionId,
         length: 300,
+        maxLength: 1000,
         clip,
         sampleRate: 44100,
       });
@@ -399,6 +478,7 @@ describe("media/videoChat", () => {
       expect(mocks.requestEmit).toHaveBeenCalledWith("p1", {
         sessionId,
         length: 300,
+        maxLength: 1000,
         clip: clipFromN1,
         sampleRate: 13229,
         tile: true,
@@ -487,6 +567,7 @@ describe("media/videoChat", () => {
       expect(mocks.requestEmit).toHaveBeenCalledWith("n1", {
         sessionId,
         length: 300,
+        maxLength: 1000,
         clip,
         sampleRate: 88200,
       });
@@ -517,6 +598,7 @@ describe("media/videoChat", () => {
       expect(mocks.requestEmit).toHaveBeenCalledWith("p1", {
         sessionId,
         length: 300,
+        maxLength: 1000,
         clip,
         sampleRate: 11025,
         tile: true,

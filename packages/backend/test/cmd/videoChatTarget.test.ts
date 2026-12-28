@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   stringEmit: vi.fn(),
   notTargetEmit: vi.fn(),
   parseFlag: vi.fn(),
+  parseLengthRange: vi.fn(),
+  setLengthRange: vi.fn(),
   setTarget: vi.fn(),
   resume: vi.fn(async () => {}),
 }));
@@ -20,6 +22,8 @@ vi.mock("../../src/cmd/notTargetEmit", () => ({
 }));
 vi.mock("../../src/media/videoChat", () => ({
   parseVideoChatTargetFlag: mocks.parseFlag,
+  parseVideoChatLengthRange: mocks.parseLengthRange,
+  setVideoChatLengthRange: mocks.setLengthRange,
   setVideoChatTarget: mocks.setTarget,
   resumeVideoChatIfPending: mocks.resume,
 }));
@@ -37,6 +41,7 @@ describe("videoChatTargetCommand", () => {
     mocks.parseFlag.mockImplementation((value?: string) =>
       value === "TRUE" ? true : value === "FALSE" ? false : undefined,
     );
+    mocks.parseLengthRange.mockReturnValue(undefined);
     mocks.setTarget.mockImplementation((id: string, enabled: boolean) => {
       const client = mocks.clientState.client[id];
       if (!client) return false;
@@ -130,6 +135,70 @@ describe("videoChatTargetCommand", () => {
     expect(mocks.resume).not.toHaveBeenCalled();
     expect(mocks.stringEmit).toHaveBeenCalledWith(
       "VIDEOCHAT: client is not registered",
+      true,
+      "c3",
+    );
+  });
+
+  test("VIDEOCHAT <min>-<max> は録画長の範囲を設定して表示する", () => {
+    mocks.parseLengthRange.mockReturnValue({
+      ok: true,
+      minMs: 500,
+      maxMs: 2500,
+    });
+
+    videoChatTargetCommand(["0.5-2.5"], undefined, "c1");
+
+    expect(mocks.setLengthRange).toHaveBeenCalledWith(500, 2500);
+    expect(mocks.notTargetEmit).toHaveBeenCalledWith("c1", ["c1", "c2", "c3"]);
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT LENGTH: 0.5-2.5s",
+      true,
+      "c1",
+    );
+    expect(mocks.setTarget).not.toHaveBeenCalled();
+    expect(mocks.resume).not.toHaveBeenCalled();
+  });
+
+  test("VIDEOCHAT の範囲指定で min>max はエラーを表示して状態を変えない", () => {
+    mocks.parseLengthRange.mockReturnValue({ ok: false, reason: "min>max" });
+
+    videoChatTargetCommand(["2-0.5"], undefined, "c1");
+
+    expect(mocks.setLengthRange).not.toHaveBeenCalled();
+    expect(mocks.notTargetEmit).not.toHaveBeenCalled();
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT: min > max",
+      true,
+      "c1",
+    );
+  });
+
+  test("VIDEOCHAT の範囲指定が不正ならエラーを表示する", () => {
+    mocks.parseLengthRange.mockReturnValue({ ok: false, reason: "invalid" });
+
+    videoChatTargetCommand(["0.5-abc"], undefined, "c1");
+
+    expect(mocks.setLengthRange).not.toHaveBeenCalled();
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT: invalid argument 0.5-abc",
+      true,
+      "c1",
+    );
+  });
+
+  test("番号指定の VIDEOCHAT 範囲指定は受け付けない", () => {
+    mocks.parseLengthRange.mockReturnValue({
+      ok: true,
+      minMs: 500,
+      maxMs: 2500,
+    });
+
+    videoChatTargetCommand(["0.5-2.5"], ["c1"], "c3");
+
+    expect(mocks.setLengthRange).not.toHaveBeenCalled();
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT: invalid argument 0.5-2.5",
       true,
       "c3",
     );

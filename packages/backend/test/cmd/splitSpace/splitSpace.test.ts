@@ -112,6 +112,16 @@ describe("splitSpace", () => {
     );
   });
 
+  it("VIDEOCHAT の範囲指定も引数と入力元を videoChatTargetCommand へ渡す", async () => {
+    await splitSpace(["VIDEOCHAT", "0.5-2.5"], "c1");
+
+    expect(videoChatTargetCommand).toHaveBeenCalledWith(
+      ["0.5-2.5"],
+      undefined,
+      "c1",
+    );
+  });
+
   it("HELP は引数なしで helpPrint を呼ぶ", async () => {
     await splitSpace(["HELP"], "c1");
 

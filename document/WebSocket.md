@@ -296,7 +296,7 @@ socketState.socket.on("connected", (data) => {
 | `playFaceDetectChatFromServer` | happy 表情の検出端末で、保持中の chat 用1チャンク（音声+映像）を再生 |
 | `playFaceDetectStreamFromServer` | fearful / surprised 表情の検出端末で、サーバーがランダム選択した `{ source }` の保存バッファを再生（同時に同じストリームを通常コマンドとして開始） |
 | `faceDetectStreamBufferFromServer` | 顔認識ON時に全端末へ届く各ストリーム（PLAYBACK/TIMELAPSE/EMPTY/アップロード等）の1バッファ。再生せずストリーム別に保存 |
-| `videoChatRequestFromServer` | VIDEOCHAT の録画要求 `{ sessionId, length, clip?, sampleRate?, tile?, key?, position? }`。`clip` があれば `sampleRate` (SAMPLERATE コマンドの VIDEOCHAT 値、既定 44100Hz。RANDOM RATE 有効時はリクエストごとに選ばれた実効値) に応じた速度で再生し、`length` ms 録画して `videoChatFromClient` で送信する。PROJECT モードで 0.3 倍速未満のときは `tile` + `key` + `position` 付きで TILE 再生する |
+| `videoChatRequestFromServer` | VIDEOCHAT の録画要求 `{ sessionId, length, maxLength?, clip?, sampleRate?, tile?, key?, position? }`。`clip` があれば `sampleRate` (SAMPLERATE コマンドの VIDEOCHAT 値、既定 44100Hz。RANDOM RATE 有効時はリクエストごとに選ばれた実効値) に応じた速度で再生し、`length` ms 録画して `videoChatFromClient` で送信する。`length` は `VIDEOCHAT <min>-<max>` (秒、下限 0.3 秒・上限 10 秒、既定 0.3〜1.0 秒) の範囲からクリップごとに選ばれ、`maxLength` はその設定時の最大 ms (フロントの再試行上限)。PROJECT モードで 0.3 倍速未満のときは `tile` + `key` + `position` 付きで TILE 再生する |
 | `videoChatMirrorFromServer` | PROJECT モード時の映像のみ再生 `{ sessionId, clip, sampleRate?, tile?, key?, position? }`。録画・送信は行わない。`tile` 付きなら TILE、なしなら全画面で映像のみ再生し音声は再生しない |
 | `videoChatStopFromServer` | 実行中の VIDEOCHAT の録画・再生（mirror を含む）を中断し、セッションを停止 |
 | `streamFromServer` | CHAT以外のストリームを受信して再生 |

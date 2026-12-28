@@ -2,8 +2,9 @@
 export type VideoChatContainerType = "webm" | "ogg";
 
 // 1クリップあたりの録画長の下限・上限 (ms)。
+// 下限は 300ms 固定。上限は VIDEOCHAT <min>-<max> で変更可能。
 export type VideoChatMinLengthMs = 300;
-export type VideoChatMaxLengthMs = 1000;
+export type VideoChatMaxLengthMs = number;
 
 // Redis のキューと端末間の中継で扱うクリップ。
 export type VideoChatClipType = {

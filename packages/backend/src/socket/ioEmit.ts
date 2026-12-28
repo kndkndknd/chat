@@ -361,6 +361,8 @@ export const videoChatRequestEmit = (
   data: {
     sessionId: string;
     length: number;
+    // VIDEOCHAT の設定済み最大録画長 (ms)。フロントの再試行上限に使う。
+    maxLength: number;
     clip?: VideoChatEmitClip;
     // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
     sampleRate?: number;

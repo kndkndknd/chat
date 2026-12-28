@@ -23,6 +23,8 @@ export type VideoChatTilePayload = {
 export type VideoChatRequestFromServer = {
   sessionId: string;
   length: number;
+  // VIDEOCHAT の設定済み最大録画長 (ms)。未指定時は従来の 1000ms を上限にする。
+  maxLength?: number;
   clip?: VideoChatClip;
   // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
   sampleRate?: number;
@@ -35,9 +37,10 @@ export type VideoChatMirrorFromServer = {
   sampleRate?: number;
 } & VideoChatTilePayload;
 
-// バックエンドの VIDEO_CHAT_MIN_LENGTH_MS と同じ初期値。
+// バックエンドの VIDEO_CHAT_MIN_LENGTH_MS と同じ最低値。
 // 空 Blob 等で失敗した場合はこの値を段階的に上げて再試行する。
 export const VIDEO_CHAT_MIN_LENGTH_MS: VideoChatMinLengthMs = 300;
+// maxLength が未指定（旧バックエンド）のときのフォールバック上限。
 export const VIDEO_CHAT_MAX_LENGTH_MS: VideoChatMaxLengthMs = 1000;
 export const VIDEO_CHAT_RETRY_STEP_MS = 100;
 
@@ -152,8 +155,15 @@ export async function handleVideoChatRequest(
       }
     }
 
+    const maxLength = Math.max(
+      VIDEO_CHAT_MIN_LENGTH_MS,
+      Number.isFinite(data.maxLength)
+        ? Math.floor(data.maxLength as number)
+        : VIDEO_CHAT_MAX_LENGTH_MS,
+    );
+    learnedMinLengthMs = Math.min(learnedMinLengthMs, maxLength);
     let length = Math.min(
-      VIDEO_CHAT_MAX_LENGTH_MS,
+      maxLength,
       Math.max(
         learnedMinLengthMs,
         Number.isFinite(data.length) ? Math.floor(data.length) : learnedMinLengthMs,
@@ -192,15 +202,15 @@ export async function handleVideoChatRequest(
       if (token !== processingToken) return;
 
       // 空 Blob や再生不能なクリップだった場合は最小長を上げて再試行する。
-      if (length >= VIDEO_CHAT_MAX_LENGTH_MS) {
+      if (length >= maxLength) {
         console.warn("[videoChat] failed to record a playable clip at max length");
         return;
       }
       learnedMinLengthMs = Math.min(
-        VIDEO_CHAT_MAX_LENGTH_MS,
+        maxLength,
         Math.max(learnedMinLengthMs, length) + VIDEO_CHAT_RETRY_STEP_MS,
       );
-      length = learnedMinLengthMs;
+      length = Math.min(maxLength, learnedMinLengthMs);
     }
 
     if (token !== processingToken) return;

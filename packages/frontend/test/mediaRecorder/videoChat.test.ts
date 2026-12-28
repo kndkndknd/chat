@@ -85,6 +85,52 @@ describe("mediaRecorder/videoChat", () => {
     );
   });
 
+  test("maxLength が 1000ms を超える場合は切り詰めずにその長さで録画する", async () => {
+    const mod = await loadModule();
+    mocks.recordAll.mockResolvedValue([makeRecording(4)]);
+
+    await mod.handleVideoChatRequest({
+      sessionId: "s1",
+      length: 2500,
+      maxLength: 2500,
+    });
+
+    expect(mocks.recordAll).toHaveBeenCalledWith(
+      mocks.streamState.stream,
+      2500,
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
+  test("再試行は maxLength を上限にし、上限に達したら成功した長さを超えて伸ばさない", async () => {
+    const mod = await loadModule();
+    mocks.recordAll
+      .mockResolvedValueOnce([makeRecording(0)])
+      .mockResolvedValueOnce([makeRecording(4)]);
+    mocks.isPlayableRecording.mockImplementation(
+      async (recording: { blob: Blob }) => recording.blob.size > 0,
+    );
+
+    await mod.handleVideoChatRequest({
+      sessionId: "s1",
+      length: 2400,
+      maxLength: 2500,
+    });
+
+    expect(mocks.recordAll).toHaveBeenNthCalledWith(
+      1,
+      mocks.streamState.stream,
+      2400,
+      expect.any(Object),
+    );
+    expect(mocks.recordAll).toHaveBeenNthCalledWith(
+      2,
+      mocks.streamState.stream,
+      2500,
+      expect.any(Object),
+    );
+  });
+
   test("clip 付きリクエストは再生しながら録画する", async () => {
     const mod = await loadModule();
     mocks.recordAll.mockResolvedValue([makeRecording(4)]);

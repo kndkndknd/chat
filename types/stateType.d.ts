@@ -99,6 +99,13 @@ export type sampleRateStateType = {
   };
 };
 
+export type videoChatStateType = {
+  lengthRange: {
+    minMs: number;
+    maxMs: number;
+  };
+};
+
 export type clientStateType = {
   client: {
     [key: string]: {

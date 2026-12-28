@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { clientState } from "../state";
+import { clientState, videoChatState } from "../state";
 import {
   videoChatMirrorEmit,
   videoChatRequestEmit,
@@ -34,9 +34,80 @@ export const getVideoChatPlaybackSampleRate = (): number =>
   normalizeVideoChatSampleRate(resolveEffectiveSampleRate("VIDEOCHAT")) ??
   VIDEO_CHAT_DEFAULT_SAMPLE_RATE;
 
-// 空・再生不能なクリップを避けるための最小録画長 (ms)。最大は 1000ms。
+// 空・再生不能なクリップを避けるための最小録画長 (ms)。範囲指定でもこれ未満は切り上げる。
 export const VIDEO_CHAT_MIN_LENGTH_MS: VideoChatMinLengthMs = 300;
-export const VIDEO_CHAT_MAX_LENGTH_MS: VideoChatMaxLengthMs = 1000;
+// VIDEOCHAT <min>-<max> 未指定時の最大録画長 (ms)。
+export const VIDEO_CHAT_DEFAULT_MAX_LENGTH_MS: VideoChatMaxLengthMs = 1000;
+// VIDEOCHAT <min>-<max> で指定できる最大録画長の上限 (ms)。
+export const VIDEO_CHAT_MAX_LENGTH_LIMIT_MS = 10000;
+
+export type VideoChatLengthRange = {
+  minMs: number;
+  maxMs: number;
+};
+
+export type VideoChatLengthRangeParseResult =
+  | { ok: true; minMs: number; maxMs: number; reason?: undefined }
+  | {
+      ok: false;
+      reason: "invalid" | "min>max";
+      minMs?: undefined;
+      maxMs?: undefined;
+    };
+
+const clampVideoChatLengthMs = (ms: number): number =>
+  Math.min(
+    VIDEO_CHAT_MAX_LENGTH_LIMIT_MS,
+    Math.max(VIDEO_CHAT_MIN_LENGTH_MS, Math.round(ms)),
+  );
+
+/**
+ * VIDEOCHAT <min>-<max> (秒、小数可) を ms の範囲へ変換する。
+ * "-" を含まない引数は範囲指定ではないため undefined を返し、
+ * 呼び出し側で TRUE/FALSE など既存の引数処理へフォールバックする。
+ */
+export const parseVideoChatLengthRange = (
+  value?: string,
+): VideoChatLengthRangeParseResult | undefined => {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed.includes("-")) return undefined;
+  const match = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(trimmed);
+  if (!match) return { ok: false, reason: "invalid" };
+
+  const minSec = Number(match[1]);
+  const maxSec = Number(match[2]);
+  if (!Number.isFinite(minSec) || !Number.isFinite(maxSec)) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (minSec > maxSec) return { ok: false, reason: "min>max" };
+
+  return {
+    ok: true,
+    minMs: clampVideoChatLengthMs(minSec * 1000),
+    maxMs: clampVideoChatLengthMs(maxSec * 1000),
+  };
+};
+
+const toStoredLengthMs = (value: unknown, fallback: number): number =>
+  typeof value === "number" && Number.isFinite(value)
+    ? clampVideoChatLengthMs(value)
+    : fallback;
+
+export const getVideoChatLengthRange = (): VideoChatLengthRange => {
+  const stored = videoChatState.lengthRange;
+  const minMs = toStoredLengthMs(stored?.minMs, VIDEO_CHAT_MIN_LENGTH_MS);
+  const maxMs = Math.max(
+    minMs,
+    toStoredLengthMs(stored?.maxMs, VIDEO_CHAT_DEFAULT_MAX_LENGTH_MS),
+  );
+  return { minMs, maxMs };
+};
+
+export const setVideoChatLengthRange = (minMs: number, maxMs: number): void => {
+  videoChatState.lengthRange.minMs = minMs;
+  videoChatState.lengthRange.maxMs = maxMs;
+};
 
 let activeSessionId: string | null = null;
 
@@ -52,10 +123,20 @@ const enqueueTask = (task: () => Promise<void>): Promise<void> => {
   return run;
 };
 
-export const randomVideoChatLength = (): number => {
-  const span = VIDEO_CHAT_MAX_LENGTH_MS - VIDEO_CHAT_MIN_LENGTH_MS + 1;
-  return VIDEO_CHAT_MIN_LENGTH_MS + Math.floor(Math.random() * span);
+const buildVideoChatLengthPayload = (): {
+  length: number;
+  maxLength: number;
+} => {
+  const { minMs, maxMs } = getVideoChatLengthRange();
+  const span = maxMs - minMs + 1;
+  return {
+    length: minMs + Math.floor(Math.random() * span),
+    maxLength: maxMs,
+  };
 };
+
+export const randomVideoChatLength = (): number =>
+  buildVideoChatLengthPayload().length;
 
 // 対象は videoChatTarget:true の端末。接続時の既定値は stream と同じ。
 // projection 等も含み、送信元自身も除外しない。
@@ -130,7 +211,7 @@ export const startVideoChat = async (): Promise<boolean> => {
 
   videoChatRequestEmit(target, {
     sessionId,
-    length: randomVideoChatLength(),
+    ...buildVideoChatLengthPayload(),
   });
   return true;
 };
@@ -195,7 +276,7 @@ const relayVideoChatClip = async (
     }
     videoChatRequestEmit(target, {
       sessionId,
-      length: randomVideoChatLength(),
+      ...buildVideoChatLengthPayload(),
       clip,
       sampleRate,
     });
@@ -218,7 +299,7 @@ const relayVideoChatClip = async (
     // 0.3倍速以上: 非 project 端末で音声＋映像、project 端末は映像のみ TILE。
     videoChatRequestEmit(target, {
       sessionId,
-      length: randomVideoChatLength(),
+      ...buildVideoChatLengthPayload(),
       clip,
       sampleRate,
     });
@@ -232,7 +313,7 @@ const relayVideoChatClip = async (
   // ランダムな非 project 端末は映像のみ全画面。
   videoChatRequestEmit(target, {
     sessionId,
-    length: randomVideoChatLength(),
+    ...buildVideoChatLengthPayload(),
     clip,
     sampleRate,
     ...tile,
