@@ -33,4 +33,5 @@ export const helpList = {
     "指定ストリームの全画像を白抜きして置き換える。FACEMASK PLAYBACK / FACEMASK TIMELAPSE / FACEMASK <UPLOAD名> で実行する",
   VIDEOCHAT:
     "全stream端末で短い録画を中継し合うループをトグルする。実行中の再入力、STOP、STOP VIDEOCHAT で停止する (STOP VIDEOCHAT は他ストリーム・コマンドを止めない)。VIDEOCHAT TRUE / FALSE で入力端末を、<index> VIDEOCHAT TRUE / FALSE で番号指定端末を中継対象に追加 / 除外する。VIDEOCHAT <min>-<max> (秒、例: VIDEOCHAT 0.5-2.5) でランダムな録画長の範囲を変更する (下限 0.3 秒、上限 10 秒、既定 0.3-1.0 秒)",
+  BOW: "3D モデル（枝と馬の毛）の表示をトグルする。ROTATE BOW で Z 軸まわりの回転（60度/秒）を開始／停止する",
 };

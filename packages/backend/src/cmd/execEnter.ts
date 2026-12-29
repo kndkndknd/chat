@@ -9,7 +9,7 @@ import { m5State } from "../rotate/m5State";
 import { cmdList } from "../data";
 import { clientState, streamState, flagState } from "../state";
 import { quantizeCmd } from "../stream/quantize";
-import { stringEmit, emojiEmit, voiceEmit } from "../socket/ioEmit";
+import { stringEmit, emojiEmit, voiceEmit, bowEmit } from "../socket/ioEmit";
 import { toggleVideoChat } from "../media/videoChat";
 import { setMute } from "./mute";
 import { toggleFaceDetection } from "./faceDetectCommand";
@@ -76,6 +76,9 @@ export const execEnter = async (
   } else if (strings === "FUSEJI" || strings === "EMOJI") {
     flagState.emoji = !flagState.emoji;
     emojiEmit(flagState.emoji);
+  } else if (strings === "BOW") {
+    flagState.bow = !flagState.bow;
+    bowEmit(flagState.bow);
   } else if (strings === "LOOP") {
     console.log("LOOP");
     loopToggle();

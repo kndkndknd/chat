@@ -33,6 +33,7 @@ import {
   stopScenarioItsuki,
 } from "./scenario/scenarioItsuki";
 import { synthesizeVoice } from "./voice/synthesizeVoice";
+import { getBowModelGlb } from "./bow/model";
 
 // import { cors } from "cors";
 // const corsOptions = {
@@ -174,6 +175,23 @@ app.get("/api/voice", async function (req, res) {
   } catch (error) {
     console.log(error);
     res.status(500).json({ success: false, message: "Something went wrong" });
+  }
+});
+
+// BOW コマンドで表示する 3D モデル (GLB)。初回リクエスト時に写真から生成し、
+// 以後はプロセス内キャッシュを返す。
+app.get("/api/bow/model.glb", async function (req, res) {
+  try {
+    const glb = await getBowModelGlb();
+    res.setHeader("Content-Type", "model/gltf-binary");
+    res.setHeader("Content-Length", String(glb.byteLength));
+    res.setHeader("Cache-Control", "no-store");
+    res.send(glb);
+  } catch (error) {
+    console.error("BOW model generation failed:", error);
+    res
+      .status(500)
+      .json({ success: false, message: "Something went wrong" });
   }
 });
 

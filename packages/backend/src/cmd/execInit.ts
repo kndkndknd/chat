@@ -2,7 +2,7 @@ import { initRedis } from "../redis/initRedis";
 import { resetAllStates } from "../redis/stateRedis";
 import { streamsRedis } from "../redis/streamsRedis";
 import { restoreStreamListFromKeys } from "../stream/restoreStreamState";
-import { stringEmit, muteReqEmit } from "../socket/ioEmit";
+import { stringEmit, muteReqEmit, bowEmit, bowRotateEmit } from "../socket/ioEmit";
 import { stopAllTorches } from "./execTorch";
 import { ioState } from "../state/states/ioState";
 import { cmdState } from "../state/states/cmdState";
@@ -35,6 +35,8 @@ export const execInit = async (): Promise<boolean> => {
     // 初期値へ戻したゲイン / ミュートを接続中の端末へ同期する。
     ioState.io?.emit("gainFromServer", cmdState.GAIN);
     muteReqEmit(flagState.mute);
+    bowEmit(flagState.bow);
+    bowRotateEmit(flagState.bowRotating);
 
     // 初期化で bpmState が作り直されるため、接続中端末のライトを消す。
     stopAllTorches();

@@ -25,6 +25,7 @@ import {
 } from "../../../types";
 import { emojiState, erasePrint, textPrint, showImage, flickering, drawTile, clearTiles } from "./canvasEvent";
 import { stopCmd, cmdFromServer } from "./cmd";
+import { setBowVisible, setBowRotating } from "./bow/bowLayer";
 import { quantizeFromServer, playPendingQuantizeChunk } from "./quantize/quantizeFromServer";
 import { quantizeParamFromServer } from "./quantize/quantizeParamFromServer";
 import { chatReq, recordReqFromServer, streamPlay, playAudioStream, playFaceDetectBuffer, playFaceDetectStreamBuffer } from "./stream";
@@ -235,6 +236,14 @@ export const socket = (): void => {
   socketState.socket.on("erasePrintFromServer", () => {
     // erasePrint(stx, strCnvs)
     erasePrint();
+  });
+
+  socketState.socket.on("bowFromServer", (data: { visible?: boolean }) => {
+    setBowVisible(Boolean(data?.visible));
+  });
+
+  socketState.socket.on("bowRotateFromServer", (data: { rotating?: boolean }) => {
+    setBowRotating(Boolean(data?.rotating));
   });
 
   // TILEモード: 投影先の全タイルを消去する。

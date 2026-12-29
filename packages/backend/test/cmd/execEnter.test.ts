@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   voiceEmit: vi.fn(),
   stringEmit: vi.fn(),
   emojiEmit: vi.fn(),
+  bowEmit: vi.fn(),
   torchCmdEmit: vi.fn(),
   portamentChange: vi.fn(),
   sampleRateChange: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock("../../src/socket/ioEmit", () => ({
   cmdEmit: vi.fn(),
   emitChangeBPM: vi.fn(),
   emojiEmit: mocks.emojiEmit,
+  bowEmit: mocks.bowEmit,
   erasePrintEmit: mocks.erasePrintEmit,
   loopClearEmit: vi.fn(),
   loopToggleEmit: vi.fn(),
@@ -106,6 +108,7 @@ describe("execEnter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     flagState.emoji = false;
+    flagState.bow = false;
     clientState.client = {};
     clientState.sinewaveClient = [];
     Object.values(streamState.filter).forEach((filter) => {
@@ -158,6 +161,18 @@ describe("execEnter", () => {
     await execEnter("EMOJI", "c1");
     expect(flagState.emoji).toBe(false);
     expect(mocks.emojiEmit).toHaveBeenCalledWith(false);
+  });
+
+  it("BOW はフラグを反転して表示状態を送信する", async () => {
+    flagState.bow = false;
+
+    await execEnter("BOW", "c1");
+    expect(flagState.bow).toBe(true);
+    expect(mocks.bowEmit).toHaveBeenCalledWith(true);
+
+    await execEnter("BOW", "c1");
+    expect(flagState.bow).toBe(false);
+    expect(mocks.bowEmit).toHaveBeenCalledWith(false);
   });
 
   it("MUTE / UNMUTE は setMute へ渡す", async () => {

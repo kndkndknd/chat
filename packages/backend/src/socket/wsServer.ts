@@ -63,6 +63,8 @@ import {
   muteReqEmit,
   noiseCancelEmit,
   erasePrintEmit,
+  bowEmit,
+  bowRotateEmit,
 } from "./ioEmit";
 import { handleProjectClientDisconnect } from "../project/projectCommand";
 import {
@@ -154,6 +156,9 @@ export const wsServer = (
             handleSttClientConnect(id);
             // クライアント個別の NOISECANCEL 状態を接続時に同期する。
             noiseCancelEmit(clientState.client[id]?.noiseCancel ?? false, id);
+            // BOW モデル表示・回転状態を接続時に同期する。
+            bowEmit(flagState.bow, id);
+            bowRotateEmit(flagState.bowRotating, id);
           } else {
             console.log("connectFromClient failed");
           }

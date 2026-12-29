@@ -158,6 +158,12 @@ describe("receiveEnter", () => {
     expect(execEnter).toHaveBeenCalledWith("FACEDETECT", "c1");
   });
 
+  it("BOW を execEnter へ渡す", async () => {
+    await receiveEnter("BOW", "c1");
+
+    expect(execEnter).toHaveBeenCalledWith("BOW", "c1");
+  });
+
   it("VIDEOCHAT を execEnter へ渡す", async () => {
     await receiveEnter("VIDEOCHAT", "c1");
 

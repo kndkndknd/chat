@@ -16,6 +16,7 @@ const {
   whisperCommand,
   videoChatTargetCommand,
   setAllFaceDetection,
+  toggleBowRotating,
 } = vi.hoisted(() => ({
   fadeCmd: vi.fn(),
   execChangeBPM: vi.fn(),
@@ -32,6 +33,7 @@ const {
   whisperCommand: vi.fn(),
   videoChatTargetCommand: vi.fn(),
   setAllFaceDetection: vi.fn(),
+  toggleBowRotating: vi.fn(),
 }));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
@@ -59,6 +61,7 @@ vi.mock("../../../src/cmd/videoChatTarget", () => ({ videoChatTargetCommand }));
 vi.mock("../../../src/cmd/faceDetectCommand", () => ({
   setAllFaceDetection,
 }));
+vi.mock("../../../src/cmd/bowCommand", () => ({ toggleBowRotating }));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
 import { ioState } from "../../../src/state/states/ioState";
@@ -186,6 +189,12 @@ describe("splitSpace", () => {
     expect(ioState.io?.emit).toHaveBeenCalledWith("timelapseFromServer", {
       cmd: "TRUE",
     });
+  });
+
+  it("ROTATE BOW は BOW の回転をトグルする", async () => {
+    await splitSpace(["ROTATE", "BOW"], "c1");
+
+    expect(toggleBowRotating).toHaveBeenCalledTimes(1);
   });
 
   it("FACEMASK PLAYBACK は専用ハンドラへ渡す", async () => {

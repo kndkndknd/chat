@@ -8,4 +8,6 @@ export const flagState = createPersistedState<flagStateType>("flagState", {
   vosk: true,
   scenario: true,
   mute: false,
+  bow: false,
+  bowRotating: false,
 });

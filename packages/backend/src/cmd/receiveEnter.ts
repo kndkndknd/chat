@@ -108,6 +108,7 @@ export const receiveEnter = async (
     strings === "HALF" ||
     strings === "FUSEJI" ||
     strings === "EMOJI" ||
+    strings === "BOW" ||
     strings === "LOOP" ||
     strings === "MUTE" ||
     strings === "UNMUTE"

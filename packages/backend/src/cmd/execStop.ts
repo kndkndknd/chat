@@ -15,6 +15,7 @@ import {
   releaseFaceDetectTarget,
 } from "../scenario/faceDetectOwnership";
 import { stopVideoChat } from "../media/videoChat";
+import { stopBowRotating } from "./bowCommand";
 
 
 export const execStop = (
@@ -51,6 +52,8 @@ export const execStop = (
 
   // VIDEOCHAT のループも停止し、キューをクリアする。
   stopVideoChat();
+  // BOW モデルの回転も停止する。
+  stopBowRotating();
 
   wholeParams.targetArr = [];
   currentState.WHOLE = false;

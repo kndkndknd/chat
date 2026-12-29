@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   restoreStreamListFromKeys: vi.fn(),
   stringEmit: vi.fn(),
   muteReqEmit: vi.fn(),
+  bowEmit: vi.fn(),
+  bowRotateEmit: vi.fn(),
   stopAllTorches: vi.fn(),
 }));
 
@@ -39,6 +41,8 @@ vi.mock("../../src/stream/restoreStreamState", () => ({
 vi.mock("../../src/socket/ioEmit", () => ({
   stringEmit: mocks.stringEmit,
   muteReqEmit: mocks.muteReqEmit,
+  bowEmit: mocks.bowEmit,
+  bowRotateEmit: mocks.bowRotateEmit,
 }));
 
 import { execInit } from "../../src/cmd/execInit";
@@ -89,6 +93,8 @@ describe("execInit", () => {
 
     expect(emit).toHaveBeenCalledWith("gainFromServer", cmdState.GAIN);
     expect(mocks.muteReqEmit).toHaveBeenCalledWith(flagState.mute);
+    expect(mocks.bowEmit).toHaveBeenCalledWith(flagState.bow);
+    expect(mocks.bowRotateEmit).toHaveBeenCalledWith(flagState.bowRotating);
     expect(mocks.stopAllTorches).toHaveBeenCalledTimes(1);
   });
 
