@@ -108,6 +108,22 @@ export const emitChangeBPM = (bpm: number, targetArr: string[], sourceArr: strin
   }
 };
 
+export const bowEmit = (visible: boolean, target?: string) => {
+  if (target === undefined) {
+    ioState?.io.emit("bowFromServer", { visible });
+  } else {
+    ioState?.io.to(target).emit("bowFromServer", { visible });
+  }
+};
+
+export const bowRotateEmit = (rotating: boolean, target?: string) => {
+  if (target === undefined) {
+    ioState?.io.emit("bowRotateFromServer", { rotating });
+  } else {
+    ioState?.io.to(target).emit("bowRotateFromServer", { rotating });
+  }
+};
+
 export const emojiEmit = (state: boolean, target?: string) => {
   if (target === undefined) {
     ioState?.io.emit("emojiFromServer", {

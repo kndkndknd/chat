@@ -51,6 +51,7 @@ pnpm workspace（`packages/*`）です。
 | `REMOVE_FACE_CONCURRENCY` | `1` | 同時に起動するSwiftプロセス数。`FACEMASK` は逐次実行するため通常は1。 |
 | `REMOVE_FACE_MAX_QUEUE` | `4` | Swift処理の待ち行列上限。 |
 | `STT_ENABLED_DEFAULT` | `false` | 接続時の STT 既定状態（backend）。 |
+| `BOW_PHOTO` | 未設定 | `BOW` の 3D モデル生成に使う写真パス（既定 `packages/backend/assets/bow/93203137.jpg`）。 |
 | `STT_BRIDGE_TOKEN` | 未設定 | bridge 接続の任意共有トークン（backend / bridge 共通。未設定なら認証なし）。 |
 | `WHISPER_SERVER_URL` | `http://127.0.0.1:8080/inference` | whisper-server の推論 API（bridge）。 |
 | `WHISPER_BACKEND_WS_URL` | `wss://127.0.0.1:8888/ws` | bridge が接続する backend の WS URL。 |
@@ -191,6 +192,8 @@ pnpm install
 | `RANDOM` | PLAYBACK / UPLOAD の再生順をランダム化。 |
 | `TWICE` / `HALF` | 現在のサイン波周波数を 2 倍 / 1/2。 |
 | `FUSEJI` / `EMOJI` | emoji 表示フラグをトグル。 |
+| `BOW` | 3D モデル（枝と馬の毛）の表示を全端末でトグル。表示中はドラッグで回転、ホイールでズームできる。 |
+| `ROTATE BOW` | BOW モデルを Z 軸まわりに 60度/秒で回転開始／停止する。`STOP` でも停止する。 |
 | `FILTER` | 全ストリームの filter フラグをトグル。 |
 | `QUANTIZE` | クオンタイズを実行。`EMPTY` や `UPLOAD` で追加されたストリームも対象。 |
 
@@ -281,6 +284,7 @@ pnpm install
 | GET | `/vosk` | `static/html/vosk.html` を返す。 |
 | GET | `/rotate` | `static/html/rotate.html` を返す。 |
 | GET | `/api/voice` | VOICE 読み上げ用の WAV を macOS の `say` で生成（`text` / `lang`）。 |
+| GET | `/api/bow/model.glb` | `BOW` コマンドで表示する 3D モデル（GLB）。初回リクエスト時に固定写真から生成してキャッシュ。 |
 | GET | `/:name` | 任意パスを `index.html` にフォールバック。 |
 | POST | `/api/scenario` | `scenarioItsuki` を起動（実行中なら停止して再起動）。 |
 | POST | `/api/clear-buffer` | Redis の streamBuffer をクリア（`body.stream` 省略時は `CHAT/EMPTY/KICK/SNARE/HAT` 以外）。 |

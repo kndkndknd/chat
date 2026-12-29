@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   stopEmit: vi.fn(),
   voiceEmit: vi.fn(),
   stopVideoChat: vi.fn(),
+  stopBowRotating: vi.fn(),
   clearLoop: vi.fn(),
   clearPlaybackFilter: vi.fn(),
   wholeParams: { targetArr: [] as string[] },
@@ -62,6 +63,9 @@ vi.mock("../../src/stream/playbackFilter", () => ({
 vi.mock("../../src/media/videoChat", () => ({
   stopVideoChat: mocks.stopVideoChat,
 }));
+vi.mock("../../src/cmd/bowCommand", () => ({
+  stopBowRotating: mocks.stopBowRotating,
+}));
 vi.mock("../../src/data/list/wholeParams", () => ({
   wholeParams: mocks.wholeParams,
 }));
@@ -113,6 +117,7 @@ describe("execStop の顔認識所有権", () => {
     ownFaceDetectSinewave("c2", "c2", 880);
 
     execStop("c1", "ALL");
+    expect(mocks.stopBowRotating).toHaveBeenCalledTimes(1);
 
     // c1 の所有権は解除されているので失敗しても c2 に影響しない
     receiveFaceDetectStatus("c1", false);

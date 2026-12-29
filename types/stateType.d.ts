@@ -198,6 +198,8 @@ export type flagStateType = {
   vosk: boolean;
   scenario: boolean;
   mute: boolean;
+  bow: boolean;
+  bowRotating: boolean;
 };
 
 export type arduinoStateType = {

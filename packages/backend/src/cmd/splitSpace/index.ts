@@ -63,6 +63,7 @@ import { splitModulation } from "./splitModulation";
 import { splitArduino } from "./splitArduino";
 import { splitVoskCmd } from "./splitVoskCmd";
 import { splitRotate } from "./splitRotate";
+import { toggleBowRotating } from "../bowCommand";
 import { splitToPostgres } from "./splitToPostgres";
 import { splitPlaybackWithIndex } from "./splitPlaybackWithIndex";
 import { clearPlaybackFilter } from "../../stream/playbackFilter";
@@ -471,6 +472,12 @@ export const splitSpace = async (
     } else {
       recordAsOtherEmit(stringArr[2]);
     }
+  } else if (
+    stringArr.length === 2 &&
+    stringArr[0] === "ROTATE" &&
+    stringArr[1] === "BOW"
+  ) {
+    toggleBowRotating();
   } else if (stringArr[0] === "ROTATE") {
     splitRotate("rotation", stringArr.splice(1));
   } else if (stringArr[0] === "SCENARIO" || stringArr[0] === "START") {
