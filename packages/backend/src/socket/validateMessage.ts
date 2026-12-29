@@ -1,5 +1,13 @@
 import { streamList } from "../data";
 import { GAIN_MAX, GAIN_MIN, isGainKey } from "../cmd/gainValue";
+import {
+  isVideoChatContainer,
+  MAX_VIDEO_CHAT_BYTES,
+} from "../redis/videoChatRedis";
+import type {
+  MaxFaceDetectFaces,
+  VideoChatUploadDataType,
+} from "../../../../types";
 
 const MAX_SOURCE_LENGTH = 128;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
@@ -32,6 +40,8 @@ export type ConnectData = {
   width?: number;
   height?: number;
   isMobile?: boolean;
+  torchSupported?: boolean;
+  sttToken?: string;
 };
 
 export const isConnectData = (value: unknown): value is ConnectData =>
@@ -40,7 +50,50 @@ export const isConnectData = (value: unknown): value is ConnectData =>
   (value.clientMode === undefined || typeof value.clientMode === "string") &&
   isOptionalNumber(value.width) &&
   isOptionalNumber(value.height) &&
-  (value.isMobile === undefined || typeof value.isMobile === "boolean");
+  (value.isMobile === undefined || typeof value.isMobile === "boolean") &&
+  (value.torchSupported === undefined ||
+    typeof value.torchSupported === "boolean") &&
+  (value.sttToken === undefined || typeof value.sttToken === "string");
+
+export type SttToggleData = { enabled: boolean };
+
+export const isSttToggleData = (value: unknown): value is SttToggleData =>
+  isRecord(value) && typeof value.enabled === "boolean";
+
+export type SttAudioData = {
+  audio: ArrayBuffer;
+  sampleRate: number;
+};
+
+const MAX_SAMPLE_RATE = 192000;
+
+export const isSttAudioData = (value: unknown): value is SttAudioData =>
+  isRecord(value) &&
+  isArrayBuffer(value.audio) &&
+  value.audio.byteLength > 0 &&
+  value.audio.byteLength <= MAX_AUDIO_BYTES &&
+  value.audio.byteLength % Float32Array.BYTES_PER_ELEMENT === 0 &&
+  isFiniteNumber(value.sampleRate) &&
+  value.sampleRate > 0 &&
+  value.sampleRate <= MAX_SAMPLE_RATE;
+
+export type SttResultData = {
+  clientId: string;
+  text: string;
+  t?: number;
+};
+
+const MAX_STT_TEXT_LENGTH = 4096;
+
+export const isSttResultData = (value: unknown): value is SttResultData =>
+  isRecord(value) &&
+  typeof value.clientId === "string" &&
+  value.clientId.length > 0 &&
+  value.clientId.length <= MAX_SOURCE_LENGTH &&
+  typeof value.text === "string" &&
+  value.text.length > 0 &&
+  value.text.length <= MAX_STT_TEXT_LENGTH &&
+  (value.t === undefined || isFiniteNumber(value.t));
 
 export type ChatData = {
   source: string;
@@ -114,6 +167,27 @@ export const isMediaUploadData = (value: unknown): boolean =>
   typeof value.mimeType === "string" &&
   isArrayBuffer(value.blob);
 
+export type VideoChatUploadData = VideoChatUploadDataType;
+
+const MAX_VIDEO_CHAT_SESSION_ID_LENGTH = 128;
+const MAX_MIME_TYPE_LENGTH = 128;
+
+export const isVideoChatUploadData = (
+  value: unknown,
+): value is VideoChatUploadData =>
+  isRecord(value) &&
+  typeof value.sessionId === "string" &&
+  value.sessionId.length > 0 &&
+  value.sessionId.length <= MAX_VIDEO_CHAT_SESSION_ID_LENGTH &&
+  typeof value.container === "string" &&
+  isVideoChatContainer(value.container) &&
+  typeof value.mimeType === "string" &&
+  value.mimeType.length > 0 &&
+  value.mimeType.length <= MAX_MIME_TYPE_LENGTH &&
+  isArrayBuffer(value.blob) &&
+  value.blob.byteLength > 0 &&
+  value.blob.byteLength <= MAX_VIDEO_CHAT_BYTES;
+
 export type WholeData = {
   audio: ArrayBuffer;
   video: string;
@@ -133,11 +207,67 @@ export const isWholeData = (value: unknown): value is WholeData =>
   value.bufferSize > 0 &&
   value.bufferSize <= MAX_BUFFER_SIZE;
 
-export const isFaceDetectData = (value: unknown): boolean =>
+export type FaceDetectFace = {
+  trackId?: number;
+  x: number;
+  y?: number;
+  width: number;
+  height: number;
+  expression: string;
+  score?: number;
+};
+
+export type FaceDetectData = {
+  faces?: FaceDetectFace[];
+  // 旧形式（単一顔）との互換用
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  expression?: string;
+};
+
+export type FaceDetectStatusData = { detected: boolean };
+
+export const isFaceDetectStatusData = (
+  value: unknown,
+): value is FaceDetectStatusData =>
+  isRecord(value) && typeof value.detected === "boolean";
+
+export const MAX_FACE_DETECT_FACES: MaxFaceDetectFaces = 8;
+
+const isFaceDetectFace = (value: unknown): value is FaceDetectFace =>
   isRecord(value) &&
   isFiniteNumber(value.x) &&
+  (value.y === undefined || isFiniteNumber(value.y)) &&
   isFiniteNumber(value.width) &&
-  isFiniteNumber(value.height);
+  value.width > 0 &&
+  isFiniteNumber(value.height) &&
+  value.height > 0 &&
+  typeof value.expression === "string" &&
+  (value.trackId === undefined ||
+    (isFiniteNumber(value.trackId) && Number.isInteger(value.trackId))) &&
+  (value.score === undefined || isFiniteNumber(value.score));
+
+export const isFaceDetectData = (value: unknown): value is FaceDetectData => {
+  if (!isRecord(value)) return false;
+
+  if (value.faces !== undefined) {
+    return (
+      Array.isArray(value.faces) &&
+      value.faces.length > 0 &&
+      value.faces.length <= MAX_FACE_DETECT_FACES &&
+      value.faces.every(isFaceDetectFace)
+    );
+  }
+
+  return (
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.width) &&
+    isFiniteNumber(value.height) &&
+    typeof value.expression === "string"
+  );
+};
 
 export type RelayRegisterData = { role: "sender" | "receiver" };
 

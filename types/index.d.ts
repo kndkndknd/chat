@@ -8,6 +8,7 @@ import {
   gainStateType,
   glitchStateType,
   sampleRateStateType,
+  videoChatStateType,
   // quantizeStateType,
   currentStateType,
   previousStateType,
@@ -32,6 +33,18 @@ import {
   wholeStreamOption,
   wholeCmdExceptSinewaveOption
 } from "./wholeOption";
+import {
+  MaxFaceDetectFaces,
+  FaceDetectStreamBufferType,
+} from "./faceDetectType";
+import {
+  VideoChatContainerType,
+  VideoChatMinLengthMs,
+  VideoChatMaxLengthMs,
+  VideoChatClipType,
+  VideoChatUploadDataType,
+} from "./videoChatType";
+import { TorchCommand, TorchMode } from "./torchType";
 
 
 export {
@@ -49,6 +62,7 @@ export {
   gainStateType,
   glitchStateType,
   sampleRateStateType,
+  videoChatStateType,
   // quantizeStateType,
   frontQuantizeStateType,
   currentStateType,
@@ -66,5 +80,14 @@ export {
   wholeCmdOption,
   wholeSinewaveOption,
   wholeStreamOption,
-  wholeCmdExceptSinewaveOption
+  wholeCmdExceptSinewaveOption,
+  MaxFaceDetectFaces,
+  FaceDetectStreamBufferType,
+  VideoChatContainerType,
+  VideoChatMinLengthMs,
+  VideoChatMaxLengthMs,
+  VideoChatClipType,
+  VideoChatUploadDataType,
+  TorchCommand,
+  TorchMode
 };

@@ -3,11 +3,12 @@ import * as Https from "https";
 import * as Http from "http";
 
 import { buffStateType, gainStateType } from "../../../../types";
-import { currentState, flagState } from "../state";
+import { currentState, flagState, clientState } from "../state";
 import {
   isChatData,
   isConnectData,
   isFaceDetectData,
+  isFaceDetectStatusData,
   isGainData,
   isMediaUploadData,
   isIceCandidate,
@@ -15,13 +16,18 @@ import {
   isRelayRegisterData,
   isResizeData,
   isSdpDescription,
+  isSttAudioData,
+  isSttResultData,
+  isSttToggleData,
   isStreamReqData,
+  isVideoChatUploadData,
   isWholeData,
   isWorkletData,
 } from "./validateMessage";
 import { chatReceive } from "../stream/chatReceive";
 import { charProcess } from "../cmd/charProcess";
 import { execStream } from "../stream/execStream";
+import { resolvePlaybackRequest } from "../stream/resolvePlaybackRequest";
 import { ioState } from "../state/states/ioState";
 import {
   connectFromClient,
@@ -30,9 +36,15 @@ import {
 import { removeClientState } from "../clientSetting/disconnectFromClient";
 import { emitClientSettings } from "../clientSetting/clientSettingsEmit";
 import { countersRedis } from "../redis/streamsRedis";
-import { faceDetectScenario } from "../scenario/faceDetectScenario";
+import { broadcastFaceDetectStreams } from "../stream/faceDetectStreams";
+import { branchFaceExpression } from "../scenario/faceExpressionBranch";
+import {
+  receiveFaceDetectStatus,
+  resetFaceDetectFailures,
+} from "../scenario/faceDetectOwnership";
 import { workletBufferFromClient } from "../stream/audioWorklet/workletBufferFromClient";
 import { mediaUploadFromClient } from "../media/mediaUploadFromClient";
+import { handleVideoChatUpload } from "../media/videoChat";
 import { getVideoBuffer } from "../media/videoBufferStore";
 import { receiveWholeReq } from "../stream/receiveWholeReq";
 import { gainFromClient, gainReqFromClient } from "../cmd/gainFromClient";
@@ -45,7 +57,23 @@ import {
   handleRelayDisconnect,
 } from "../relay";
 import { IoFacade } from "./IoFacade";
-import { stringEmit, videoBufferEmit, muteReqEmit, erasePrintEmit } from "./ioEmit";
+import {
+  stringEmit,
+  videoBufferEmit,
+  muteReqEmit,
+  noiseCancelEmit,
+  erasePrintEmit,
+} from "./ioEmit";
+import { handleProjectClientDisconnect } from "../project/projectCommand";
+import {
+  handleSttAudio,
+  handleSttClientConnect,
+  handleSttDisconnect,
+  handleSttResult,
+  handleSttToggle,
+  isSttBridgeConnect,
+  registerSttBridge,
+} from "../stt/handlers";
 
 let strings = "";
 
@@ -109,14 +137,56 @@ export const wsServer = (
             console.warn("invalid connectFromClient data:", id);
             break;
           }
+          // whisper-bridge は通常クライアントではなく疑似 STT クライアントとして扱う。
+          if (isSttBridgeConnect(data)) {
+            if (!registerSttBridge(data, id)) {
+              console.warn("stt bridge auth failed:", id);
+              ws.close(1008, "unauthorized");
+            }
+            break;
+          }
           const result = connectFromClient(data, id, ipAddress);
           if (result) {
             ws.send(JSON.stringify({ type: "debugFromServer" }));
             emitClientSettings(id);
             // 接続直後の同期を取りこぼしても、初期化完了後の登録時に再送する。
             muteReqEmit(flagState.mute, id);
+            handleSttClientConnect(id);
+            // クライアント個別の NOISECANCEL 状態を接続時に同期する。
+            noiseCancelEmit(clientState.client[id]?.noiseCancel ?? false, id);
           } else {
             console.log("connectFromClient failed");
+          }
+          break;
+        }
+
+        case "sttToggleFromClient": {
+          if (!isSttToggleData(data)) {
+            console.warn("invalid sttToggleFromClient data:", id);
+            break;
+          }
+          if (!handleSttToggle(id, data)) {
+            console.warn("sttToggleFromClient from unregistered client:", id);
+          }
+          break;
+        }
+
+        case "sttAudioFromClient": {
+          if (!isSttAudioData(data)) {
+            console.warn("invalid sttAudioFromClient data:", id);
+            break;
+          }
+          handleSttAudio(id, data);
+          break;
+        }
+
+        case "sttResultFromClient": {
+          if (!isSttResultData(data)) {
+            console.warn("invalid sttResultFromClient data:", id);
+            break;
+          }
+          if (!handleSttResult(id, data)) {
+            console.warn("rejected sttResultFromClient:", id, data.clientId);
           }
           break;
         }
@@ -144,9 +214,15 @@ export const wsServer = (
             break;
           }
           console.log("debug chatFromClient", currentState.stream);
+          // PLAYBACK は録音した端末の index を保存する。クライアントから
+          // 送られた値は信用せず、接続中の clientState から補完する。
+          const recorderIndex = clientState.client[id]?.index;
           const buffer = {
             ...data,
             from: data.from ?? id,
+            ...(data.source === "PLAYBACK" && recorderIndex !== undefined
+              ? { recorderIndex }
+              : {}),
           } as buffStateType;
           await chatReceive(buffer);
           break;
@@ -166,7 +242,29 @@ export const wsServer = (
           }
           console.log(source, "index:", index);
           if (currentState.stream[source]) {
-            await execStream(source, id, undefined, index);
+            if (source === "PLAYBACK") {
+              // フロントエンドは絞り込み条件を送らないため、開始時に
+              // サーバ側で決めた条件を継続要求へ引き継ぐ。
+              const request = resolvePlaybackRequest(id, index);
+              if (request === null) {
+                // 古い再生端末からの遅延要求。QUANTIZE 中は毎小節
+                // 要求が来るため、ここではログを出さずに捨てる。
+                break;
+              }
+              await execStream(
+                source,
+                id,
+                undefined,
+                request.recordIndex,
+                undefined,
+                request.recorderIndex,
+                { continuation: true },
+              );
+            } else {
+              await execStream(source, id, undefined, index, undefined, undefined, {
+                continuation: true,
+              });
+            }
           }
           break;
         }
@@ -199,6 +297,19 @@ export const wsServer = (
             console.error("mediaUploadFromClient failed:", err);
           }
           break;
+
+        case "videoChatFromClient": {
+          if (!isVideoChatUploadData(data)) {
+            console.warn("invalid videoChatFromClient data:", id);
+            break;
+          }
+          try {
+            await handleVideoChatUpload(data, id);
+          } catch (err) {
+            console.error("videoChatFromClient failed:", err);
+          }
+          break;
+        }
 
         // PLAYVIDEOBUFFER: 保持している直近の録画を要求元クライアントへ返す。
         case "videoBufferReqFromClient": {
@@ -265,11 +376,34 @@ export const wsServer = (
             console.warn("invalid faceDetectFromClient data:", id);
             break;
           }
-          console.log("faceDetectFromClient", data);
+          const faceCount = data.faces?.length ?? 1;
+          console.log("faceDetectFromClient", id, "faces:", faceCount, data);
+          resetFaceDetectFailures(id);
           countersRedis.increment("faceDetect").then((count) => {
             console.log("faceDetect count:", count);
           });
-          await faceDetectScenario(id);
+          // 顔認識ON時に全端末へ各ストリームの1バッファを送って保存させる。
+          // 表情検知時の再生指示より先に届くよう、分岐の前に送信する。
+          try {
+            await broadcastFaceDetectStreams();
+          } catch (err) {
+            console.error("faceDetectStreamBuffer broadcast failed:", err);
+          }
+          // faces がある場合は代表顔（面積最大 = 先頭）の表情を使う。
+          // 旧形式（faces なし）はトップレベルの expression を使う。
+          const expression = data.faces?.[0]?.expression ?? data.expression;
+          void branchFaceExpression(expression, id).catch((err) => {
+            console.error("branchFaceExpression failed:", err);
+          });
+          break;
+        }
+
+        case "faceDetectStatusFromClient": {
+          if (!isFaceDetectStatusData(data)) {
+            console.warn("invalid faceDetectStatusFromClient data:", id);
+            break;
+          }
+          receiveFaceDetectStatus(id, data.detected);
           break;
         }
 
@@ -347,7 +481,9 @@ export const wsServer = (
       console.log("disconnect:", id);
       facade.removeClient(id);
       handleRelayDisconnect(id);
+      handleSttDisconnect(id);
       removeClientState(id);
+      handleProjectClientDisconnect();
     });
   });
 

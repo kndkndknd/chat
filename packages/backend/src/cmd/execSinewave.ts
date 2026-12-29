@@ -2,6 +2,7 @@ import { cmdEmit } from "../socket/ioEmit";
 // import { notTargetEmit } from "./notTargetEmit";
 import { pickupCmdTarget } from "./pickupCmdTarget";
 import { currentState, previousState, clientState, cmdState } from "../state";
+import { releaseFaceDetectSinewave } from "../scenario/faceDetectOwnership";
 
 export const execSinewave = (
   frequencyStr: number,
@@ -38,6 +39,10 @@ export const execSinewave = (
   console.log("targetArr", targetIdArr);
   console.log("client", clientState.client);
   console.log("cmdClient", clientState.cmdClient);
+
+  targetIdArr.forEach((id) => {
+    releaseFaceDetectSinewave(id);
+  });
 
   targetIdArr.forEach((id) => {
     console.log("id", id);

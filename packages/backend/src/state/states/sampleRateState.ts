@@ -7,12 +7,15 @@ export const sampleRateState = createPersistedState<sampleRateStateType>("sample
     PLAYBACK: 44100,
     TIMELAPSE: 44100,
     EMPTY: 44100,
+    // VIDEOCHAT の再生速度・ピッチに使う SAMPLERATE の基準値。
+    VIDEOCHAT: 44100,
   },
   randomrate: {
-    CHAT: true,
-    PLAYBACK: true,
-    TIMELAPSE: true,
+    CHAT: false,
+    PLAYBACK: false,
+    TIMELAPSE: false,
     EMPTY: false,
+    VIDEOCHAT: false,
   },
   randomratemode: "random",
   randomratekey: "A",
@@ -21,6 +24,7 @@ export const sampleRateState = createPersistedState<sampleRateStateType>("sample
     PLAYBACK: { min: 4000, max: 132300 },
     TIMELAPSE: { min: 4000, max: 132300 },
     EMPTY: { min: 4000, max: 132300 },
+    VIDEOCHAT: { min: 4000, max: 132300 },
   },
   randomratenote: {
     CHAT: false,

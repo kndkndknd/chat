@@ -1,5 +1,6 @@
 import { redis } from "./client";
 import { buffStateType } from "../../../../types";
+import { getMaskedBaseStream } from "../faceMask/streamName";
 
 const KEYS_SET = "streams:keys";
 
@@ -9,8 +10,61 @@ export function buffKey(name: string) {
 export function indexKey(name: string) {
   return `streams:${name}:index`;
 }
+export function metaKey(name: string) {
+  return `streams:${name}:meta`;
+}
 export function recordCursorKey(name: string, recordIndex: number) {
   return `streams:${name}:recordCursor:${recordIndex}`;
+}
+export function recorderCursorKey(name: string, recorderIndex: number) {
+  return `streams:${name}:recorderCursor:${recorderIndex}`;
+}
+
+// main の buff リストと同順で、各エントリの recordIndex / recorderIndex /
+// timestamp だけを保持する軽量メタデータ。音声 base64 をパースせずに
+// 「特定端末が録音した位置」「特定録音セッションの位置」を引くために使う。
+export type streamMetaType = {
+  recordIndex: number;
+  recorderIndex: number;
+  timestamp: number;
+};
+
+export function serializeStreamMeta(
+  buff: { recordIndex?: number; recorderIndex?: number; timestamp?: number },
+): string {
+  return JSON.stringify({
+    r: buff.recordIndex ?? -1,
+    c: buff.recorderIndex ?? -1,
+    t: buff.timestamp ?? 0,
+  });
+}
+
+export function parseStreamMeta(raw: string): streamMetaType {
+  try {
+    const obj = JSON.parse(raw);
+    return {
+      recordIndex: typeof obj.r === "number" ? obj.r : -1,
+      recorderIndex: typeof obj.c === "number" ? obj.c : -1,
+      timestamp: typeof obj.t === "number" ? obj.t : 0,
+    };
+  } catch {
+    return { recordIndex: -1, recorderIndex: -1, timestamp: 0 };
+  }
+}
+
+export function positionsByMeta(
+  meta: streamMetaType[],
+  field: "recordIndex" | "recorderIndex",
+  value: number,
+): number[] {
+  const items: { idx: number; timestamp: number }[] = [];
+  meta.forEach((m, idx) => {
+    if (m[field] === value) {
+      items.push({ idx, timestamp: m.timestamp });
+    }
+  });
+  items.sort((a, b) => a.timestamp - b.timestamp || a.idx - b.idx);
+  return items.map((x) => x.idx);
 }
 
 export function serializeStream(buff: buffStateType): string {
@@ -26,17 +80,17 @@ export function serializeStream(buff: buffStateType): string {
     filter: buff.filter,
     timestamp: buff.timestamp,
     recordIndex: buff.recordIndex,
+    recorderIndex: buff.recorderIndex,
     id: buff.id,
   });
 }
 
-export function deserializeStream(raw: string): buffStateType {
-  const obj = JSON.parse(raw);
+const toBuffState = (obj: any, video: unknown): buffStateType => {
   const buf = Buffer.from(obj.audio, "base64");
   return {
     source: obj.source,
     audio: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
-    video: obj.video,
+    video: video as string,
     bufferSize: obj.bufferSize,
     duration: obj.duration,
     from: obj.from,
@@ -44,9 +98,32 @@ export function deserializeStream(raw: string): buffStateType {
     filter: obj.filter,
     timestamp: obj.timestamp,
     recordIndex: obj.recordIndex,
+    recorderIndex: obj.recorderIndex,
     id: obj.id,
   };
+};
+
+export function deserializeStream(raw: string): buffStateType {
+  const obj = JSON.parse(raw);
+  return toBuffState(obj, obj.video);
 }
+
+const deserializeStreamFor = (
+  raw: string,
+  useMaskedVideo: boolean,
+): buffStateType => {
+  const obj = JSON.parse(raw);
+  const video =
+    useMaskedVideo &&
+    typeof obj.maskedVideo === "string" &&
+    obj.maskedVideo.length > 0
+      ? obj.maskedVideo
+      : obj.video;
+  return toBuffState(obj, video);
+};
+
+const resolveBaseStream = (name: string): string =>
+  getMaskedBaseStream(name) ?? name;
 
 export const streamsRedis = {
   async hasKey(name: string): Promise<boolean> {
@@ -66,27 +143,102 @@ export const streamsRedis = {
 
   async push(name: string, buff: buffStateType): Promise<void> {
     const withTs = buff.timestamp !== undefined ? buff : { ...buff, timestamp: Date.now() };
-    await redis.rpush(buffKey(name), serializeStream(withTs));
+    // main リストとメタデータを同じ内容で追記する。片方だけ失敗した場合は
+    // 長さ不一致になるので、次回 lookup 時に ensureMeta が再構築する。
+    await Promise.all([
+      redis.rpush(buffKey(name), serializeStream(withTs)),
+      redis.rpush(metaKey(name), serializeStreamMeta(withTs)),
+    ]);
   },
 
   async pushBatch(name: string, buffs: buffStateType[]): Promise<void> {
     if (buffs.length === 0) return;
     const now = Date.now();
-    await redis.rpush(
-      buffKey(name),
-      ...buffs.map((b) =>
-        serializeStream(b.timestamp !== undefined ? b : { ...b, timestamp: now }),
-      ),
+    const withTs = buffs.map((b) =>
+      b.timestamp !== undefined ? b : { ...b, timestamp: now },
     );
+    await Promise.all([
+      redis.rpush(buffKey(name), ...withTs.map(serializeStream)),
+      redis.rpush(metaKey(name), ...withTs.map(serializeStreamMeta)),
+    ]);
   },
 
   async get(name: string, index: number): Promise<buffStateType | null> {
-    const raw = await redis.lindex(buffKey(name), index);
-    return raw !== null ? deserializeStream(raw) : null;
+    const base = getMaskedBaseStream(name);
+    const raw = await redis.lindex(buffKey(base ?? name), index);
+    return raw !== null ? deserializeStreamFor(raw, base !== null) : null;
+  },
+
+  // 生JSONをそのまま返す。顔マスクでは audio の Base64 を
+  // ArrayBuffer へ変換し直さず、別フィールドへ保存するために使う。
+  async getRaw(name: string, index: number): Promise<string | null> {
+    return redis.lindex(buffKey(resolveBaseStream(name)), index);
+  },
+
+  // マスク済みJPEGと処理状態を元の video とは別フィールドへ保存する。
+  // 元の video は変更しない。video が null のときは maskedVideo を消し、
+  // 顔0件などの処理済み状態だけを記録する。
+  // リスト長は変えないため、meta の位置対応は維持される。
+  async setMaskedVideo(
+    name: string,
+    index: number,
+    video: string | null,
+    status: "masked" | "no_face" = "masked",
+  ): Promise<void> {
+    const target = resolveBaseStream(name);
+    const raw = await redis.lindex(buffKey(target), index);
+    if (raw === null) {
+      throw new Error(`stream entry not found: ${name}[${index}]`);
+    }
+    const obj = JSON.parse(raw);
+    if (video !== null) {
+      obj.maskedVideo = video;
+    } else {
+      delete obj.maskedVideo;
+    }
+    obj.faceMaskStatus = status;
+    await redis.lset(buffKey(target), index, JSON.stringify(obj));
+  },
+
+  // マスク済みデータだけを削除し、元エントリと video は残す。
+  // 長いリストでも全件を一度にメモリへ載せないよう分割して読む。
+  async clearMaskedFields(name: string): Promise<void> {
+    const target = resolveBaseStream(name);
+    const CHUNK = 1000;
+    for (let offset = 0; ; offset += CHUNK) {
+      const raws = await redis.lrange(
+        buffKey(target),
+        offset,
+        offset + CHUNK - 1,
+      );
+      for (let i = 0; i < raws.length; i++) {
+        const index = offset + i;
+        let obj: any;
+        try {
+          obj = JSON.parse(raws[i]);
+        } catch {
+          continue;
+        }
+        if (typeof obj !== "object" || obj === null || Array.isArray(obj)) {
+          continue;
+        }
+        let changed = false;
+        for (const field of ["maskedVideo", "faceMaskStatus", "faceMasked"]) {
+          if (Object.prototype.hasOwnProperty.call(obj, field)) {
+            delete obj[field];
+            changed = true;
+          }
+        }
+        if (changed) {
+          await redis.lset(buffKey(target), index, JSON.stringify(obj));
+        }
+      }
+      if (raws.length < CHUNK) break;
+    }
   },
 
   async getLength(name: string): Promise<number> {
-    return redis.llen(buffKey(name));
+    return redis.llen(buffKey(resolveBaseStream(name)));
   },
 
   async shift(name: string): Promise<buffStateType | null> {
@@ -95,11 +247,20 @@ export const streamsRedis = {
   },
 
   async clear(name: string): Promise<void> {
-    await redis.del(buffKey(name));
+    const maskedBase = getMaskedBaseStream(name);
+    if (maskedBase !== null) {
+      await this.clearMaskedFields(maskedBase);
+      return;
+    }
+    await Promise.all([
+      redis.del(buffKey(name)),
+      redis.del(metaKey(name)),
+    ]);
   },
 
   async getRandom(name: string): Promise<buffStateType | null> {
-    const len = await redis.llen(buffKey(name));
+    const target = resolveBaseStream(name);
+    const len = await redis.llen(buffKey(target));
     if (len === 0) return null;
     return this.get(name, Math.floor(Math.random() * len));
   },
@@ -129,9 +290,10 @@ export const streamsRedis = {
     name: string,
     timestamp: number,
   ): Promise<{ entry: buffStateType; firstIndex: number } | null> {
-    const raws = await redis.lrange(buffKey(name), 0, -1);
+    const base = getMaskedBaseStream(name);
+    const raws = await redis.lrange(buffKey(base ?? name), 0, -1);
     if (raws.length === 0) return null;
-    const entries = raws.map(deserializeStream);
+    const entries = raws.map((raw) => deserializeStreamFor(raw, base !== null));
     if (entries.every((e) => e.timestamp === undefined)) return null;
 
     let closestDiff = Infinity;
@@ -163,22 +325,78 @@ export const streamsRedis = {
     await redis.set(recordCursorKey(name, recordIndex), val);
   },
 
+  // recorderIndex（録音した端末 index）単位の送出カーソル
+  async getRecorderCursor(name: string, recorderIndex: number): Promise<number> {
+    const val = await redis.get(recorderCursorKey(name, recorderIndex));
+    return val !== null ? parseInt(val, 10) : 0;
+  },
+
+  async setRecorderCursor(
+    name: string,
+    recorderIndex: number,
+    val: number,
+  ): Promise<void> {
+    await redis.set(recorderCursorKey(name, recorderIndex), val);
+  },
+
+  // main リストと meta リストの長さが一致していることを保証する。
+  // 旧データ（meta 未作成）や手動スクリプトで main を書き換えた場合は
+  // ここで一度だけ meta を再構築する。
+  async ensureMeta(name: string): Promise<void> {
+    const target = resolveBaseStream(name);
+    const [buffLen, metaLen] = await Promise.all([
+      redis.llen(buffKey(target)),
+      redis.llen(metaKey(target)),
+    ]);
+    if (buffLen === metaLen) return;
+    if (buffLen === 0) {
+      if (metaLen > 0) await redis.del(metaKey(target));
+      return;
+    }
+    await this.rebuildMeta(target);
+  },
+
+  async rebuildMeta(name: string): Promise<void> {
+    const target = resolveBaseStream(name);
+    const raws = await redis.lrange(buffKey(target), 0, -1);
+    const metas = raws.map((raw) => {
+      try {
+        const obj = JSON.parse(raw);
+        return serializeStreamMeta({
+          recordIndex: obj.recordIndex,
+          recorderIndex: obj.recorderIndex,
+          timestamp: obj.timestamp,
+        });
+      } catch {
+        return serializeStreamMeta({});
+      }
+    });
+    // 再構築中の push と競合した場合は長さ不一致が残るので、次回また再構築される。
+    await redis.del(metaKey(target));
+    const CHUNK = 1000;
+    for (let i = 0; i < metas.length; i += CHUNK) {
+      await redis.rpush(metaKey(target), ...metas.slice(i, i + CHUNK));
+    }
+    console.log(`[streamsRedis] rebuilt meta: ${target} (${metas.length} entries)`);
+  },
+
+  async readMeta(name: string): Promise<streamMetaType[]> {
+    const target = resolveBaseStream(name);
+    await this.ensureMeta(target);
+    const raws = await redis.lrange(metaKey(target), 0, -1);
+    return raws.map(parseStreamMeta);
+  },
+
   // recordIndex を持つエントリの {recordIndex, timestamp} 一覧を返す
   async getRecordIndexEntries(
     name: string,
   ): Promise<{ recordIndex: number; timestamp: number }[]> {
-    const raws = await redis.lrange(buffKey(name), 0, -1);
-    const items: { recordIndex: number; timestamp: number }[] = [];
-    for (const raw of raws) {
-      const obj = JSON.parse(raw);
-      if (obj.recordIndex !== undefined && obj.recordIndex !== null) {
-        items.push({ recordIndex: obj.recordIndex, timestamp: obj.timestamp ?? 0 });
-      }
-    }
-    return items;
+    const meta = await this.readMeta(name);
+    return meta
+      .filter((m) => m.recordIndex >= 0)
+      .map((m) => ({ recordIndex: m.recordIndex, timestamp: m.timestamp }));
   },
 
-  // recordIndex に一致するバッファのリスト位置をタイムスタンプ昇順で返す
   // 保存済みバッファの最大 recordIndex を返す。1件も無ければ null。
   async getMaxRecordIndex(name: string): Promise<number | null> {
     const entries = await this.getRecordIndexEntries(name);
@@ -190,21 +408,23 @@ export const streamsRedis = {
     return max;
   },
 
+  // recordIndex に一致するバッファのリスト位置をタイムスタンプ昇順で返す
   async getPositionsByRecordIndex(
     name: string,
     recordIndex: number,
   ): Promise<number[]> {
-    const raws = await redis.lrange(buffKey(name), 0, -1);
-    if (raws.length === 0) return [];
-    const items: { idx: number; timestamp: number }[] = [];
-    raws.forEach((raw, idx) => {
-      const obj = JSON.parse(raw);
-      if (obj.recordIndex === recordIndex) {
-        items.push({ idx, timestamp: obj.timestamp ?? 0 });
-      }
-    });
-    items.sort((a, b) => a.timestamp - b.timestamp);
-    return items.map((x) => x.idx);
+    const meta = await this.readMeta(name);
+    return positionsByMeta(meta, "recordIndex", recordIndex);
+  },
+
+  // recorderIndex（録音した端末 index）に一致するバッファのリスト位置を
+  // タイムスタンプ昇順で返す。`PLAYBACK <client index>` の絞り込みに使う。
+  async getPositionsByRecorderIndex(
+    name: string,
+    recorderIndex: number,
+  ): Promise<number[]> {
+    const meta = await this.readMeta(name);
+    return positionsByMeta(meta, "recorderIndex", recorderIndex);
   },
 };
 

@@ -1,6 +1,11 @@
 import { canvasElement } from "./canvasElement";
 import { flagState } from "../state";
 import * as emoji from "node-emoji";
+import {
+  getTextAnchor,
+  layoutMultilineText,
+  type TextAlign,
+} from "./textLayout";
 
 export function textPrint(
   text: string,
@@ -9,6 +14,7 @@ export function textPrint(
     strCnvs?: HTMLCanvasElement;
     timeout?: boolean;
     timeoutDuration?: number;
+    align?: TextAlign;
   },
 ) {
   // textPrint が発生したので、showImage 由来の自動 erasePrint はキャンセルする
@@ -28,9 +34,9 @@ export function textPrint(
   if (option && option.timeout) {
     const duration = option.timeoutDuration ? option.timeoutDuration : 500;
     if (!flagState.emoji) {
-      print(text, stx, strCnvs);
+      print(text, stx, strCnvs, option.align);
     } else {
-      print(emoji.random().emoji, stx, strCnvs);
+      print(emoji.random().emoji, stx, strCnvs, option.align);
     }
     setTimeout(() => {
       eraseText(stx, strCnvs);
@@ -38,9 +44,9 @@ export function textPrint(
     return;
   } else {
     if (!flagState.emoji) {
-      print(text, stx, strCnvs);
+      print(text, stx, strCnvs, option?.align);
     } else {
-      print(emoji.random().emoji, stx, strCnvs);
+      print(emoji.random().emoji, stx, strCnvs, option?.align);
     }
   }
 }
@@ -97,6 +103,7 @@ const print = (
   text: string,
   target: CanvasRenderingContext2D,
   cnvs: HTMLCanvasElement = canvasElement.cnvs,
+  align?: TextAlign,
 ) => {
   // console.log("print: ", text);
   let fontSize = 20;
@@ -104,6 +111,23 @@ const print = (
   target.globalAlpha = 1;
   target.fillStyle = "black";
   //if(darkFlag) target.fillStyle = "white"
+
+  if (text.includes("\n")) {
+    const { lines, fontSize: multilineFontSize, lineHeight } =
+      layoutMultilineText(text, cnvs.width, cnvs.height);
+    const { x, textAlign } = getTextAnchor(cnvs.width, align);
+    target.font = "bold " + String(multilineFontSize) + "px 'Arial'";
+    target.textAlign = textAlign;
+    target.textBaseline = "middle";
+    target.strokeStyle = "white";
+    const startY = cnvs.height / 2 - ((lines.length - 1) * lineHeight) / 2;
+    lines.forEach((line, index) => {
+      const y = startY + index * lineHeight;
+      target.strokeText(line, x, y);
+      target.fillText(line, x, y);
+    });
+    return;
+  }
 
   let textArr = [text];
   let textLength = 0;

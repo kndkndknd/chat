@@ -1,0 +1,22 @@
+{
+  "name": "whisper-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "start": "tsx src/server.ts",
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "dotenv": "16.3.1",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.8.0",
+    "@types/ws": "^8.18.0",
+    "tsx": "^4.23.15",
+    "typescript": "5.2.2",
+    "vitest": "4.1.12"
+  }
+}

@@ -33,6 +33,7 @@ const makeRaw = (over: Record<string, unknown> = {}) =>
     filter: {},
     timestamp: 1700000000000,
     recordIndex: 7,
+    recorderIndex: 3,
     ...over,
   });
 
@@ -108,13 +109,16 @@ describe("flushStreamToMongo", () => {
     expect((d.audio as Buffer).length).toBe(0);
   });
 
-  test("recordIndex は doc に保持される", async () => {
-    lrange.mockResolvedValueOnce([makeRaw({ recordIndex: 7 })]);
+  test("recordIndex / recorderIndex は doc に保持される", async () => {
+    lrange.mockResolvedValueOnce([
+      makeRaw({ recordIndex: 7, recorderIndex: 3 }),
+    ]);
 
     await flushStreamToMongo("PLAYBACK");
 
     const [docs] = insertMany.mock.calls[0] as [unknown[]];
     expect((docs[0] as Record<string, unknown>).recordIndex).toBe(7);
+    expect((docs[0] as Record<string, unknown>).recorderIndex).toBe(3);
   });
 });
 

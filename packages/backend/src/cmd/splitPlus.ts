@@ -10,6 +10,8 @@ import { parameterChange } from "../parameterChange";
 import { getTypeArr } from "./splitSpace/getTypeArr";
 import { mergeStreamTarget } from "../stream/mergeStreamTarget";
 import { recordReqEmit, voiceEmit } from "../socket/ioEmit";
+import { getFaceMaskRunningStream } from "../faceMask/state";
+import { isStreamBlockedByFaceMask } from "../faceMask/streamName";
 
 export const splitPlus = (
   stringArr: Array<string>,
@@ -34,6 +36,10 @@ export const splitPlus = (
         currentState.RECORD = false;
       }
     } else if (streamList.includes(string)) {
+      if (isStreamBlockedByFaceMask(string, getFaceMaskRunningStream())) {
+        console.log(`[faceMask] ${string} playback blocked`);
+        return;
+      }
       currentState.stream[string] = true;
       execStream(string);
     } else if (Object.keys(cmdList).includes(string)) {

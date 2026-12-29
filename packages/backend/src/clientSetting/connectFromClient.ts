@@ -9,6 +9,7 @@ import {
 } from "../state";
 import { streamList } from "../data";
 import { floatingPosition } from "./floatingPosition";
+import { requestResumeVideoChatIfPending } from "../media/videoChat";
 
 const currentIndices = (excludeId?: string): number[] =>
   Object.keys(clientState.client)
@@ -67,7 +68,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
     });
 
     // /1, /2 のルーティングで顔認証(facedetection)を有効化していたが、その動作をコメントアウト。
-    // 顔認証機能自体(faceDetectScenario など)は残しつつ、このルーティングからは有効化しない。
+    // 顔検出機能自体は残しつつ、このルーティングからは有効化しない。
     // const facedetection = data.urlPathName === "/1" || data.urlPathName === "/2";
     const facedetection = false;
     const hanged = data.urlPathName === "/3";
@@ -75,6 +76,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
     clientState.client[id] = {
       ipAddress,
       stream: true,
+      videoChatTarget: true,
       urlPathName: data.urlPathName,
       projection: false,
       mobile: data.isMobile,
@@ -89,6 +91,8 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       index: desiredIndex,
       facedetection: facedetection,
       hanged: hanged,
+      noiseCancel: false,
+      torchSupported: data.torchSupported === true,
     };
 
     if (!streamState.timelapse) streamState.timelapse = true;
@@ -127,6 +131,8 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
         };
       });
     }
+    // VIDEOCHAT 対象端末が復帰したため、保留中クリップがあれば中継を再開する。
+    requestResumeVideoChatIfPending();
     return true;
   }
 
@@ -154,6 +160,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
         clientState.client[sockId] = {
           ipAddress,
           stream: true,
+          videoChatTarget: true,
           urlPathName: data.urlPathName,
           projection: true,
           mobile: data.isMobile,
@@ -168,6 +175,8 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
           index,
           facedetection: data.urlPathName.includes("face") ? true : false,
           hanged: data.urlPathName.includes("hanged") ? true : false,
+          noiseCancel: false,
+          torchSupported: data.torchSupported === true,
         };
       } else {
         // const floatingPosition = {
@@ -181,6 +190,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
         clientState.client[sockId] = {
           ipAddress,
           stream: true,
+          videoChatTarget: true,
           urlPathName: data.urlPathName,
           projection: false,
           position,
@@ -190,6 +200,8 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
           index,
           facedetection: data.urlPathName.includes("face") ? true : false,
           hanged: data.urlPathName.includes("hanged") ? true : false,
+          noiseCancel: false,
+          torchSupported: data.torchSupported === true,
         };
       }
     }
@@ -230,6 +242,8 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
     // console.log("bpmState", sockId, bpmState[sockId]);
 
     // console.log(clientState.client);
+    // VIDEOCHAT 対象端末が復帰したため、保留中クリップがあれば中継を再開する。
+    requestResumeVideoChatIfPending();
     return true;
     // } else if (data.clientMode === "sinewaveClient") {
     //   console.log(sockId + " is sinewaveClient");
@@ -261,6 +275,7 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       ...existing,
       ipAddress,
       stream: false,
+      videoChatTarget: false,
       urlPathName: data.urlPathName,
       projection: false,
       position,
@@ -270,6 +285,8 @@ export const connectFromClient = (data, id: string, ipAddress: string) => {
       index: existing?.index ?? smallestUnusedIndex(sockId),
       facedetection: false,
       hanged: false,
+      noiseCancel: existing?.noiseCancel ?? false,
+      torchSupported: data.torchSupported === true,
     };
     return true;
   } else if (data.clientMode === "arduinoClient") {

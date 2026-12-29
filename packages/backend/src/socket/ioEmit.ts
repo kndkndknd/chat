@@ -1,6 +1,6 @@
 import { ioState } from "../state/states/ioState";
-import { cmdState } from "../state";
-import { bpmStreamStateType } from "../../../../types";
+import { cmdState, clientState } from "../state";
+import { bpmStreamStateType, TorchCommand } from "../../../../types";
 import { videoBufferDataType } from "../media/videoBufferStore";
 
 export const beatEmit = (option: any, target?: string) => {
@@ -39,6 +39,30 @@ export const chatReqEmit = (target?: string) => {
   }
 }
 
+// happy 表情の検出端末に、ローカルで保持している chat 用1チャンクの再生を指示する。
+export const playFaceDetectChatEmit = (target?: string) => {
+  if (target === undefined) {
+    ioState?.io?.emit("playFaceDetectChatFromServer");
+  } else {
+    ioState?.io?.to(target).emit("playFaceDetectChatFromServer");
+  }
+};
+
+// fearful / surprised 表情の検出端末に、選択されたストリームの保存バッファ再生を指示する。
+export const playFaceDetectStreamEmit = (source: string, target?: string) => {
+  const data = { source };
+  if (target === undefined) {
+    ioState?.io?.emit("playFaceDetectStreamFromServer", data);
+  } else {
+    ioState?.io?.to(target).emit("playFaceDetectStreamFromServer", data);
+  }
+};
+
+// 顔認識ON時に全端末へ各ストリームの1バッファを送る。受信側は保存だけ行う。
+export const faceDetectStreamBufferEmit = (data: unknown) => {
+  ioState?.io?.emit("faceDetectStreamBufferFromServer", data);
+};
+
 export const clientSettingEmit = (payload: { facedetection: boolean; hanged: boolean }, target?: string) => {
   if (target === undefined) {
     ioState?.io.emit("clientSettingsFromServer", payload);
@@ -57,6 +81,7 @@ export const cmdEmit = (
     portament?: number;
     gain?: number;
     solo?: boolean;
+    silent?: boolean;
   }
 ) => {
   console.log('idArr', idArr);
@@ -140,6 +165,14 @@ export const muteReqEmit = (flag: boolean, target?: string) => {
     ioState?.io.emit("muteReqFromServer", { flag });
   } else {
     ioState?.io.to(target).emit("muteReqFromServer", { flag });
+  }
+};
+
+export const noiseCancelEmit = (bool: boolean, target?: string) => {
+  if (target === undefined) {
+    ioState?.io.emit("noiseCancelFromServer", { bool });
+  } else {
+    ioState?.io.to(target).emit("noiseCancelFromServer", { bool });
   }
 };
 
@@ -251,21 +284,45 @@ export const streamEmit = (stream: any, target?: string) => {
 export const stringEmit = (
   strings: string,
   timeout?: boolean,
-  target?: string
+  target?: string,
+  option?: { align?: "left" }
 ) => {
   console.log('stringEmit', strings);
   if (timeout === undefined) timeout = true;
+  const payload = {
+    strings: strings,
+    timeout: timeout,
+    ...(option?.align === "left" ? { align: "left" as const } : {}),
+  };
   if (target === undefined) {
     console.log("target is undefined", strings);
-    ioState?.io.emit("stringsFromServer", {
-      strings: strings,
-      timeout: timeout,
-    });
+    ioState?.io.emit("stringsFromServer", payload);
   } else {
-    ioState?.io.to(target).emit("stringsFromServer", {
-      strings: strings,
-      timeout: timeout,
-    });
+    ioState?.io.to(target).emit("stringsFromServer", payload);
+  }
+};
+
+// STT の文字起こし結果。既定は全クライアントへ配信する。
+export const sttEmit = (
+  data: { text: string; from?: string; t?: number },
+  target?: string,
+) => {
+  if (target === undefined) {
+    ioState?.io?.emit("sttFromServer", data);
+  } else {
+    ioState?.io?.to(target).emit("sttFromServer", data);
+  }
+};
+
+// STT の有効状態・bridge 接続状態をクライアントへ通知する。
+export const sttStatusEmit = (
+  data: { enabled: boolean; bridgeConnected: boolean },
+  target?: string,
+) => {
+  if (target === undefined) {
+    ioState?.io?.emit("sttStatusFromServer", data);
+  } else {
+    ioState?.io?.to(target).emit("sttStatusFromServer", data);
   }
 };
 
@@ -277,11 +334,60 @@ export const timelapseEmit = (cmd: string, target?: string) => {
   }
 };
 
-export const torchCmdEmit = (cmd: { flag: boolean; type: "STEADY" | "BLINK"; bpm: number }, target?: string) => {
+export const torchCmdEmit = (cmd: TorchCommand, target?: string) => {
   if (target === undefined) {
     ioState?.io.emit("torchCmdFromServer", cmd);
   } else {
     ioState?.io.to(target).emit("torchCmdFromServer", cmd);
+  }
+};
+
+type VideoChatEmitTile = {
+  tile?: boolean;
+  key?: string;
+  position?: { top: number; left: number; width: number; height: number };
+};
+
+type VideoChatEmitClip = {
+  container: "webm" | "ogg";
+  mimeType: string;
+  blob: ArrayBuffer;
+  from?: string;
+  createdAt?: number;
+};
+
+export const videoChatRequestEmit = (
+  target: string,
+  data: {
+    sessionId: string;
+    length: number;
+    // VIDEOCHAT の設定済み最大録画長 (ms)。フロントの再試行上限に使う。
+    maxLength: number;
+    clip?: VideoChatEmitClip;
+    // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
+    sampleRate?: number;
+  } & VideoChatEmitTile,
+) => {
+  ioState?.io.to(target).emit("videoChatRequestFromServer", data);
+};
+
+// PROJECT モード時の映像のみ再生（TILE または全画面）を依頼する。録画は行わない。
+export const videoChatMirrorEmit = (
+  target: string,
+  data: {
+    sessionId: string;
+    clip: VideoChatEmitClip;
+    sampleRate?: number;
+  } & VideoChatEmitTile,
+) => {
+  ioState?.io.to(target).emit("videoChatMirrorFromServer", data);
+};
+
+export const videoChatStopEmit = (target?: string) => {
+  if (target === undefined) {
+    ioState?.io?.emit("videoChatStopFromServer");
+  } else {
+    ioState?.io?.to(target).emit("videoChatStopFromServer");
   }
 };
 

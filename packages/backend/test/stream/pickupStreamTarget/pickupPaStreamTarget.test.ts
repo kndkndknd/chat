@@ -5,7 +5,7 @@ vi.mock("../../../src/state", () => ({
   clientState: {
     paStreamClient: [] as string[],
     streamClient: [],
-    client: {} as Record<string, { stream: boolean }>,
+    client: {} as Record<string, { stream: boolean; projection?: boolean }>,
   },
 }));
 
@@ -38,5 +38,14 @@ describe("pickupPaStreamTarget", () => {
     (clientState as any).paStreamClient.push("dead", "p1");
     clientState.client.p1 = { stream: true };
     expect(pickupPaStreamTarget()).toBe("p1");
+  });
+
+  test("side 指定時は許容側の PA クライアントだけを返す", () => {
+    (clientState as any).paStreamClient.push("n1", "p1");
+    clientState.client.n1 = { stream: true, projection: false } as any;
+    clientState.client.p1 = { stream: true, projection: true } as any;
+
+    expect(pickupPaStreamTarget({ side: "project" })).toBe("p1");
+    expect(pickupPaStreamTarget({ side: "normal" })).toBe("n1");
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, test, vi, beforeEach } from "vitest";
 
 const { ioMock } = vi.hoisted(() => ({
   ioMock: { emit: vi.fn(), to: vi.fn(() => ({ emit: vi.fn() })) },
@@ -6,6 +6,10 @@ const { ioMock } = vi.hoisted(() => ({
 
 vi.mock("../../src/state", () => ({
   previousState: { text: "" },
+  clientState: {
+    client: {} as Record<string, { projection?: boolean }>,
+    cmdClient: [] as string[],
+  },
 }));
 vi.mock("../../src/state/states/ioState", () => ({
   ioState: { io: ioMock },
@@ -26,13 +30,23 @@ vi.mock("../../src/logging/cmdLogging", () => ({ cmdLogging: vi.fn() }));
 
 import { charProcess } from "../../src/cmd/charProcess";
 import { execStop } from "../../src/cmd/execStop";
-import { previousState } from "../../src/state";
+import { clientState, previousState } from "../../src/state";
+import { cmdEmit } from "../../src/socket/ioEmit";
+import { setProjectMode } from "../../src/project/projectMode";
 
 describe("charProcess", () => {
   beforeEach(() => {
     previousState.text = "";
     ioMock.emit.mockClear();
     ioMock.to.mockClear();
+    vi.clearAllMocks();
+    setProjectMode(false);
+    clientState.client = {};
+    clientState.cmdClient = [];
+  });
+
+  afterEach(() => {
+    setProjectMode(false);
   });
 
   test("Enter で strings を空文字にして返す", () => {
@@ -68,5 +82,30 @@ describe("charProcess", () => {
 
   test("Shift は何も変えない", () => {
     expect(charProcess("Shift", "FOO", "id1")).toBe("FOO");
+  });
+
+  test("プロジェクトモードでは BASS を project 端末へルーティングする", () => {
+    setProjectMode(true);
+    clientState.client = {
+      p1: { projection: true },
+      n1: { projection: false },
+    };
+    clientState.cmdClient = ["p1", "n1"];
+
+    charProcess("BASS", "", "n1");
+    expect(cmdEmit).toHaveBeenCalledWith(["p1"], { cmd: "BASS" });
+
+    vi.mocked(cmdEmit).mockClear();
+    charProcess("BASS", "", "p1");
+    expect(cmdEmit).toHaveBeenCalledWith(["p1"], { cmd: "BASS" });
+  });
+
+  test("プロジェクトモードで project 候補が無ければ BASS を送らない", () => {
+    setProjectMode(true);
+    clientState.client = { n1: { projection: false } };
+    clientState.cmdClient = ["n1"];
+
+    charProcess("BASS", "", "n1");
+    expect(cmdEmit).not.toHaveBeenCalled();
   });
 });

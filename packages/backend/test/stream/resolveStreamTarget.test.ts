@@ -10,6 +10,8 @@ vi.mock("../../src/state", () => ({
     client: {
       active: { stream: true },
       inactive: { stream: false },
+      projectActive: { stream: true, projection: true },
+      normalActive: { stream: true, projection: false },
     },
   },
   streamState: {
@@ -59,5 +61,34 @@ describe("resolveStreamTarget", () => {
   test("from も無ければ通常選択する", () => {
     expect(resolveStreamTarget("PLAYBACK")).toBe("picked");
     expect(pickupStreamTargetMock).toHaveBeenCalledWith("PLAYBACK");
+  });
+
+  test("side 指定時に許容側の明示 target はそのまま返す", () => {
+    expect(
+      resolveStreamTarget("PLAYBACK", "from", "projectActive", "project"),
+    ).toBe("projectActive");
+    expect(pickupStreamTargetMock).not.toHaveBeenCalled();
+  });
+
+  test("side 指定時に禁止側の明示 target は許容側へ再ルーティングする", () => {
+    expect(
+      resolveStreamTarget("PLAYBACK", "from", "normalActive", "project"),
+    ).toBe("picked");
+    expect(pickupStreamTargetMock).toHaveBeenCalledWith("PLAYBACK", "from", {
+      side: "project",
+    });
+  });
+
+  test("side 指定時の PA は許容側のみ。空なら通常選択へフォールバックする", () => {
+    streamState.pa.PLAYBACK = true;
+    pickupPaStreamTargetMock.mockReturnValue("");
+
+    expect(
+      resolveStreamTarget("PLAYBACK", "from", undefined, "normal"),
+    ).toBe("picked");
+    expect(pickupPaStreamTargetMock).toHaveBeenCalledWith({ side: "normal" });
+    expect(pickupStreamTargetMock).toHaveBeenCalledWith("PLAYBACK", "from", {
+      side: "normal",
+    });
   });
 });

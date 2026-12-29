@@ -1,5 +1,6 @@
 import { sampleRateState } from "../../state";
 import { stringEmit } from "../../socket/ioEmit";
+import { requestResumeVideoChatIfPending } from "../../media/videoChat";
 
 export const splitRandomRate = (stringArr: string[]) => {
   if (stringArr[1] === "RATE") {
@@ -14,6 +15,18 @@ export const splitRandomRate = (stringArr: string[]) => {
         "SAMPLERATE RANDOM: " + String(sampleRateState.randomrate.CHAT)
         // state
       );
+    } else if (
+      stringArr.length === 3 &&
+      (stringArr[2] === "RANDOM" || stringArr[2] === "LOG")
+    ) {
+      // RANDOM: 完全ランダム（線形一様）、LOG: 対数一様分布
+      if (stringArr[2] === "RANDOM") {
+        sampleRateState.randomratemode = "uniform";
+        stringEmit("SAMPLERATE RANDOM MODE: RANDOM");
+      } else {
+        sampleRateState.randomratemode = "random";
+        stringEmit("SAMPLERATE RANDOM MODE: LOG");
+      }
     } else if (
       stringArr.length === 3 &&
       Object.keys(sampleRateState.randomrate).includes(stringArr[2])
@@ -111,5 +124,8 @@ export const splitRandomRate = (stringArr: string[]) => {
       );
     }
     console.log(sampleRateState.randomrate);
+    // RANDOM RATE の設定により VIDEOCHAT の実効サンプルレートと PROJECT 側が
+    // 変わり得るため、保留中クリップの中継再開を試みる。
+    requestResumeVideoChatIfPending();
   }
 };

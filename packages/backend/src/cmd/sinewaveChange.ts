@@ -1,5 +1,23 @@
 import { cmdEmit } from "../socket/ioEmit";
-import { currentState, previousState, cmdState } from "../state";
+import { currentState, previousState, cmdState, clientState } from "../state";
+import {
+  filterClientIdsBySide,
+  isClientOnSide,
+  routingSideForSineFrequency,
+} from "../project/projectMode";
+
+const buildSineCmd = (
+  value: number,
+  flag: boolean,
+  fade: number,
+) => ({
+  cmd: "SINEWAVE",
+  value,
+  flag,
+  fade,
+  portament: cmdState.PORTAMENT,
+  gain: cmdState.GAIN.SINEWAVE,
+});
 
 export const sinewaveChange = (
   cmdStrings: string,
@@ -8,90 +26,51 @@ export const sinewaveChange = (
     id?: string;
   }
 ) => {
-  if (options === undefined || options.id === undefined) {
-    if (cmdStrings === "TWICE") {
-      for (let id in currentState.sinewave) {
-        previousState.sinewave[id] = currentState.sinewave[id];
-        currentState.sinewave[id] = currentState.sinewave[id] * 2;
-        const cmd: {
-          cmd: string;
-          value: number;
-          flag: boolean;
-          fade: number;
-          portament: number;
-          gain: number;
-        } = {
-          cmd: "SINEWAVE",
-          value: currentState.sinewave[id],
-          flag: true,
-          fade: 0,
-          portament: cmdState.PORTAMENT,
-          gain: cmdState.GAIN.SINEWAVE,
-        };
-        cmdEmit([id], cmd);
-      }
-    } else if (cmdStrings === "HALF") {
-      for (let id in currentState.sinewave) {
-        previousState.sinewave[id] = currentState.sinewave[id];
-        currentState.sinewave[id] = currentState.sinewave[id] / 2;
-        const cmd: {
-          cmd: string;
-          value: number;
-          flag: boolean;
-          fade: number;
-          portament: number;
-          gain: number;
-        } = {
-          cmd: "SINEWAVE",
-          value: currentState.sinewave[id],
-          flag: true,
-          fade: 0,
-          portament: cmdState.PORTAMENT,
-          gain: cmdState.GAIN.SINEWAVE,
-        };
-        cmdEmit([id], cmd);
-      }
+  if (cmdStrings !== "TWICE" && cmdStrings !== "HALF") return;
+  const factor = cmdStrings === "TWICE" ? 2 : 0.5;
+  const ids =
+    options === undefined || options.id === undefined
+      ? Object.keys(currentState.sinewave)
+      : [options.id];
+
+  for (const id of ids) {
+    const oldFrequency = currentState.sinewave[id];
+    if (oldFrequency === undefined) continue;
+    const newFrequency = oldFrequency * factor;
+    previousState.sinewave[id] = oldFrequency;
+
+    const requiredSide = routingSideForSineFrequency(newFrequency);
+    if (
+      requiredSide !== undefined &&
+      !isClientOnSide(id, requiredSide, clientState.client)
+    ) {
+      // 220Hz の境界をまたいだ場合など、現在の端末が新しい周波数の側と
+      // 一致しないときは旧端末を停止し、許容側へ移設する。
+      cmdEmit(
+        [id],
+        buildSineCmd(oldFrequency, false, cmdState.FADE.OUT),
+      );
+      delete currentState.sinewave[id];
+
+      const candidates = filterClientIdsBySide(
+        clientState.cmdClient.filter(
+          (clientId) => clientState.client[clientId] !== undefined,
+        ),
+        requiredSide,
+        clientState.client,
+      );
+      if (candidates.length === 0) continue;
+
+      const activeIds = new Set(Object.keys(currentState.sinewave));
+      const unsounded = candidates.filter((clientId) => !activeIds.has(clientId));
+      const pool = unsounded.length > 0 ? unsounded : candidates;
+      const target = pool[Math.floor(Math.random() * pool.length)];
+      currentState.sinewave[target] = newFrequency;
+      cmdEmit([target], buildSineCmd(newFrequency, true, 0));
+      continue;
     }
-  } else {
-    const id = options.id;
-    if (cmdStrings === "TWICE") {
-      previousState.sinewave[id] = currentState.sinewave[id];
-      currentState.sinewave[id] = currentState.sinewave[id] * 2;
-      const cmd: {
-        cmd: string;
-        value: number;
-        flag: boolean;
-        fade: number;
-        portament: number;
-        gain: number;
-      } = {
-        cmd: "SINEWAVE",
-        value: currentState.sinewave[id],
-        flag: true,
-        fade: 0,
-        portament: cmdState.PORTAMENT,
-        gain: cmdState.GAIN.SINEWAVE,
-      };
-      cmdEmit([id], cmd);
-    } else if (cmdStrings === "HALF") {
-      previousState.sinewave[id] = currentState.sinewave[id];
-      currentState.sinewave[id] = currentState.sinewave[id] / 2;
-      const cmd: {
-        cmd: string;
-        value: number;
-        flag: boolean;
-        fade: number;
-        portament: number;
-        gain: number;
-      } = {
-        cmd: "SINEWAVE",
-        value: currentState.sinewave[id],
-        flag: true,
-        fade: 0,
-        portament: cmdState.PORTAMENT,
-        gain: cmdState.GAIN.SINEWAVE,
-      };
-      cmdEmit([id], cmd);
-    }
+
+    currentState.sinewave[id] = newFrequency;
+    cmdEmit([id], buildSineCmd(newFrequency, true, 0));
   }
 };

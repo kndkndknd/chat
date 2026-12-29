@@ -6,6 +6,16 @@ export type Recording = {
   blob: Blob
 }
 
+export type RecordOptions = {
+  signal?: AbortSignal
+}
+
+const createAbortError = (): Error => {
+  const error = new Error('recording aborted')
+  error.name = 'AbortError'
+  return error
+}
+
 /**
  * 映像は VP9 固定。コンテナごとに候補を並べ、ブラウザが実際に
  * サポートしている最初の MIME タイプを採用する。
@@ -60,23 +70,56 @@ function recordOne(
   container: Container,
   mimeType: string,
   durationMs: number,
+  signal?: AbortSignal,
 ): Promise<Recording> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(createAbortError())
+      return
+    }
+
     const recorder = new MediaRecorder(stream, { mimeType })
     const chunks: Blob[] = []
     let timer: ReturnType<typeof setTimeout> | null = null
+    let aborted = false
+
+    const cleanup = () => {
+      if (timer !== null) {
+        clearTimeout(timer)
+        timer = null
+      }
+      signal?.removeEventListener('abort', onAbort)
+    }
+
+    const onAbort = () => {
+      aborted = true
+      if (timer !== null) {
+        clearTimeout(timer)
+        timer = null
+      }
+      if (recorder.state !== 'inactive') {
+        recorder.stop()
+      } else {
+        cleanup()
+        reject(createAbortError())
+      }
+    }
 
     recorder.addEventListener('dataavailable', (event) => {
       if (event.data.size > 0) chunks.push(event.data)
     })
 
     recorder.addEventListener('error', (event) => {
-      clearTimeout(timer)
+      cleanup()
       reject((event as ErrorEvent).error ?? new Error(`${mimeType} の録画に失敗しました`))
     })
 
     recorder.addEventListener('stop', () => {
-      clearTimeout(timer)
+      cleanup()
+      if (aborted) {
+        reject(createAbortError())
+        return
+      }
       resolve({
         container,
         mimeType,
@@ -84,6 +127,8 @@ function recordOne(
         blob: new Blob(chunks, { type: recorder.mimeType || mimeType }),
       })
     })
+
+    signal?.addEventListener('abort', onAbort, { once: true })
 
     recorder.start()
     timer = setTimeout(() => {
@@ -99,6 +144,7 @@ function recordOne(
 export function recordAll(
   stream: MediaStream,
   durationMs: number,
+  options?: RecordOptions,
 ): Promise<Recording[]> {
   const targets = supportedContainers()
   if (targets.length === 0) {
@@ -108,7 +154,7 @@ export function recordAll(
   }
   return Promise.all(
     targets.map(({ container, mimeType }) =>
-      recordOne(stream, container, mimeType, durationMs),
+      recordOne(stream, container, mimeType, durationMs, options?.signal),
     ),
   )
 }

@@ -1,6 +1,6 @@
 import { canvasElement } from "./canvasElement";
 
-type tilePosition = {
+export type TilePosition = {
   top: number;
   left: number;
   width: number;
@@ -9,7 +9,7 @@ type tilePosition = {
 
 type tileEntry = {
   key: string;
-  position: tilePosition;
+  position: TilePosition;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   updatedAt: number;
@@ -32,7 +32,7 @@ const requestFrame = (cb: FrameRequestCallback): void => {
   }
 };
 
-const sizeCanvas = (tile: tileEntry, position: tilePosition) => {
+const sizeCanvas = (tile: tileEntry, position: TilePosition) => {
   const width = Math.max(1, Math.round(position.width));
   const height = Math.max(1, Math.round(position.height));
   if (tile.canvas.width !== width) tile.canvas.width = width;
@@ -40,7 +40,7 @@ const sizeCanvas = (tile: tileEntry, position: tilePosition) => {
   tile.position = position;
 };
 
-const ensureTile = (key: string, position: tilePosition): tileEntry => {
+const ensureTile = (key: string, position: TilePosition): tileEntry => {
   let tile = tiles.get(key);
   if (tile === undefined) {
     const canvas = document.createElement("canvas");
@@ -81,7 +81,7 @@ const fit = (
 // タイルのオフスクリーン canvas を更新し、合成を予約する。
 export const drawTile = (
   video: string,
-  position: tilePosition,
+  position: TilePosition,
   key: string,
 ): void => {
   if (!video || !position || !key) return;
@@ -102,6 +102,55 @@ export const drawTile = (
     scheduleComposite();
   };
   image.src = video;
+};
+
+const sourceSize = (
+  source: CanvasImageSource,
+): { width: number; height: number } => {
+  const media = source as {
+    videoWidth?: number;
+    videoHeight?: number;
+    naturalWidth?: number;
+    naturalHeight?: number;
+    width?: number | SVGAnimatedLength;
+    height?: number | SVGAnimatedLength;
+  };
+  const width =
+    media.videoWidth ?? media.naturalWidth ?? (typeof media.width === "number" ? media.width : 0);
+  const height =
+    media.videoHeight ?? media.naturalHeight ?? (typeof media.height === "number" ? media.height : 0);
+  return { width, height };
+};
+
+// <video> や canvas のフレームを直接タイルへ描画する（VIDEOCHAT の TILE 再生用）。
+export const drawTileFrame = (
+  source: CanvasImageSource,
+  position: TilePosition,
+  key: string,
+): void => {
+  if (!position || !key) return;
+  const { width: sourceWidth, height: sourceHeight } = sourceSize(source);
+  if (sourceWidth <= 0 || sourceHeight <= 0) return;
+
+  tileMode = true;
+  const tile = ensureTile(key, position);
+  const ctx = tile.ctx;
+  ctx.clearRect(0, 0, tile.canvas.width, tile.canvas.height);
+  const box = fit(sourceWidth, sourceHeight, tile.canvas.width, tile.canvas.height);
+  try {
+    ctx.drawImage(source, box.x, box.y, box.w, box.h);
+  } catch {
+    return;
+  }
+  tile.updatedAt = Date.now();
+  scheduleComposite();
+};
+
+// 指定キーのタイルだけを消す（VIDEOCHAT の再生終了時など）。
+export const clearTile = (key: string): void => {
+  if (!key) return;
+  if (!tiles.delete(key)) return;
+  scheduleComposite();
 };
 
 const scheduleComposite = (): void => {

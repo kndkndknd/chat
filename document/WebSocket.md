@@ -122,7 +122,9 @@ ws.send({ type: "connected", data: { id } })  ← クライアントに ID を�
 | `bufferRecFromClient` | `ArrayBuffer` | 録音WebMデータ受信（現状ログのみ） |
 | `bufferFromClient` | `ArrayBuffer` | `feedWebMChunk()` でweriftのWebRTCパイプラインに渡す |
 | `wholeReqFromClient` | `{ audio, video, source, bufferSize } \| undefined` | `receiveWholeReq()` でWHOLEストリーム処理 |
-| `faceDetectFromClient` | `{ x, width, height }` | 顔検出カウンタをインクリメント、PAYBACKバッファをタイムスタンプ検索して送信 |
+| `faceDetectFromClient` | `{ faces: [{ trackId, x, y, width, height, expression, score }], x, y, width, height, expression, timestamp }`（旧単一顔形式も可） | 新しい顔の確定時と代表顔の表情変化時に送信。顔検出カウンタをインクリメントし、全端末へ各ストリームの1バッファを送信。代表顔の表情でバックエンド分岐（[faceDetect.md](./faceDetect.md) 参照） |
+| `faceDetectStatusFromClient` | `{ detected: boolean }` | 1周期ごとの顔検出成否。`true` で連続失敗回数リセット、`false` が2回連続で顔認識由来の所有コマンド・ストリームを停止 |
+| `videoChatFromClient` | `{ sessionId, container, mimeType, blob: ArrayBuffer }` | VIDEOCHAT の録画クリップ。有効セッションなら Redis キューへ保存し、先頭クリップを VIDEOCHAT 対象端末へ `videoChatRequestFromServer` で中継する。PROJECT モード時は再生サンプルレートが 13230Hz 未満（0.3 倍速未満）なら project 端末、以上なら非 project 端末へ音声を送り、映像のみの `videoChatMirrorFromServer` を必要に応じて送る。古い・未開始セッションは破棄 |
 
 受信データは `packages/backend/src/socket/validateMessage.ts` で検証し、不正なデータは処理しない。`workletBufferFromClient` / `chatFromClient` の `source` は `CHAT` または `streamList` に含まれる値だけを許可する。WebSocket の `maxPayload` は 48MB。
 
@@ -284,13 +286,19 @@ socketState.socket.on("connected", (data) => {
 |---|---|
 | `stringsFromServer` | キャンバスにテキストを表示 |
 | `erasePrintFromServer` | キャンバスのテキストを消去 |
-| `cmdFromServer` | BPM・ストリーム等のコマンドを適用 |
+| `cmdFromServer` | BPM・ストリーム等のコマンドを適用（`silent: true` は画面テキスト表示を抑制） |
 | `stopFromServer` | 音声フェードアウト・停止 |
 | `loopToggleFromServer` | 対象ストリームの LOOP 状態を切り替える |
 | `loopClearFromServer` | STOP 時に LOOP を明示的に解除する（トグルしない） |
 | `chatReqFromServer` | 次のCHATバッファを要求 (`chatReq`) |
 | `recordReqFromServer` | 録音開始 |
 | `chatFromServer` | 音声+映像チャンクを受信して再生 |
+| `playFaceDetectChatFromServer` | happy 表情の検出端末で、保持中の chat 用1チャンク（音声+映像）を再生 |
+| `playFaceDetectStreamFromServer` | fearful / surprised 表情の検出端末で、サーバーがランダム選択した `{ source }` の保存バッファを再生（同時に同じストリームを通常コマンドとして開始） |
+| `faceDetectStreamBufferFromServer` | 顔認識ON時に全端末へ届く各ストリーム（PLAYBACK/TIMELAPSE/EMPTY/アップロード等）の1バッファ。再生せずストリーム別に保存 |
+| `videoChatRequestFromServer` | VIDEOCHAT の録画要求 `{ sessionId, length, maxLength?, clip?, sampleRate?, tile?, key?, position? }`。`clip` があれば `sampleRate` (SAMPLERATE コマンドの VIDEOCHAT 値、既定 44100Hz。RANDOM RATE 有効時はリクエストごとに選ばれた実効値) に応じた速度で再生し、`length` ms 録画して `videoChatFromClient` で送信する。`length` は `VIDEOCHAT <min>-<max>` (秒、下限 0.3 秒・上限 10 秒、既定 0.3〜1.0 秒) の範囲からクリップごとに選ばれ、`maxLength` はその設定時の最大 ms (フロントの再試行上限)。PROJECT モードで 0.3 倍速未満のときは `tile` + `key` + `position` 付きで TILE 再生する |
+| `videoChatMirrorFromServer` | PROJECT モード時の映像のみ再生 `{ sessionId, clip, sampleRate?, tile?, key?, position? }`。録画・送信は行わない。`tile` 付きなら TILE、なしなら全画面で映像のみ再生し音声は再生しない |
+| `videoChatStopFromServer` | 実行中の VIDEOCHAT の録画・再生（mirror を含む）を中断し、セッションを停止 |
 | `streamFromServer` | CHAT以外のストリームを受信して再生 |
 | `workletBufferFromServer` | 旧 AudioWorklet バッファ再生ハンドラ（現在バックエンドから送信されない） |
 | `quantizeFromServer` | クォンタイズ設定を適用 |

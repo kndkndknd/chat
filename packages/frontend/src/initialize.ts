@@ -15,6 +15,8 @@ import {
   erasePrint,
 } from "./canvasEvent";
 import { initAudioStream } from "./stream";
+import { getUserMediaWithEnvironmentFallback } from "./stream/getUserMedia";
+import { initTorch } from "./stream/torch";
 import { getAcceleration } from "./sensor";
 import { getGPSPosition } from "./gps";
 import { accelarateOsc, gpsOsc, feedbackLevel } from "./webaudio";
@@ -41,45 +43,13 @@ export const initialize = async (
   await initAudio();
 
   const SUPPORTS_MEDIA_DEVICES = "mediaDevices" in navigator;
-  const SUPPORTED_CONSTRAINTS =
-    navigator.mediaDevices.getSupportedConstraints();
-  console.log("SUPPORTED_CONSTRAINTS:", SUPPORTED_CONSTRAINTS);
-  const torchSupported = "torch" in SUPPORTED_CONSTRAINTS;
-  torchState.isSupported = torchSupported;
   if (SUPPORTS_MEDIA_DEVICES && navigator.mediaDevices.getUserMedia) {
-
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    /*
-    const cameras = devices.filter((device) => device.kind === "videoinput");
-    if (cameras.length === 0) {
-      throw "No camera found on this device.";
-    }
-    //    const camera = cameras[cameras.length - 1]
-    const camera = cameras[0];
-    */
-    const mics = devices.filter((device) => device.kind === "audioinput");
-    console.log(mics);
-    console.log("mic length", mics.length);
-    // if(window.location.pathname.includes("pi")){
-
-    // }
-    /*
-    const mic = mics.filter((element)=>{
-      if(element.label.includes("Microphone Array")){
-        console.log(element.label)
-        return element
-      }
-    })[0]
-    console.log(mics)
-    console.log(mic)
-    */
     const audioOption = window.location.pathname.includes("pi")
       ? {
           sampleRate: { ideal: 44100 },
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
-          deviceId: mics[2].deviceId,
         }
       : {
           sampleRate: { ideal: 44100 },
@@ -88,34 +58,10 @@ export const initialize = async (
           autoGainControl: false,
         };
 
-    // streamState.stream = !flagState.isMobile
-    // const stream = !flagState.isMobile ?
-    const stream = await navigator.mediaDevices.getUserMedia({
-      // 通話をスムーズにするため、取得段階で解像度と fps を絞る。
-      // 送信元 (Raspberry Pi 等) のエンコード負荷と帯域を下げるのが狙い。
-      // 360p/20fps を上限とし、非対応ならブラウザが近い値にフォールバックする。
-      video: {
-        width: { ideal: 640, max: 640 },
-        height: { ideal: 360, max: 360 },
-        frameRate: { ideal: 20, max: 20 },
-        //facingMode: 'environment'
-        // deviceId: camera.deviceId,
-        // facingMode: ['user', 'environment'],
-      },
-      audio: audioOption,
-    });
-    // : await navigator.mediaDevices.getUserMedia({
-    //     video: {
-    //       facingMode: "environment",
-    //       torch: true,
-    //     },
-    //     audio: audioOption,
-    //   });
+    const stream = await getUserMediaWithEnvironmentFallback(audioOption);
+    initTorch(stream);
     await initAudioStream(stream);
     await initVideoStream(stream);
-    // await initAudioStream(streamState.stream);
-    // await initVideoStream(streamState.stream);
-    // await console.log(stream);
     await chatWorklet(stream, socket);
     await initGainUI();
     await textPrint("initialized", { timeout: true });
@@ -129,6 +75,7 @@ export const initialize = async (
       width: window.innerWidth,
       height: window.innerHeight,
       isMobile: sensorState.isMobile,
+      torchSupported: torchState.isSupported,
     });
 
     if (sensorState.isMobile || flagState.counterbalanceFlag) {
@@ -219,19 +166,16 @@ export const initialize = async (
 
     flagState.start = true;
     timelapseState.flag = true;
-    // timelapseState.trriger = false;
     audioWorkletState.chat.flag.TIMELAPSE = false;
     timelapseState.setIntervalId = window.setInterval(() => {
       if (timelapseState.flag) {
         audioWorkletState.chat.flag.TIMELAPSE = true;
       }
     }, 60000);
-    // await toggleRecording(stream);
-
 
     return stream;
   } else {
-    // "not support navigator.mediaDevices.getUserMedia";
+    console.error("navigator.mediaDevices.getUserMedia is not supported");
     return null;
   }
 };

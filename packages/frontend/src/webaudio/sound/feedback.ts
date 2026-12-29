@@ -1,4 +1,5 @@
 import { contextState, gainState } from "../../state";
+import { setFeedbackActive } from "../../audioWorklet/noiseCancelWorklet";
 import { GAIN_DEFAULTS } from "../params/applyGlobalGain";
 
 export const feedback = (
@@ -15,6 +16,8 @@ export const feedback = (
   } else {
     gainState.feedbackGain.gain.setTargetAtTime(0, currentTime, fade);
   }
+  // NOISECANCEL は FEEDBACK コマンド発音中だけ有効にする。
+  setFeedbackActive(flag);
   // } else if (type === "reverve") {
   // if (flag) {
   //   gainState.feedbackReverveGain.gain.setTargetAtTime(gain, currentTime, fade);

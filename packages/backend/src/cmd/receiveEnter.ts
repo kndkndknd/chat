@@ -21,12 +21,25 @@ import { mergeStreamTarget } from "../stream/mergeStreamTarget";
 
 import { execStreamPreparation } from "../cmd/execStreamPreparation";
 import { execEnter } from "./execEnter";
+import { execInit } from "./execInit";
+import { execTorch, stopAllTorches } from "./execTorch";
+import {
+  handleFaceMaskCommand,
+  isStreamCommandBlocked,
+} from "../faceMask";
+import { isFaceMaskRunning } from "../faceMask/state";
 
 import { wholeEmit } from "../stream/wholeEmit";
+import { toggleProjectMode } from "../project/projectCommand";
+import { noiseCancel } from "./noiseCancel";
+import { whisperCommand } from "./whisper";
+import { isStatusCommand, runStatusCommand } from "./status";
 
 export const receiveEnter = async (
   strings: string,
   id: string,
+  // 顔認識など、通常と異なる宛先を明示したい場合の target 配列
+  targetId?: string[],
   // state: cmdStateType
 ) => {
   // console.log("receiveEnter", strings, id);
@@ -34,6 +47,13 @@ export const receiveEnter = async (
     return;
   }
   cmdLogging(strings);
+
+  // FACEMASK 実行中は対象ストリームの再生開始を無効化する。
+  // 再生中のバッファとマスク対象が混在しないようにするため、何も表示しない。
+  if (isStreamCommandBlocked(strings.split(" "))) {
+    console.log("[faceMask] stream playback blocked");
+    return;
+  }
 
   if (strings === "CHATASYNC") {
     const clientIds = Object.keys(clientState.client).sort(
@@ -43,13 +63,25 @@ export const receiveEnter = async (
     clientIds.forEach((cid, idx) => {
       stringEmit(messages[idx] ?? "", false, cid);
     });
+  } else if (strings === "FACEMASK") {
+    // 引数なしは usage を表示する。FACEMASK PLAYBACK は splitSpace 側で処理する。
+    handleFaceMaskCommand([strings], id);
   } else if (
     strings === "CHAT" ||
     strings === "RECORD" ||
     strings === "REC" ||
     streamList.includes(strings)
   ) {
-    execStreamPreparation(strings, id);
+    if (targetId !== undefined) {
+      execStreamPreparation(strings, id, undefined, undefined, targetId);
+    } else {
+      execStreamPreparation(strings, id);
+    }
+  } else if (strings === "STEADY" || strings === "TORCH" || strings === "BLINK") {
+    // TORCH は BLINK の別名（旧実装の常灯コマンドではない）。
+    execTorch(strings === "STEADY" ? "steady" : "blink", undefined, id);
+  } else if (isStatusCommand(strings)) {
+    runStatusCommand(strings, id);
   } else if (strings.includes(" ") /*&& strings.split(" ").length < 4*/) {
     splitSpace(strings.split(" "), id);
   } else if (strings.includes("+")) {
@@ -68,9 +100,9 @@ export const receiveEnter = async (
     strings === "SOLFEGGIO" ||
     strings === "FILTER" ||
     strings === "QUANTIZE" ||
+    strings === "VIDEOCHAT" ||
     strings === "SELF" ||
-    strings === "TORCH" ||
-    strings === "BLINK" ||
+    strings === "FACEDETECT" ||
     Object.keys(parameterList).includes(strings) ||
     strings === "TWICE" ||
     strings === "HALF" ||
@@ -87,6 +119,7 @@ export const receiveEnter = async (
     // execStop 側の voiceEmit を抑止する。
     voiceEmit(strings, id);
     execStop("", "ALL");
+    stopAllTorches();
     // io.emit("quantizeFromServer", quantizeObj[client].stream);
   // } else if (
   //   Object.keys(parameterList).includes(strings) ||
@@ -96,6 +129,14 @@ export const receiveEnter = async (
   //   strings === "EMOJI"
   // ) {
   //   changeCmdParam(strings, id);
+  } else if (strings === "INIT") {
+    if (isFaceMaskRunning()) {
+      stringEmit("INIT: FACEMASK RUNNING", true, id);
+      return;
+    }
+    // 引数なしの INIT: 全バッファ削除 + Redis 永続化 state の初期化。
+    // 完了すると execInit 内で "INIT DONE" を表示する。
+    await execInit();
   } else if (strings === "START" || strings === "SCENARIO") {
     const scenario = await loadScenario();
     await execScenario(scenario);
@@ -111,6 +152,8 @@ export const receiveEnter = async (
       tileClearEmit();
     }
     stringEmit("TILE: " + streamState.tile, true);
+  } else if (strings === "PROJECT") {
+    toggleProjectMode(id);
   } else if (strings === "LATENCY") {
     cmdEmit(mergeStreamTarget(streamState), { cmd: "LATENCY" });
   } else if (strings === "MEDIARECORD") {
@@ -130,6 +173,10 @@ export const receiveEnter = async (
       wholeEmit();
       // stringEmit(io, "WHOLE CMD", true);
     }
+  } else if (strings === "NOISECANCEL") {
+    noiseCancel();
+  } else if (strings === "WHISPER") {
+    whisperCommand([], undefined, id);
   } else {
     voiceEmit(strings, id);
   }

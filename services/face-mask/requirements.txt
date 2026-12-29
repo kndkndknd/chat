@@ -1,0 +1,4 @@
+mediapipe==0.10.18
+numpy==1.26.4
+fastapi==0.115.6
+uvicorn[standard]==0.34.0

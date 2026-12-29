@@ -37,7 +37,7 @@ if (fs.existsSync(dotenvPath)) {
 }
 
 import { redis } from "../src/redis/client";
-import { buffKey } from "../src/redis/streamsRedis";
+import { buffKey, metaKey } from "../src/redis/streamsRedis";
 import { streamsRedis } from "../src/redis/streamsRedis";
 import { getMongoDb } from "../src/mongo/client";
 
@@ -89,6 +89,7 @@ const docToRaw = (doc: Record<string, unknown>): string => {
     filter: doc.filter,
     timestamp: doc.timestamp,
     recordIndex: doc.recordIndex,
+    recorderIndex: doc.recorderIndex,
   });
 };
 
@@ -156,6 +157,9 @@ const importCollection = async (
   for (let i = 0; i < entries.length; i += CHUNK) {
     await redis.rpush(key, ...entries.slice(i, i + CHUNK));
   }
+  // main リストを直接書き換えたため、軽量メタデータは削除して
+  // 次回 lookup 時に再構築させる。
+  await redis.del(metaKey(name));
 
   console.log(
     `[mongoToRedis] ${name}: ${entries.length} 件を追加 (timestamp 重複 ${skipped} 件をスキップ)`,

@@ -4,6 +4,7 @@ import {
   isChatData,
   isConnectData,
   isFaceDetectData,
+  isFaceDetectStatusData,
   isGainData,
   isIceCandidate,
   isMediaUploadData,
@@ -11,6 +12,7 @@ import {
   isResizeData,
   isSdpDescription,
   isStreamReqData,
+  isVideoChatUploadData,
   isWholeData,
   isWorkletData,
 } from "../../src/socket/validateMessage";
@@ -26,17 +28,24 @@ describe("validateMessage", () => {
     expect(isAllowedSource(123)).toBe(false);
   });
 
-  test("connectFromClient の必須項目を検証する", () => {
+  test("connectFromClient の必須項目と torchSupported を検証する", () => {
     expect(
       isConnectData({
         urlPathName: "/1",
         width: 100,
         height: 200,
         isMobile: false,
+        torchSupported: true,
       }),
+    ).toBe(true);
+    expect(
+      isConnectData({ urlPathName: "/1", torchSupported: false }),
     ).toBe(true);
     expect(isConnectData({ width: 100 })).toBe(false);
     expect(isConnectData({ urlPathName: "/1", width: "100" })).toBe(false);
+    expect(
+      isConnectData({ urlPathName: "/1", torchSupported: "true" }),
+    ).toBe(false);
   });
 
   test("chatFromClient の audio / source を検証する", () => {
@@ -113,6 +122,38 @@ describe("validateMessage", () => {
       }),
     ).toBe(true);
     expect(
+      isVideoChatUploadData({
+        sessionId: "session-1",
+        container: "webm",
+        mimeType: "video/webm",
+        blob: audio,
+      }),
+    ).toBe(true);
+    expect(
+      isVideoChatUploadData({
+        sessionId: "session-1",
+        container: "mp4",
+        mimeType: "video/mp4",
+        blob: audio,
+      }),
+    ).toBe(false);
+    expect(
+      isVideoChatUploadData({
+        sessionId: "",
+        container: "webm",
+        mimeType: "video/webm",
+        blob: audio,
+      }),
+    ).toBe(false);
+    expect(
+      isVideoChatUploadData({
+        sessionId: "session-1",
+        container: "webm",
+        mimeType: "video/webm",
+        blob: new ArrayBuffer(0),
+      }),
+    ).toBe(false);
+    expect(
       isWholeData({
         audio,
         video: "",
@@ -121,9 +162,73 @@ describe("validateMessage", () => {
       }),
     ).toBe(true);
     expect(
-      isFaceDetectData({ x: 1, width: 100, height: 100 }),
+      isFaceDetectData({
+        x: 1,
+        width: 100,
+        height: 100,
+        expression: "happy",
+      }),
     ).toBe(true);
+    expect(isFaceDetectStatusData({ detected: true })).toBe(true);
+    expect(isFaceDetectStatusData({ detected: false })).toBe(true);
+    expect(isFaceDetectStatusData({ detected: "true" })).toBe(false);
+    expect(isFaceDetectStatusData({})).toBe(false);
+    expect(isFaceDetectStatusData(null)).toBe(false);
     expect(isFaceDetectData({ x: 1 })).toBe(false);
+    expect(
+      isFaceDetectData({ x: 1, width: 100, height: 100 }),
+    ).toBe(false);
+    expect(
+      isFaceDetectData({
+        faces: [
+          {
+            trackId: 1,
+            x: 1,
+            y: 2,
+            width: 100,
+            height: 120,
+            expression: "neutral",
+            score: 0.9,
+          },
+          {
+            trackId: 2,
+            x: 200,
+            y: 20,
+            width: 90,
+            height: 110,
+            expression: "happy",
+            score: 0.8,
+          },
+        ],
+      }),
+    ).toBe(true);
+    expect(isFaceDetectData({ faces: [] })).toBe(false);
+    expect(
+      isFaceDetectData({
+        faces: [
+          {
+            x: 1,
+            y: 2,
+            width: 0,
+            height: 120,
+            expression: "neutral",
+          },
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      isFaceDetectData({
+        faces: Array.from({ length: 9 }, (_, i) => ({
+          trackId: i + 1,
+          x: i,
+          y: i,
+          width: 10,
+          height: 10,
+          expression: "neutral",
+        })),
+      }),
+    ).toBe(false);
+    expect(isFaceDetectData({ faces: "invalid" })).toBe(false);
     expect(isRelayRegisterData({ role: "sender" })).toBe(true);
     expect(isRelayRegisterData({ role: "other" })).toBe(false);
     expect(

@@ -1,8 +1,10 @@
 import { pickupStreamTarget, pickupPaStreamTarget } from "./pickupStreamTarget";
 import { currentState, streamState, clientState } from "../state";
 import { chatReqEmit } from "../socket/ioEmit";
+import { releaseFaceDetectStream } from "../scenario/faceDetectOwnership";
 
 export const chatPreparation = async () => {
+  releaseFaceDetectStream("CHAT");
   console.log(currentState.stream.CHAT);
   if (!currentState.stream.CHAT) {
     // console.log(state.client);
@@ -36,6 +38,7 @@ export const chatPreparation = async () => {
 };
 
 export const paChatPreparation = async() => {
+  releaseFaceDetectStream("CHAT");
   if (!currentState.stream.CHAT) {
     // console.log(state.client);
     currentState.stream.CHAT = true;

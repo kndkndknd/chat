@@ -12,6 +12,7 @@ type Doc = {
   filter?: unknown;
   timestamp?: number;
   recordIndex?: number;
+  recorderIndex?: number;
 };
 
 const {
@@ -131,9 +132,9 @@ describe("loadYesterdayPlayback", () => {
 
     docsRef.current = [
       { timestamp: target - 50, recordIndex: 1, audio: Buffer.from([0x10]) },
-      { timestamp: target - 10, recordIndex: 2, audio: Buffer.from([0x20]) },
-      { timestamp: target - 5, recordIndex: 2, audio: Buffer.from([0x21]) },
-      { timestamp: target + 20, recordIndex: 2, audio: Buffer.from([0x22]) },
+      { timestamp: target - 10, recordIndex: 2, recorderIndex: 5, audio: Buffer.from([0x20]) },
+      { timestamp: target - 5, recordIndex: 2, recorderIndex: 5, audio: Buffer.from([0x21]) },
+      { timestamp: target + 20, recordIndex: 2, recorderIndex: 5, audio: Buffer.from([0x22]) },
       { timestamp: target + 500, recordIndex: 3, audio: Buffer.from([0x30]) },
     ];
 
@@ -150,6 +151,9 @@ describe("loadYesterdayPlayback", () => {
     const timestamps = (buffs as { timestamp: number }[]).map((b) => b.timestamp);
     expect(timestamps).toEqual([target - 10, target - 5, target + 20]);
     expect((buffs as { source: string }[])[0].source).toBe("YESTERDAY");
+    expect(
+      (buffs as { recorderIndex?: number }[]).map((b) => b.recorderIndex),
+    ).toEqual([5, 5, 5]);
   });
 
   test("streamList に YESTERDAY が既に含まれていれば pushStateStream は呼ばれない", async () => {

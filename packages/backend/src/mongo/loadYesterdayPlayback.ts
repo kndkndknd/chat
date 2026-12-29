@@ -79,6 +79,7 @@ export const loadYesterdayPlayback = async (): Promise<number> => {
     filter: d.filter,
     timestamp: d.timestamp,
     recordIndex: d.recordIndex,
+    recorderIndex: d.recorderIndex,
   }));
   await streamsRedis.pushBatch(YESTERDAY, buffs);
 

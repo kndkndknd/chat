@@ -23,15 +23,18 @@ export const cmdFromServer = (cmd: {
   portament?: number;
   gain?: number;
   solo?: boolean;
+  silent?: boolean;
 }) => {
   switch (cmd.cmd) {
     case "WHITENOISE":
       // erasePrint(stx, strCnvs);
       erasePrint();
-      if (cmd.flag) {
-        textPrint(cmd.cmd);
-      } else {
-        textPrint(`STOP ${cmd.cmd}`, { timeout: true, timeoutDuration: 500 });
+      if (!cmd.silent) {
+        if (cmd.flag) {
+          textPrint(cmd.cmd);
+        } else {
+          textPrint(`STOP ${cmd.cmd}`, { timeout: true, timeoutDuration: 500 });
+        }
       }
       whitenoise(cmd.flag, cmd.fade, cmd.gain);
       break;
@@ -39,29 +42,35 @@ export const cmdFromServer = (cmd: {
       // erasePrint(stx, strCnvs);
       erasePrint();
       const cmdString = cmd.flag ? String(cmd.value) + "Hz" : "SINEWAVE";
-      if (cmd.flag) {
-        textPrint(cmdString);
-      } else {
-        textPrint(`STOP ${cmdString}`, { timeout: true, timeoutDuration: 500 });
+      if (!cmd.silent) {
+        if (cmd.flag) {
+          textPrint(cmdString);
+        } else {
+          textPrint(`STOP ${cmdString}`, { timeout: true, timeoutDuration: 500 });
+        }
       }
       sinewave(cmd.flag, cmd.value, cmd.fade, cmd.portament, cmd.gain);
       break;
     case "FEEDBACK":
       erasePrint();
-      if (cmd.flag) {
-        textPrint(cmd.cmd);
-      } else {
-        textPrint(`STOP ${cmd.cmd}`, { timeout: true, timeoutDuration: 500 });
+      if (!cmd.silent) {
+        if (cmd.flag) {
+          textPrint(cmd.cmd);
+        } else {
+          textPrint(`STOP ${cmd.cmd}`, { timeout: true, timeoutDuration: 500 });
+        }
       }
       feedback(cmd.flag, cmd.fade, cmd.gain);
       break;
     case "BASS":
       bass(cmd.flag, cmd.gain);
       erasePrint();
-      if (cmd.flag) {
-        textPrint(cmd.cmd);
-      } else {
-        textPrint(`STOP ${cmd.cmd}`, { timeout: true, timeoutDuration: 500 });
+      if (!cmd.silent) {
+        if (cmd.flag) {
+          textPrint(cmd.cmd);
+        } else {
+          textPrint(`STOP ${cmd.cmd}`, { timeout: true, timeoutDuration: 500 });
+        }
       }
       break;
     case "CLICK":

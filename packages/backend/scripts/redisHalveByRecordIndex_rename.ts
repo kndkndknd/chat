@@ -35,7 +35,7 @@ if (fs.existsSync(dotenvPath)) {
 }
 
 import { redis } from "../src/redis/client";
-import { buffKey } from "../src/redis/streamsRedis";
+import { buffKey, metaKey } from "../src/redis/streamsRedis";
 
 // recordIndex を持たないエントリをまとめるためのグループキー。
 const NO_RECORD_INDEX = "__none__";
@@ -131,6 +131,9 @@ const halveStream = async (name: string, dryRun: boolean): Promise<void> => {
 
   // 一時キー -> 本番キー へ原子的に差し替え(本番キーは上書きされる)。
   await redis.rename(tmp, key);
+  // main リストを直接書き換えたため、軽量メタデータは削除して
+  // 次回 lookup 時に再構築させる。
+  await redis.del(metaKey(name));
   console.log(`[halve] ${name}: redis updated (${kept.length} entries remain)`);
 };
 

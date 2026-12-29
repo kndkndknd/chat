@@ -10,8 +10,10 @@ vi.mock("ioredis", () => {
     del = vi.fn(async () => 1);
     incr = vi.fn(async () => 1);
     rpush = vi.fn(async () => 1);
+    lpush = vi.fn(async () => 1);
     lpop = vi.fn(async () => null);
     lindex = vi.fn(async () => null);
+    lset = vi.fn(async () => "OK");
     llen = vi.fn(async () => 0);
     lrange = vi.fn(async () => []);
     sadd = vi.fn(async () => 1);

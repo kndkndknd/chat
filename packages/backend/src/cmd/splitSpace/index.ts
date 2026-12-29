@@ -5,6 +5,8 @@ import { execCmd } from "../execCmd";
 import { execSinewave } from "../execSinewave";
 import { parameterChange } from "../../parameterChange";
 import { parseMuteFlag, setMute } from "../mute";
+import { whisperCommand } from "../whisper";
+import { videoChatTargetCommand } from "../videoChatTarget";
 
 import { cmdEmit } from "../../socket/ioEmit";
 import { stringEmit, voiceEmit, timelapseEmit, tileClearEmit } from "../../socket/ioEmit";
@@ -28,6 +30,10 @@ import { getTimeLine } from "./getTimeLine";
 import { connectTest, switchCramp } from "../../arduinoAccess/arduinoAccess";
 // import { uploadStreamModule } from "../../stream/uploadModule/uploadStream";
 import { uploadStream } from "../../stream/uploadModule/uploadStream";
+import {
+  beginUpload,
+  endUpload,
+} from "../../stream/uploadModule/uploadState";
 // import { voiceEmit } from "../voiceEmit";
 
 import { loadScenario } from "../../scenario/loadScenario";
@@ -39,6 +45,7 @@ import { modulationByBPM } from "./modulationByBPM";
 import { putLogFile } from "../../logging/putLogFile";
 import { text } from "stream/consumers";
 import { splitQuantize } from "./splitQuantize";
+import { setAllFaceDetection } from "../faceDetectCommand";
 
 import { scheduleSplitCmd } from "../../schedule/scheduleSplitCmd";
 import { getScheduleFromSplitSpace } from "../../schedule/getScheduleFromSplitSpace";
@@ -48,6 +55,7 @@ import { clampGain, isGainKey } from "../gainValue";
 import { glitchParam } from "./glitchParam";
 
 import { initRedis } from "../../redis/initRedis";
+import { execInit } from "../execInit";
 
 import { splitBeat } from "../../stream/quantize/splitBeat";
 import { splitRandomRate } from "./splitRandomRate";
@@ -57,8 +65,25 @@ import { splitVoskCmd } from "./splitVoskCmd";
 import { splitRotate } from "./splitRotate";
 import { splitToPostgres } from "./splitToPostgres";
 import { splitPlaybackWithIndex } from "./splitPlaybackWithIndex";
+import { clearPlaybackFilter } from "../../stream/playbackFilter";
+import {
+  filterClientIdsBySide,
+  routingSideForSineFrequency,
+} from "../../project/projectMode";
 
 import { execChangeBPM } from "../../bpm/changeBpm";
+import {
+  handleFaceMaskCommand,
+  isStreamCommandBlocked,
+} from "../../faceMask";
+import {
+  getFaceMaskRunningStream,
+  isFaceMaskRunning,
+} from "../../faceMask/state";
+import {
+  isMaskedStreamName,
+  toMaskedStreamName,
+} from "../../faceMask/streamName";
 
 
 export const splitSpace = async (
@@ -70,7 +95,52 @@ export const splitSpace = async (
   // console.log(arrTypeArr)
   // console.log(stringArr)
 
-  if (stringArr[0] === "MUTE" || stringArr[0] === "UNMUTE") {
+  if (stringArr[0] === "FACEMASK") {
+    handleFaceMaskCommand(stringArr, source);
+    return;
+  }
+
+  if (isFaceMaskRunning()) {
+    // FACEMASK 実行中は対象ストリームの再生開始を無効化する。
+    if (isStreamCommandBlocked(stringArr)) {
+      console.log("[faceMask] stream playback blocked");
+      return;
+    }
+    const runningStream = getFaceMaskRunningStream();
+    if (
+      stringArr[0] === "CLEAR" &&
+      (stringArr[1] === "BUFFER" ||
+        stringArr[1] === "REDIS" ||
+        (runningStream !== null &&
+          (stringArr[1] === runningStream ||
+            stringArr[1] === toMaskedStreamName(runningStream))))
+    ) {
+      stringEmit(`CLEAR ${stringArr[1]}: FACEMASK RUNNING`, true, source);
+      return;
+    }
+    // 同じストリームへのUPLOADはRedisキーを丸ごと差し替えるため、
+    // FACEMASK中のLSETと競合しないようブロックする。
+    if (
+      stringArr[0] === "UPLOAD" &&
+      runningStream !== null &&
+      stringArr[1] === runningStream
+    ) {
+      stringEmit(`UPLOAD ${stringArr[1]}: FACEMASK RUNNING`, true, source);
+      return;
+    }
+    if (stringArr[0] === "INIT") {
+      stringEmit("INIT: FACEMASK RUNNING", true, source);
+      return;
+    }
+  }
+
+  if (stringArr[0] === "WHISPER") {
+    // WHISPER / WHISPER ON / WHISPER OFF（全端末対象）。
+    whisperCommand(stringArr.slice(1), undefined, source);
+  } else if (stringArr[0] === "VIDEOCHAT") {
+    // VIDEOCHAT TRUE / FALSE: 入力端末を中継対象に追加 / 除外する。
+    videoChatTargetCommand(stringArr.slice(1), undefined, source);
+  } else if (stringArr[0] === "MUTE" || stringArr[0] === "UNMUTE") {
     // MUTE ON / MUTE OFF / UNMUTE のような引数付き指定。
     const flag = parseMuteFlag(stringArr[0], stringArr[1]);
     if (flag === undefined) {
@@ -83,7 +153,7 @@ export const splitSpace = async (
       (key) => clientState.client[key].index === Number(stringArr[0])
     );
 
-    numTarget([target],stringArr.splice(1), arrTypeArr.splice(1));
+    numTarget([target],stringArr.splice(1), arrTypeArr.splice(1), source);
     if (stringArr[1] !== "VOICE") {
       voiceEmit(
         stringArr.slice(1).join(" "),
@@ -99,7 +169,7 @@ export const splitSpace = async (
         (key) => clientState.client[key].index === Number(numStr.trim())
       );
     });
-    numTarget(targetArr, stringArr.splice(1), arrTypeArr.splice(1));
+    numTarget(targetArr, stringArr.splice(1), arrTypeArr.splice(1), source);
     if (stringArr[1] !== "VOICE") {
       voiceEmit(
         stringArr.slice(1).join(" "),
@@ -209,14 +279,37 @@ export const splitSpace = async (
       } else {
         setMute(flag);
       }
+    } else if (stringArr[1] === "FACEDETECT") {
+      // ALL FACEDETECT [ON|TRUE|OFF|FALSE]: 全端末の顔認識を開始 / 停止する。
+      const arg = stringArr[2]?.toUpperCase();
+      if (arg === undefined || arg === "ON" || arg === "TRUE") {
+        setAllFaceDetection(true);
+      } else if (arg === "OFF" || arg === "FALSE") {
+        setAllFaceDetection(false);
+      } else {
+        stringEmit(
+          `FACEDETECT: invalid argument ${stringArr[2]}`,
+          true,
+          source,
+        );
+      }
     } else if (arrTypeArr[1] === "string" && !streamList.includes(stringArr[1])) {
       clientState.cmdClient.forEach((client, index) => {
         execCmd(stringArr[1], client);
       });
     } else if (arrTypeArr[1] === "number") {
-      clientState.cmdClient.forEach((client, index) => {
-        // Object.keys(clientState.client).forEach((target) => {
-        execSinewave(Number(stringArr[1]), client);
+      const frequency = Number(stringArr[1]);
+      const side = routingSideForSineFrequency(frequency);
+      const targets =
+        side === undefined
+          ? clientState.cmdClient
+          : filterClientIdsBySide(
+              clientState.cmdClient,
+              side,
+              clientState.client,
+            );
+      targets.forEach((client) => {
+        execSinewave(frequency, client);
       });
     } else if (streamList.includes(stringArr[1])) {
       streamState.target[stringArr[1]] = [];
@@ -245,7 +338,10 @@ export const splitSpace = async (
     streamState.basisBufferSize = bufferSizeChange(input);
     stringEmit(`BufferSize: ${streamState.basisBufferSize}`);
   } else if (stringArr[0] === "CLEAR" || stringArr[0] === "INIT") {
-    if (stringArr[1] === "BUFFER" || stringArr[1] === "REDIS") {
+    if (stringArr[0] === "INIT" && !stringArr[1]) {
+      // "INIT " のように末尾スペース付きで送られた場合も引数なし INIT とする。
+      await execInit();
+    } else if (stringArr[1] === "BUFFER" || stringArr[1] === "REDIS") {
       const allKeys = await streamsRedis.getAllKeys();
       for (const stream of allKeys) {
         if (
@@ -258,8 +354,13 @@ export const splitSpace = async (
           await streamsRedis.clear(stream);
         }
       }
+      // PLAYBACK バッファを消したので、再生中の絞り込み条件も解除する。
+      clearPlaybackFilter();
     } else if (streamList.includes(stringArr[1])) {
       await streamsRedis.clear(stringArr[1]);
+      if (stringArr[1] === "PLAYBACK") {
+        clearPlaybackFilter();
+      }
     } else if (stringArr[1] === "INDEX") {
       const allKeys = await streamsRedis.getAllKeys();
       for (const stream of allKeys) {
@@ -352,7 +453,7 @@ export const splitSpace = async (
   } else if (stringArr[0] === "PA") {
     splitPaTarget(stringArr, arrTypeArr);
   } else if (stringArr[0] === "PLAYBACK" && arrTypeArr[1] === "number") {
-    splitPlaybackWithIndex(Number(stringArr[1]));
+    await splitPlaybackWithIndex(Number(stringArr[1]));
 
   } else if (stringArr[0] === "QUANTIZE") {
     splitQuantize(stringArr.splice(1));
@@ -361,7 +462,15 @@ export const splitSpace = async (
     stringArr[1] === "AS" &&
     stringArr.length === 3
   ) {
-    recordAsOtherEmit(stringArr[2]);
+    if (isMaskedStreamName(stringArr[2])) {
+      stringEmit(
+        `RECORD AS ${stringArr[2]}: MASKED STREAM IS READ ONLY`,
+        true,
+        source,
+      );
+    } else {
+      recordAsOtherEmit(stringArr[2]);
+    }
   } else if (stringArr[0] === "ROTATE") {
     splitRotate("rotation", stringArr.splice(1));
   } else if (stringArr[0] === "SCENARIO" || stringArr[0] === "START") {
@@ -392,13 +501,27 @@ export const splitSpace = async (
       timelapseEmit("GET");
     }
   } else if (stringArr[0] === "UPLOAD" && stringArr.length == 2) {
-    voiceEmit(stringArr.join(" "), source);
+    const streamName = stringArr[1];
+    if (isMaskedStreamName(streamName)) {
+      stringEmit(`UPLOAD ${streamName}: MASKED STREAM IS READ ONLY`, true, source);
+      return;
+    }
+    if (!beginUpload(streamName)) {
+      stringEmit(`UPLOAD ${streamName}: ALREADY UPLOADING`, true, source);
+      return;
+    }
 
-    // const uploadResult = await uploadStream(stringArr);
-    // uploadStream(stringArr, io);
-    const result = await uploadStream(stringArr);
-    console.log(result);
-    stringEmit(result, true);
+    try {
+      voiceEmit(stringArr.join(" "), source);
+
+      // const uploadResult = await uploadStream(stringArr);
+      // uploadStream(stringArr, io);
+      const result = await uploadStream(stringArr);
+      console.log(result);
+      stringEmit(result, true);
+    } finally {
+      endUpload(streamName);
+    }
   } else if (stringArr[0] === "VOSK") {
     splitVoskCmd(stringArr.splice(1), arrTypeArr.splice(1));
   } else if (stringArr[0].includes(":")) {

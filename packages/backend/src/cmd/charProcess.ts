@@ -1,10 +1,29 @@
-import { previousState } from "../state";
+import { clientState, previousState } from "../state";
 import { receiveEnter } from "./receiveEnter";
 import { execStop } from "./execStop";
 import { metronomeBpmSet } from "./metronomeBpmSet";
 import { cmdEmit, stringEmit, erasePrintEmit } from "../socket/ioEmit";
 import { getLogCmd, resetCmdLogNum } from "../logging/getLogCmd";
 import { cmdLogging } from "../logging/cmdLogging";
+import {
+  filterClientIdsBySide,
+  isClientOnSide,
+  isProjectMode,
+} from "../project/projectMode";
+
+// 直接 BASS を鳴らす入力（旧キーボード経路）もプロジェクトモードでは
+// project 端末だけを宛先にする。
+const resolveDirectBassTarget = (id: string): string => {
+  if (!isProjectMode()) return id;
+  if (isClientOnSide(id, "project", clientState.client)) return id;
+  const candidates = filterClientIdsBySide(
+    clientState.cmdClient,
+    "project",
+    clientState.client,
+  );
+  if (candidates.length === 0) return "";
+  return candidates[Math.floor(Math.random() * candidates.length)];
+};
 // import { get } from "http";
 
 // let cmdLogNum = 0;
@@ -45,7 +64,8 @@ export function charProcess(
     execStop(id, "ALL");
     strings = "";
   } else if (character === "BASS") {
-    cmdEmit([id],{ cmd: "BASS"});
+    const target = resolveDirectBassTarget(id);
+    if (target !== "") cmdEmit([target], { cmd: "BASS" });
     cmdLogging("BASS");
     previousState.text = "BASS";
   } else if (character === "BASSS") {
@@ -54,7 +74,8 @@ export function charProcess(
     // console.log(
     //   "io.to(" + id + ').emit("cmdFromServer",{"cmd":"BASS","property":"HIGH"})'
     // );
-    cmdEmit([id],{ cmd: "BASS"});
+    const target = resolveDirectBassTarget(id);
+    if (target !== "") cmdEmit([target], { cmd: "BASS" });
     // ioState?.io.to(id).emit("cmdFromServer", { cmd: "BASS", property: "HIGH" });
     previousState.text = "BASSS";
   } else if (character === "ArrowDown") {

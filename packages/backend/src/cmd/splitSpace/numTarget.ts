@@ -13,11 +13,16 @@ import { execStreamPreparation } from "../execStreamPreparation";
 import { splitBeat } from "../../stream/quantize/splitBeat";
 import { execChangeBPM } from "../../bpm/changeBpm";
 import { parseMuteFlag, setMute } from "../mute";
+import { noiseCancel } from "../noiseCancel";
+import { whisperCommand } from "../whisper";
+import { execTorch } from "../execTorch";
+import { videoChatTargetCommand } from "../videoChatTarget";
 
 export const numTarget = (
   targetArr: Array<string>,
   stringArr: Array<string>,
   arrTypeArr: Array<string>,
+  source?: string,
 ) => {
   console.log("num target: ", stringArr);
   // 送信先を指定したコマンド/SINEWAVE
@@ -86,6 +91,30 @@ export const numTarget = (
         }
       }
     }
+  } else if (stringArr[0] === "NOISECANCEL") {
+    // <index> NOISECANCEL: 指定クライアントだけを単純トグルする。
+    for (const target of targetArr) {
+      if (target === undefined) continue;
+      noiseCancel(target);
+    }
+  } else if (stringArr[0] === "WHISPER") {
+    // <index> WHISPER [ON|OFF]: 指定クライアントだけをトグル／指定状態にする。
+    whisperCommand(stringArr.slice(1), targetArr, source);
+  } else if (stringArr[0] === "VIDEOCHAT") {
+    // <index> VIDEOCHAT TRUE|FALSE: 番号で指定した端末の対象状態を操作する。
+    // 文字列の消去・通知は videoChatTargetCommand 側で行う。
+    videoChatTargetCommand(stringArr.slice(1), targetArr, source);
+    return;
+  } else if (
+    stringArr[0] === "STEADY" ||
+    stringArr[0] === "TORCH" ||
+    stringArr[0] === "BLINK"
+  ) {
+    execTorch(
+      stringArr[0] === "STEADY" ? "steady" : "blink",
+      targetArr,
+      source,
+    );
   } else if (stringArr[0] === "QUANTIZE") {
     splitQuantize(stringArr.slice(1), targetArr);
   } else if (stringArr[0] === "BEAT" && (arrTypeArr[1] === "number" || stringArr[1] === "RANDOM")) {

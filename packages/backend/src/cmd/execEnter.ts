@@ -1,15 +1,18 @@
 
 import { execCmd } from "./execCmd";
+import { notTargetEmit } from "./notTargetEmit";
 // import { voiceEmit } from "./voiceEmit";
 import { execSinewave } from "./execSinewave";
 import { m5Switch } from "../rotate/m5Access";
 import { m5State } from "../rotate/m5State";
 
 import { cmdList } from "../data";
-import { clientState, bpmState, streamState, flagState } from "../state";
+import { clientState, streamState, flagState } from "../state";
 import { quantizeCmd } from "../stream/quantize";
-import { stringEmit, emojiEmit, torchCmdEmit, voiceEmit } from "../socket/ioEmit";
+import { stringEmit, emojiEmit, voiceEmit } from "../socket/ioEmit";
+import { toggleVideoChat } from "../media/videoChat";
 import { setMute } from "./mute";
+import { toggleFaceDetection } from "./faceDetectCommand";
 
 import { parameterList } from "../data";
 import { sinewaveChange } from "./sinewaveChange";
@@ -108,6 +111,10 @@ export const execEnter = async (
     client.self = !client.self;
     console.log("SELF: ", client.self);
     stringEmit("SELF " + client.self, true, id);
+  } else if (strings === "FACEDETECT") {
+    // その端末の顔認識をトグルし、現在値を表示する。
+    // clientSettingsFromServer でフロントの init/stop を切り替える。
+    toggleFaceDetection(id);
   } else if (strings === "SINEWAVE") {
     const frequency = 20 + Math.random() * 19980;
     voiceEmit(frequency + "Hz", id);
@@ -142,30 +149,11 @@ export const execEnter = async (
     // switchCtrl().then((result) => {
     //   console.log(result);
     // });
-  } else if (strings === "TORCH" || strings === "BLINK") {
-    // torch command
-    if (bpmState[id] === undefined) {
-      console.log("TORCH CMD skipped: no bpmState for", id);
-      return;
-    }
-    const flag =
-      (strings === "TORCH" &&
-        (!bpmState[id].TORCH.flag || bpmState[id].TORCH.type === "BLINK")) ||
-      (strings === "BLINK" &&
-        (!bpmState[id].TORCH.flag || bpmState[id].TORCH.type === "STEADY"))
-        ? true
-        : false;
-    const torchCommand = {
-      flag: flag,
-      type: <"STEADY" | "BLINK">(strings === "TORCH" ? "STEADY" : "BLINK"),
-      bpm: bpmState[id].bpm,
-    };
-    bpmState[id].TORCH.flag = torchCommand.flag;
-    bpmState[id].TORCH.type = torchCommand.type;
-    torchCmdEmit(torchCommand, id);
-    // ioState?.io.emit("torchCmdFromServer", torchCommand);
-    console.log("TORCH CMD:", torchCommand, "to", id);
   } else if (strings === "TWICE" || strings === "HALF") {
     sinewaveChange(strings);
+  } else if (strings === "VIDEOCHAT") {
+    // 入力文字列は全端末へ配信されるため、送出元以外の端末に残った文字列を消す。
+    notTargetEmit(id, Object.keys(clientState.client));
+    await toggleVideoChat();
   }
 };

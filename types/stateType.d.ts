@@ -92,10 +92,17 @@ export type sampleRateStateType = {
       max: number;
     };
   };
-  randomratemode: "diatonic" | "serial" | "random" | "randomrange";
+  randomratemode: "diatonic" | "serial" | "random" | "uniform" | "randomrange";
   randomratekey: string;
   randomratenote: {
     [key: string]: boolean;
+  };
+};
+
+export type videoChatStateType = {
+  lengthRange: {
+    minMs: number;
+    maxMs: number;
   };
 };
 
@@ -106,6 +113,8 @@ export type clientStateType = {
       urlPathName: string;
       projection: boolean;
       stream: boolean;
+      // VIDEOCHAT の中継対象にするか。接続時は stream と同じ値で初期化する。
+      videoChatTarget: boolean;
       mobile: boolean;
       position: {
         top: number;
@@ -118,6 +127,8 @@ export type clientStateType = {
       index: number;
       facedetection: boolean;
       hanged: boolean;
+      noiseCancel: boolean;
+      torchSupported: boolean;
     };
   };
   arduinoClient?: {

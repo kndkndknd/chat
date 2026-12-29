@@ -17,6 +17,11 @@ const mocks = vi.hoisted(() => ({
   loopToggle: vi.fn(),
   sinewaveChange: vi.fn(),
   m5Switch: vi.fn(),
+  clientSettingEmit: vi.fn(),
+  cleanupFaceDetectResources: vi.fn(),
+  resetFaceDetectFailures: vi.fn(),
+  toggleVideoChat: vi.fn(),
+  erasePrintEmit: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -24,11 +29,11 @@ vi.mock("../../src/socket/ioEmit", () => ({
   bpmEmit: vi.fn(),
   chatEmit: vi.fn(),
   chatReqEmit: vi.fn(),
-  clientSettingEmit: vi.fn(),
+  clientSettingEmit: mocks.clientSettingEmit,
   cmdEmit: vi.fn(),
   emitChangeBPM: vi.fn(),
   emojiEmit: mocks.emojiEmit,
-  erasePrintEmit: vi.fn(),
+  erasePrintEmit: mocks.erasePrintEmit,
   loopClearEmit: vi.fn(),
   loopToggleEmit: vi.fn(),
   mediaRecReqEmit: vi.fn(),
@@ -54,6 +59,16 @@ vi.mock("../../src/socket/ioEmit", () => ({
   wholeCmdEmit: vi.fn(),
 }));
 vi.mock("../../src/cmd/execCmd", () => ({ execCmd: mocks.execCmd }));
+vi.mock("../../src/stream/faceDetectStreams", () => ({
+  broadcastFaceDetectStreams: vi.fn(async () => undefined),
+}));
+vi.mock("../../src/scenario/faceDetectOwnership", () => ({
+  cleanupFaceDetectResources: mocks.cleanupFaceDetectResources,
+  resetFaceDetectFailures: mocks.resetFaceDetectFailures,
+}));
+vi.mock("../../src/media/videoChat", () => ({
+  toggleVideoChat: mocks.toggleVideoChat,
+}));
 vi.mock("../../src/cmd/execSinewave", () => ({ execSinewave: mocks.execSinewave }));
 vi.mock("../../src/parameterChange/portamentChange", () => ({
   portamentChange: mocks.portamentChange,
@@ -177,11 +192,72 @@ describe("execEnter", () => {
     expect(mocks.stringEmit).toHaveBeenCalledWith("SELF true", true, "c1");
   });
 
+  it("FACEDETECT は対象クライアントの顔認識をトグルして表示する", async () => {
+    clientState.client.c1 = {
+      index: 1,
+      facedetection: false,
+      hanged: false,
+    } as any;
+
+    await execEnter("FACEDETECT", "c1");
+
+    expect(clientState.client.c1.facedetection).toBe(true);
+    expect(mocks.clientSettingEmit).toHaveBeenCalledWith(
+      { facedetection: true, hanged: false },
+      "c1",
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT true",
+      true,
+      "c1",
+    );
+    expect(mocks.resetFaceDetectFailures).toHaveBeenCalledWith("c1");
+    expect(mocks.cleanupFaceDetectResources).not.toHaveBeenCalled();
+
+    await execEnter("FACEDETECT", "c1");
+
+    expect(clientState.client.c1.facedetection).toBe(false);
+    expect(mocks.clientSettingEmit).toHaveBeenCalledWith(
+      { facedetection: false, hanged: false },
+      "c1",
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT false",
+      true,
+      "c1",
+    );
+    expect(mocks.cleanupFaceDetectResources).toHaveBeenCalledWith("c1");
+  });
+
+  it("FACEDETECT は未登録クライアントでは切り替えない", async () => {
+    await execEnter("FACEDETECT", "missing");
+
+    expect(mocks.clientSettingEmit).not.toHaveBeenCalled();
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "FACEDETECT: client is not registered",
+      true,
+      "missing",
+    );
+  });
+
   it("NUMBER は各クライアントの index を表示する", async () => {
     clientState.client.c1 = { index: 1 } as any;
 
     await execEnter("NUMBER", "c1");
 
     expect(mocks.stringEmit).toHaveBeenCalledWith("1", true, "c1");
+  });
+
+  it("VIDEOCHAT は toggleVideoChat を呼び、送出元以外の文字列を消す", async () => {
+    clientState.client = {
+      c1: {} as any,
+      c2: {} as any,
+    };
+
+    await execEnter("VIDEOCHAT", "c1");
+
+    expect(mocks.toggleVideoChat).toHaveBeenCalledTimes(1);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledWith("c2");
   });
 });

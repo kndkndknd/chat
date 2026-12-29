@@ -4,7 +4,7 @@ vi.mock("../../../src/state", () => ({
   streamState: { target: {} as Record<string, string[]> },
   clientState: {
     streamClient: [] as string[],
-    client: {} as Record<string, { stream: boolean }>,
+    client: {} as Record<string, { stream: boolean; projection?: boolean }>,
   },
 }));
 
@@ -13,6 +13,11 @@ import { streamState, clientState } from "../../../src/state";
 
 const activate = (...ids: string[]) => {
   for (const id of ids) clientState.client[id] = { stream: true };
+};
+const activateProject = (...ids: string[]) => {
+  for (const id of ids) {
+    clientState.client[id] = { stream: true, projection: true };
+  }
 };
 
 describe("pickupStreamTarget", () => {
@@ -67,5 +72,48 @@ describe("pickupStreamTarget", () => {
 
   test("target も streamClient も無ければ空文字を返す", () => {
     expect(pickupStreamTarget("MISSING")).toBe("");
+  });
+
+  test("side 指定時は許容側の target だけを候補にする", () => {
+    activate("n1", "n2");
+    activateProject("p1");
+    streamState.target.PLAYBACK = ["n1", "n2", "p1"];
+
+    expect(pickupStreamTarget("PLAYBACK", undefined, { side: "project" })).toBe(
+      "p1",
+    );
+    expect(pickupStreamTarget("PLAYBACK", undefined, { side: "normal" })).toBe(
+      "n1",
+    );
+  });
+
+  test("side 指定時に target が逆側しかなければ streamClient の許容側へフォールバックする", () => {
+    activate("n1");
+    activateProject("p1");
+    clientState.streamClient.push("n1", "p1");
+    streamState.target.PLAYBACK = ["n1"];
+
+    expect(pickupStreamTarget("PLAYBACK", undefined, { side: "project" })).toBe(
+      "p1",
+    );
+  });
+
+  test("side 指定時に from が逆側なら採用しない", () => {
+    activate("n1");
+    activateProject("p1");
+    clientState.streamClient.push("n1", "p1");
+    streamState.target.PLAYBACK = [];
+
+    expect(pickupStreamTarget("PLAYBACK", "p1", { side: "normal" })).toBe(
+      "n1",
+    );
+  });
+
+  test("side 指定時に許容側の候補が無ければ空文字を返す", () => {
+    activate("n1");
+    clientState.streamClient.push("n1");
+    streamState.target.PLAYBACK = ["n1"];
+
+    expect(pickupStreamTarget("PLAYBACK", "n1", { side: "project" })).toBe("");
   });
 });

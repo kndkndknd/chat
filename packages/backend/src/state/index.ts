@@ -10,6 +10,7 @@ import { glitchState } from "./states/glitchState";
 import { itsukiState } from "./states/itsukiState";
 import { previousState } from "./states/previousState";
 import { sampleRateState } from "./states/sampleRateState";
+import { videoChatState } from "./states/videoChatState";
 import { webState } from "./states/webState";
 import { webRtcServerState } from "./states/webRtcServerState";
 import { relayState } from "./states/relayState";
@@ -29,6 +30,7 @@ export {
   previousState,
   sampleRateState,
   streamState,
+  videoChatState,
   webRtcServerState,
   relayState,
   webState,

@@ -21,6 +21,8 @@ import { sanitizeClientReferences } from "./clientSetting/disconnectFromClient";
 import { resetRuntimeStreamState } from "./state/startupState";
 import { normalizeGainState } from "./cmd/gainValue";
 import { streamsRedis } from "./redis/streamsRedis";
+import { clearPlaybackFilter } from "./stream/playbackFilter";
+import { isFaceMaskRunning } from "./faceMask/state";
 import {
   isResettableParameter,
   resetParameters,
@@ -249,6 +251,12 @@ app.post("/api/scenario", async function (req, res) {
 // body.stream を省略すると全ストリームのバッファをクリア（CHAT/EMPTY/KICK/SNARE/HAT は除外）、
 // 指定すると該当ストリームのバッファのみクリアする。
 app.post("/api/clear-buffer", async function (req, res) {
+  if (isFaceMaskRunning()) {
+    res
+      .status(409)
+      .json({ success: false, message: "FACEMASK RUNNING" });
+    return;
+  }
   const stream: string | undefined = req.body?.stream;
   const excluded = ["CHAT", "EMPTY", "KICK", "SNARE", "HAT"];
   try {
@@ -261,9 +269,15 @@ app.post("/api/clear-buffer", async function (req, res) {
           cleared.push(name);
         }
       }
+      if (cleared.includes("PLAYBACK")) {
+        clearPlaybackFilter();
+      }
       res.json({ success: true, cleared });
     } else if (await streamsRedis.hasKey(stream)) {
       await streamsRedis.clear(stream);
+      if (stream === "PLAYBACK") {
+        clearPlaybackFilter();
+      }
       res.json({ success: true, cleared: [stream] });
     } else {
       res

@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   recordReqFromServer: vi.fn(),
   streamPlay: vi.fn(),
   playAudioStream: vi.fn(),
+  playFaceDetectBuffer: vi.fn(),
+  playFaceDetectStreamBuffer: vi.fn(),
   setGainUI: vi.fn(),
   applyGlobalGain: vi.fn(),
   wholeCmd: vi.fn(),
@@ -26,12 +28,18 @@ const mocks = vi.hoisted(() => ({
   recordAll: vi.fn(),
   uploadRecording: vi.fn(),
   playRecording: vi.fn(),
+  handleVideoChatRequest: vi.fn(async () => undefined),
+  handleVideoChatMirror: vi.fn(),
+  stopVideoChat: vi.fn(),
   bpmFromServer: vi.fn(),
   loopClear: vi.fn(),
   loopToggle: vi.fn(),
   streamReq: vi.fn(),
   voice: vi.fn(),
   mute: vi.fn(),
+  cleanupTorch: vi.fn(),
+  handleTorchCommand: vi.fn(),
+  updateTorchBpm: vi.fn(),
 }));
 
 vi.mock("../../src/canvasEvent", () => ({
@@ -59,6 +67,8 @@ vi.mock("../../src/stream", () => ({
   recordReqFromServer: mocks.recordReqFromServer,
   streamPlay: mocks.streamPlay,
   playAudioStream: mocks.playAudioStream,
+  playFaceDetectBuffer: mocks.playFaceDetectBuffer,
+  playFaceDetectStreamBuffer: mocks.playFaceDetectStreamBuffer,
 }));
 vi.mock("../../src/ui/gainUI", () => ({ setGainUI: mocks.setGainUI }));
 vi.mock("../../src/webaudio/params/applyGlobalGain", () => ({
@@ -74,6 +84,9 @@ vi.mock("../../src/mediaRecorder", () => ({
   recordAll: mocks.recordAll,
   uploadRecording: mocks.uploadRecording,
   playRecording: mocks.playRecording,
+  handleVideoChatRequest: mocks.handleVideoChatRequest,
+  handleVideoChatMirror: mocks.handleVideoChatMirror,
+  stopVideoChat: mocks.stopVideoChat,
 }));
 vi.mock("../../src/quantize/bpmFromServer", () => ({
   bpmFromServer: mocks.bpmFromServer,
@@ -85,9 +98,22 @@ vi.mock("../../src/stream/loop/loopToggle", () => ({
 vi.mock("../../src/stream/streamReq", () => ({ streamReq: mocks.streamReq }));
 vi.mock("../../src/voice", () => ({ voice: mocks.voice }));
 vi.mock("../../src/webaudio", () => ({ mute: mocks.mute }));
+vi.mock("../../src/stream/torch", () => ({
+  cleanupTorch: mocks.cleanupTorch,
+  handleTorchCommand: mocks.handleTorchCommand,
+  updateTorchBpm: mocks.updateTorchBpm,
+}));
 
 import { socket } from "../../src/socket";
-import { canvasState, quantizeState, socketState } from "../../src/state";
+import {
+  canvasState,
+  faceDetectStreamBuffers,
+  noiseCancelState,
+  quantizeState,
+  socketState,
+  sttState,
+  streamFlagState,
+} from "../../src/state";
 
 type Handler = (data?: any) => void;
 
@@ -117,11 +143,25 @@ describe("socket handler wiring", () => {
     };
     socketState.socket = fakeSocket as any;
     canvasState.stringsClient = "";
+    for (const key of Object.keys(streamFlagState)) {
+      streamFlagState[key] = false;
+    }
+    sttState.enabled = false;
+    sttState.bridgeConnected = false;
+    for (const key of Object.keys(faceDetectStreamBuffers)) {
+      delete faceDetectStreamBuffers[key];
+    }
+    noiseCancelState.modeEnabled = false;
     socket();
   });
 
   afterEach(() => {
     socketState.socket = null as any;
+    sttState.enabled = false;
+    sttState.bridgeConnected = false;
+    for (const key of Object.keys(faceDetectStreamBuffers)) {
+      delete faceDetectStreamBuffers[key];
+    }
   });
 
   it("主要なサーバーイベントを登録する", () => {
@@ -136,8 +176,83 @@ describe("socket handler wiring", () => {
         "bpmFromServer",
         "loopToggleFromServer",
         "clientSettingsFromServer",
+        "playFaceDetectChatFromServer",
+        "playFaceDetectStreamFromServer",
+        "faceDetectStreamBufferFromServer",
+        "sttFromServer",
+        "sttStatusFromServer",
+        "torchCmdFromServer",
       ]),
     );
+  });
+
+  it("sttFromServer はテキストを canvas に表示する", () => {
+    fire("sttFromServer", { text: "こんにちは", from: "c1", t: 1 });
+
+    expect(mocks.textPrint).toHaveBeenCalledWith(
+      "こんにちは",
+      expect.objectContaining({ timeout: true }),
+    );
+  });
+
+  it("sttStatusFromServer は STT 状態を更新する", () => {
+    fire("sttStatusFromServer", { enabled: true, bridgeConnected: true });
+
+    expect(sttState.enabled).toBe(true);
+    expect(sttState.bridgeConnected).toBe(true);
+
+    fire("sttStatusFromServer", { enabled: false, bridgeConnected: false });
+    expect(sttState.enabled).toBe(false);
+    expect(sttState.bridgeConnected).toBe(false);
+  });
+
+  it("playFaceDetectChatFromServer は保持中の chat バッファ再生を呼び出す", () => {
+    fire("playFaceDetectChatFromServer");
+
+    expect(mocks.playFaceDetectBuffer).toHaveBeenCalledTimes(1);
+  });
+
+  it("playFaceDetectStreamFromServer は指定 source の保存バッファ再生を呼び出す", () => {
+    fire("playFaceDetectStreamFromServer", { source: "PLAYBACK" });
+
+    expect(mocks.playFaceDetectStreamBuffer).toHaveBeenCalledTimes(1);
+    expect(mocks.playFaceDetectStreamBuffer).toHaveBeenCalledWith("PLAYBACK");
+  });
+
+  it("playFaceDetectStreamFromServer は source が無くても呼び出す", () => {
+    fire("playFaceDetectStreamFromServer");
+
+    expect(mocks.playFaceDetectStreamBuffer).toHaveBeenCalledWith(undefined);
+  });
+
+  it("faceDetectStreamBufferFromServer は再生せずストリーム別に1バッファだけ保存する", () => {
+    const first = {
+      source: "PLAYBACK",
+      audio: new ArrayBuffer(4),
+      video: "first",
+      sampleRate: 44100,
+      glitch: false,
+      bufferSize: 1,
+      duration: 0.1,
+    };
+    const second = {
+      ...first,
+      audio: new Float32Array([0.5]).buffer,
+      video: "second",
+      sampleRate: 22050,
+    };
+
+    fire("faceDetectStreamBufferFromServer", first);
+    fire("faceDetectStreamBufferFromServer", second);
+
+    expect(Object.keys(faceDetectStreamBuffers)).toEqual(["PLAYBACK"]);
+    expect(faceDetectStreamBuffers.PLAYBACK.audio).toBeInstanceOf(Float32Array);
+    expect(Array.from(faceDetectStreamBuffers.PLAYBACK.audio)).toEqual([0.5]);
+    expect(faceDetectStreamBuffers.PLAYBACK.video).toBe("second");
+    expect(faceDetectStreamBuffers.PLAYBACK.sampleRate).toBe(22050);
+    expect(mocks.streamPlay).not.toHaveBeenCalled();
+    expect(mocks.playAudioStream).not.toHaveBeenCalled();
+    expect(mocks.streamReq).not.toHaveBeenCalled();
   });
 
   it("connected で gainReqFromClient を送る", () => {
@@ -170,6 +285,20 @@ describe("socket handler wiring", () => {
     expect(mocks.mute).toHaveBeenCalledWith(true);
   });
 
+  it("noiseCancelFromServer は ON/OFF を2秒表示する", () => {
+    fire("noiseCancelFromServer", { bool: true });
+    expect(mocks.textPrint).toHaveBeenCalledWith("NOISECANCEL ON", {
+      timeout: true,
+      timeoutDuration: 2000,
+    });
+
+    fire("noiseCancelFromServer", { bool: false });
+    expect(mocks.textPrint).toHaveBeenCalledWith("NOISECANCEL OFF", {
+      timeout: true,
+      timeoutDuration: 2000,
+    });
+  });
+
   it("clientSettingsFromServer は顔認識の開始・停止を切り替える", () => {
     mocks.initFaceDetection.mockResolvedValue(undefined);
 
@@ -184,10 +313,24 @@ describe("socket handler wiring", () => {
     const bpm = { bpm: 120, source: ["CHAT"] };
     fire("bpmFromServer", bpm);
     expect(mocks.bpmFromServer).toHaveBeenCalledWith(bpm);
+    expect(mocks.updateTorchBpm).toHaveBeenCalledWith(120);
 
     const quantize = { stream: {} } as any;
     fire("quantizeFromServer", quantize);
     expect(mocks.quantizeFromServer).toHaveBeenCalledWith(quantize);
+  });
+
+  it("torchCmdFromServer は torch ハンドラへ渡す", () => {
+    const cmd = { mode: "blink", bpm: 120 };
+    fire("torchCmdFromServer", cmd);
+
+    expect(mocks.handleTorchCommand).toHaveBeenCalledWith(cmd);
+  });
+
+  it("disconnect で torch をクリーンアップする", () => {
+    fire("disconnect");
+
+    expect(mocks.cleanupTorch).toHaveBeenCalledTimes(1);
   });
 
   it("chatFromServer はストリームを再生して次チャンクを要求する", () => {
@@ -230,5 +373,81 @@ describe("socket handler wiring", () => {
       "STREAM",
       expect.objectContaining({ source: "PLAYBACK" }),
     );
+  });
+
+  it("chatFromServer の tile なし mirror は全画面表示のみ行い音声再生と次要求をしない", () => {
+    quantizeState.stream.CHAT.flag = false;
+    const data = {
+      video: "data:image/jpeg;base64,full",
+      sampleRate: 132000,
+      glitch: false,
+      bufferSize: 8192,
+      source: "CHAT",
+      mirror: true,
+    };
+
+    fire("chatFromServer", data);
+
+    expect(mocks.showImage).toHaveBeenCalledWith(data.video);
+    expect(mocks.streamPlay).not.toHaveBeenCalled();
+    expect(mocks.playAudioStream).not.toHaveBeenCalled();
+    expect(mocks.streamReq).not.toHaveBeenCalled();
+    expect(mocks.chatReq).not.toHaveBeenCalled();
+    expect(mocks.drawTile).not.toHaveBeenCalled();
+  });
+
+  it("streamFromServer の tile なし mirror は全画面表示のみ行い音声再生と次要求をしない", () => {
+    const data = {
+      source: "PLAYBACK",
+      video: "data:image/jpeg;base64,full",
+      sampleRate: 132000,
+      glitch: false,
+      bufferSize: 8192,
+      mirror: true,
+    };
+
+    fire("streamFromServer", data);
+
+    expect(mocks.showImage).toHaveBeenCalledWith(data.video);
+    expect(mocks.streamPlay).not.toHaveBeenCalled();
+    expect(mocks.playAudioStream).not.toHaveBeenCalled();
+    expect(mocks.streamReq).not.toHaveBeenCalled();
+    expect(mocks.drawTile).not.toHaveBeenCalled();
+    expect(streamFlagState.PLAYBACK).toBe(false);
+  });
+
+  it("videoChatRequestFromServer は handleVideoChatRequest を呼ぶ", () => {
+    const data = { sessionId: "s1", length: 400 };
+
+    fire("videoChatRequestFromServer", data);
+
+    expect(mocks.handleVideoChatRequest).toHaveBeenCalledWith(data);
+  });
+
+  it("videoChatMirrorFromServer は handleVideoChatMirror を呼ぶ", () => {
+    const data = {
+      sessionId: "s1",
+      clip: {
+        container: "webm",
+        mimeType: "video/webm",
+        blob: new ArrayBuffer(4),
+      },
+      tile: true,
+      key: "VIDEOCHAT",
+      position: { top: 0, left: 0, width: 10, height: 10 },
+    };
+
+    fire("videoChatMirrorFromServer", data);
+
+    expect(mocks.handleVideoChatMirror).toHaveBeenCalledWith(data);
+  });
+
+  it("videoChatStopFromServer と stopFromServer は VIDEOCHAT を停止する", () => {
+    fire("videoChatStopFromServer");
+    expect(mocks.stopVideoChat).toHaveBeenCalledTimes(1);
+
+    fire("stopFromServer", { fadeOutVal: 0 });
+    expect(mocks.stopVideoChat).toHaveBeenCalledTimes(2);
+    expect(mocks.stopCmd).toHaveBeenCalledWith(0);
   });
 });

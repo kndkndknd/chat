@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+const mocks = vi.hoisted(() => ({
+  requestResume: vi.fn(),
+}));
+
 // ioState.io はテスト中 null のため、socket 送信はモックして副作用を切る。
 vi.mock("../../src/socket/ioEmit", () => ({
   stringEmit: vi.fn(),
+}));
+vi.mock("../../src/media/videoChat", () => ({
+  requestResumeVideoChatIfPending: mocks.requestResume,
 }));
 
 import {
@@ -144,5 +151,19 @@ describe("resetParameters", () => {
   test("重複指定は 1 回だけ適用する", () => {
     makeDirty();
     expect(resetParameters(["GLITCH", "glitch"])).toEqual(["GLITCH"]);
+  });
+
+  test("SAMPLERATE の初期化時だけ VIDEOCHAT の保留再開を要求する", () => {
+    mocks.requestResume.mockClear();
+
+    resetParameters(["GLITCH"]);
+    expect(mocks.requestResume).not.toHaveBeenCalled();
+
+    resetParameters(["RATE"]);
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+
+    mocks.requestResume.mockClear();
+    resetParameters();
+    expect(mocks.requestResume).toHaveBeenCalledTimes(1);
   });
 });
