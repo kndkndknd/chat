@@ -7,5 +7,7 @@ export const videoChatState = createPersistedState<videoChatStateType>(
   "videoChatState",
   {
     lengthRange: { minMs: 300, maxMs: 1000 },
+    inIndices: [],
+    outIndices: [],
   },
 );

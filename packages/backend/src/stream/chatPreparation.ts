@@ -1,7 +1,9 @@
-import { pickupStreamTarget, pickupPaStreamTarget } from "./pickupStreamTarget";
+import { pickupChatInputTarget, pickupPaStreamTarget } from "./pickupStreamTarget";
 import { currentState, streamState, clientState } from "../state";
 import { chatReqEmit } from "../socket/ioEmit";
 import { releaseFaceDetectStream } from "../scenario/faceDetectOwnership";
+import { routingSideForSampleRate } from "../project/projectMode";
+import { resolveEffectiveSampleRate } from "./effectiveSampleRate";
 
 export const chatPreparation = async () => {
   releaseFaceDetectStream("CHAT");
@@ -9,7 +11,8 @@ export const chatPreparation = async () => {
   if (!currentState.stream.CHAT) {
     // console.log(state.client);
     currentState.stream.CHAT = true;
-    const targetId = pickupStreamTarget("CHAT");
+    const side = routingSideForSampleRate(resolveEffectiveSampleRate("CHAT"));
+    const targetId = pickupChatInputTarget({ side });
     if(targetId === "") {
       return
     }

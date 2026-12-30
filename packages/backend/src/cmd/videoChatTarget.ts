@@ -2,12 +2,15 @@ import { clientState } from "../state";
 import { stringEmit } from "../socket/ioEmit";
 import { notTargetEmit } from "./notTargetEmit";
 import {
+  clearVideoChatRoleIndices,
   parseVideoChatLengthRange,
   parseVideoChatTargetFlag,
   requestResumeVideoChatIfPending,
   setVideoChatLengthRange,
+  setVideoChatRoleIndices,
   setVideoChatTarget,
 } from "../media/videoChat";
+import { parseChatIndexList } from "../stream/chatRole";
 
 const formatLengthSec = (ms: number): string =>
   String(Number((ms / 1000).toFixed(3)));
@@ -24,6 +27,50 @@ export const videoChatTargetCommand = (
   targetIds?: Array<string | undefined>,
   source?: string,
 ): void => {
+  const first = args[0]?.trim().toUpperCase();
+
+  if (targetIds === undefined && (first === "IN" || first === "OUT")) {
+    const role = first === "IN" ? "in" : "out";
+    const raw = args.slice(1).join(" ").trim();
+    if (raw.toUpperCase() === "ALL") {
+      clearVideoChatRoleIndices(role);
+      if (source !== undefined) {
+        notTargetEmit(source, Object.keys(clientState.client));
+        stringEmit(`VIDEOCHAT ${first}: ALL`, true, source);
+      }
+      requestResumeVideoChatIfPending();
+      return;
+    }
+    const indices = parseChatIndexList(raw);
+    if (indices === null) {
+      if (source !== undefined) {
+        stringEmit(`VIDEOCHAT ${first}: invalid index list`, true, source);
+      }
+      return;
+    }
+    setVideoChatRoleIndices(role, indices);
+    if (source !== undefined) {
+      notTargetEmit(source, Object.keys(clientState.client));
+      stringEmit(
+        `VIDEOCHAT ${first}: ${indices.join(",")}`,
+        true,
+        source,
+      );
+    }
+    requestResumeVideoChatIfPending();
+    return;
+  }
+
+  if (targetIds === undefined && first === "ALL") {
+    clearVideoChatRoleIndices();
+    if (source !== undefined) {
+      notTargetEmit(source, Object.keys(clientState.client));
+      stringEmit("VIDEOCHAT: ALL", true, source);
+    }
+    requestResumeVideoChatIfPending();
+    return;
+  }
+
   const lengthRange = parseVideoChatLengthRange(args[0]);
   if (lengthRange !== undefined) {
     // 範囲は全端末共通の設定なので番号指定は受け付けない。

@@ -66,6 +66,8 @@ import {
   bowEmit,
   bowRotateEmit,
 } from "./ioEmit";
+import { broadcastChatRoles } from "../stream/chatRole";
+import { handleChatInputRequest } from "../stream/chatInputRequest";
 import { handleProjectClientDisconnect } from "../project/projectCommand";
 import {
   handleSttAudio,
@@ -159,6 +161,8 @@ export const wsServer = (
             // BOW モデル表示・回転状態を接続時に同期する。
             bowEmit(flagState.bow, id);
             bowRotateEmit(flagState.bowRotating, id);
+            // CHAT IN/OUT の役割を接続時に同期する。
+            broadcastChatRoles();
           } else {
             console.log("connectFromClient failed");
           }
@@ -280,6 +284,13 @@ export const wsServer = (
             break;
           }
           await workletBufferFromClient(data, id);
+          break;
+        }
+
+        case "chatInputRequestFromClient": {
+          // OUT 端末が再生後に次の入力を要求する。IN 指定端末から選んで
+          // chatReqFromServer を送る。
+          handleChatInputRequest();
           break;
         }
 

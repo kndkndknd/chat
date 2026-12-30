@@ -1,4 +1,5 @@
 import { canvasState } from "./canvasState";
+import { chatRoleState } from "./chatRoleState";
 import { flagState } from "./flagState";
 import { metronomeState } from "./metronomeState";
 import { streamFlagState } from "./stream/streamFlagState";
@@ -43,6 +44,7 @@ export {
   audioWorkletState,
   bufferSizeState,
   canvasState,
+  chatRoleState,
   contextState,
   convolverState,
   filterState,

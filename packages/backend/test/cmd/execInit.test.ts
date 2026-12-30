@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   muteReqEmit: vi.fn(),
   bowEmit: vi.fn(),
   bowRotateEmit: vi.fn(),
+  broadcastChatRoles: vi.fn(),
   stopAllTorches: vi.fn(),
 }));
 
@@ -36,6 +37,9 @@ vi.mock("../../src/redis/streamsRedis", () => ({
 
 vi.mock("../../src/stream/restoreStreamState", () => ({
   restoreStreamListFromKeys: mocks.restoreStreamListFromKeys,
+}));
+vi.mock("../../src/stream/chatRole", () => ({
+  broadcastChatRoles: mocks.broadcastChatRoles,
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
@@ -95,6 +99,7 @@ describe("execInit", () => {
     expect(mocks.muteReqEmit).toHaveBeenCalledWith(flagState.mute);
     expect(mocks.bowEmit).toHaveBeenCalledWith(flagState.bow);
     expect(mocks.bowRotateEmit).toHaveBeenCalledWith(flagState.bowRotating);
+    expect(mocks.broadcastChatRoles).toHaveBeenCalledTimes(1);
     expect(mocks.stopAllTorches).toHaveBeenCalledTimes(1);
   });
 

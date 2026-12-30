@@ -7,6 +7,7 @@ import { stopAllTorches } from "./execTorch";
 import { ioState } from "../state/states/ioState";
 import { cmdState } from "../state/states/cmdState";
 import { flagState } from "../state/states/flagState";
+import { broadcastChatRoles } from "../stream/chatRole";
 
 // 起動時の initStreams と同じ扱い。CHAT / INTERNET はコマンド対象の
 // streamList には加えない。
@@ -37,6 +38,7 @@ export const execInit = async (): Promise<boolean> => {
     muteReqEmit(flagState.mute);
     bowEmit(flagState.bow);
     bowRotateEmit(flagState.bowRotating);
+    broadcastChatRoles();
 
     // 初期化で bpmState が作り直されるため、接続中端末のライトを消す。
     stopAllTorches();

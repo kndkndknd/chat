@@ -28,6 +28,8 @@ export type VideoChatRequestFromServer = {
   clip?: VideoChatClip;
   // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
   sampleRate?: number;
+  // false の場合はクリップ再生のみ行い、録画・アップロードをしない。
+  record?: boolean;
 } & VideoChatTilePayload;
 
 // PROJECT モード時に録画なしで映像のみ再生させる mirror。
@@ -131,12 +133,6 @@ export async function handleVideoChatRequest(
   const token = ++processingToken;
 
   try {
-    const stream = streamState.stream;
-    if (stream === null || stream === undefined) {
-      console.warn("[videoChat] streamState.stream is not ready");
-      return;
-    }
-
     stopCurrentMirrorPlayback();
 
     if (data.clip) {
@@ -153,6 +149,17 @@ export async function handleVideoChatRequest(
       } catch (err) {
         console.error("[videoChat] playback failed:", err);
       }
+    }
+
+    // OUT のみの端末は再生だけ行い、次クリップの録画はサーバが IN 端末へ依頼する。
+    if (data.record === false) {
+      return;
+    }
+
+    const stream = streamState.stream;
+    if (stream === null || stream === undefined) {
+      console.warn("[videoChat] streamState.stream is not ready");
+      return;
     }
 
     const maxLength = Math.max(

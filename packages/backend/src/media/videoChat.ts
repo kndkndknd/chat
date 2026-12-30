@@ -145,11 +145,62 @@ export const getVideoChatTargets = (): string[] =>
     (id) => clientState.client[id]?.videoChatTarget === true,
   );
 
+export type VideoChatRole = "in" | "out";
+
+export const getVideoChatRoleIndices = (role: VideoChatRole): number[] => {
+  const list =
+    role === "in" ? videoChatState.inIndices : videoChatState.outIndices;
+  return Array.isArray(list) ? list : [];
+};
+
+export const isVideoChatRoleConfigured = (role: VideoChatRole): boolean =>
+  getVideoChatRoleIndices(role).length > 0;
+
+export const isClientInVideoChatRole = (
+  id: string,
+  role: VideoChatRole,
+): boolean => {
+  const indices = getVideoChatRoleIndices(role);
+  if (indices.length === 0) return true;
+  const client = clientState.client[id];
+  return client !== undefined && indices.includes(client.index);
+};
+
+export const setVideoChatRoleIndices = (
+  role: VideoChatRole,
+  indices: number[],
+): void => {
+  if (role === "in") {
+    videoChatState.inIndices = indices;
+  } else {
+    videoChatState.outIndices = indices;
+  }
+};
+
+export const clearVideoChatRoleIndices = (role?: VideoChatRole): void => {
+  if (role === undefined || role === "in") videoChatState.inIndices = [];
+  if (role === undefined || role === "out") videoChatState.outIndices = [];
+};
+
 const getVideoChatTargetsBySide = (side?: ProjectSide): string[] => {
   const targets = getVideoChatTargets();
   if (side === undefined) return targets;
   return filterClientIdsBySide(targets, side, clientState.client);
 };
+
+const getVideoChatRoleTargets = (
+  role: VideoChatRole,
+  side?: ProjectSide,
+): string[] =>
+  getVideoChatTargetsBySide(side).filter((id) =>
+    isClientInVideoChatRole(id, role),
+  );
+
+export const getVideoChatInputTargets = (side?: ProjectSide): string[] =>
+  getVideoChatRoleTargets("in", side);
+
+export const getVideoChatOutputTargets = (side?: ProjectSide): string[] =>
+  getVideoChatRoleTargets("out", side);
 
 const pickRandomTarget = (targets: string[]): string | undefined => {
   if (targets.length === 0) return undefined;
@@ -159,6 +210,14 @@ const pickRandomTarget = (targets: string[]): string | undefined => {
   );
   return targets[index];
 };
+
+export const pickVideoChatInputTarget = (
+  side?: ProjectSide,
+): string | undefined => pickRandomTarget(getVideoChatInputTargets(side));
+
+export const pickVideoChatOutputTarget = (
+  side?: ProjectSide,
+): string | undefined => pickRandomTarget(getVideoChatOutputTargets(side));
 
 export const pickVideoChatTarget = (
   side?: ProjectSide,
@@ -185,7 +244,7 @@ export const setVideoChatTarget = (
 
 export const startVideoChat = async (): Promise<boolean> => {
   if (activeSessionId !== null) return false;
-  if (getVideoChatTargets().length === 0) {
+  if (getVideoChatInputTargets().length === 0) {
     console.warn("[videoChat] no stream client available");
     return false;
   }
@@ -203,7 +262,7 @@ export const startVideoChat = async (): Promise<boolean> => {
 
   if (activeSessionId !== sessionId) return false;
 
-  const target = pickVideoChatTarget();
+  const target = pickVideoChatInputTarget();
   if (target === undefined) {
     activeSessionId = null;
     return false;
@@ -243,14 +302,48 @@ export const toggleVideoChat = async (): Promise<void> => {
 };
 
 // 0.3 倍速未満のときの非 project 全画面ミラー先。送信元を優先的に除外する。
+// CHAT と同様、mirror も OUT 端末のみを対象にする。
 const pickNonProjectMirrorTarget = (excludeId?: string): string | undefined => {
-  const candidates = getVideoChatTargetsBySide("normal");
+  const candidates = getVideoChatOutputTargets("normal");
   if (candidates.length === 0) return undefined;
   const excluding =
     excludeId !== undefined
       ? candidates.filter((id) => id !== excludeId)
       : candidates;
   return pickRandomTarget(excluding.length > 0 ? excluding : candidates);
+};
+
+// OUT 端末へクリップ再生を依頼し、IN でなければ録画リクエストを別途送る。
+// 端末が IN と OUT の両方に含まれる場合は従来どおり再生と録画を同時に行う。
+const requestVideoChatClip = (
+  sessionId: string,
+  target: string,
+  extra: {
+    clip: VideoChatClip;
+    sampleRate: number;
+    tile?: boolean;
+    key?: string;
+    position?: { top: number; left: number; width: number; height: number };
+  },
+  side?: ProjectSide,
+): void => {
+  const canRecord = isClientInVideoChatRole(target, "in");
+  videoChatRequestEmit(target, {
+    sessionId,
+    ...buildVideoChatLengthPayload(),
+    ...extra,
+    ...(canRecord ? {} : { record: false }),
+  });
+
+  if (canRecord) return;
+
+  // OUT のみの端末が再生している間に、IN 端末へ次クリップの録画を依頼する。
+  const inputTarget = pickVideoChatInputTarget(side);
+  if (inputTarget === undefined) return;
+  videoChatRequestEmit(inputTarget, {
+    sessionId,
+    ...buildVideoChatLengthPayload(),
+  });
 };
 
 /**
@@ -268,22 +361,17 @@ const relayVideoChatClip = async (
   const side = routingSideForSampleRate(sampleRate);
 
   if (side === undefined) {
-    const target = pickVideoChatTarget();
+    const target = pickVideoChatOutputTarget();
     if (target === undefined) {
       await unshiftVideoChatClip(clip);
       console.warn("[videoChat] no stream client available; restored clip");
       return;
     }
-    videoChatRequestEmit(target, {
-      sessionId,
-      ...buildVideoChatLengthPayload(),
-      clip,
-      sampleRate,
-    });
+    requestVideoChatClip(sessionId, target, { clip, sampleRate });
     return;
   }
 
-  const target = pickVideoChatTarget(side);
+  const target = pickVideoChatOutputTarget(side);
   if (target === undefined) {
     // PROJECT モード中は許容側に候補がいなければ再生せず、反対側へもフォールバックしない。
     await unshiftVideoChatClip(clip);
@@ -297,13 +385,8 @@ const relayVideoChatClip = async (
 
   if (side === "normal") {
     // 0.3倍速以上: 非 project 端末で音声＋映像、project 端末は映像のみ TILE。
-    videoChatRequestEmit(target, {
-      sessionId,
-      ...buildVideoChatLengthPayload(),
-      clip,
-      sampleRate,
-    });
-    for (const id of getVideoChatTargetsBySide("project")) {
+    requestVideoChatClip(sessionId, target, { clip, sampleRate }, side);
+    for (const id of getVideoChatOutputTargets("project")) {
       videoChatMirrorEmit(id, { sessionId, clip, sampleRate, ...tile });
     }
     return;
@@ -311,14 +394,13 @@ const relayVideoChatClip = async (
 
   // 0.3倍速未満: project 端末で音声＋映像 TILE、他の project 端末は映像のみ TILE、
   // ランダムな非 project 端末は映像のみ全画面。
-  videoChatRequestEmit(target, {
+  requestVideoChatClip(
     sessionId,
-    ...buildVideoChatLengthPayload(),
-    clip,
-    sampleRate,
-    ...tile,
-  });
-  for (const id of getVideoChatTargetsBySide("project")) {
+    target,
+    { clip, sampleRate, ...tile },
+    side,
+  );
+  for (const id of getVideoChatOutputTargets("project")) {
     if (id === target) continue;
     videoChatMirrorEmit(id, { sessionId, clip, sampleRate, ...tile });
   }
@@ -363,6 +445,13 @@ export const handleVideoChatUpload = (
 ): Promise<void> => {
   if (activeSessionId === null || data.sessionId !== activeSessionId) {
     console.warn("[videoChat] dropped upload for inactive/stale session");
+    return Promise.resolve();
+  }
+  if (
+    isVideoChatRoleConfigured("in") &&
+    !isClientInVideoChatRole(from, "in")
+  ) {
+    console.warn("[videoChat] dropped upload from non-IN client:", from);
     return Promise.resolve();
   }
 

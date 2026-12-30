@@ -64,6 +64,7 @@ import { splitArduino } from "./splitArduino";
 import { splitVoskCmd } from "./splitVoskCmd";
 import { splitRotate } from "./splitRotate";
 import { toggleBowRotating } from "../bowCommand";
+import { clearChatTargets, setChatTargetIndices } from "../chatTargetCommand";
 import { splitToPostgres } from "./splitToPostgres";
 import { splitPlaybackWithIndex } from "./splitPlaybackWithIndex";
 import { clearPlaybackFilter } from "../../stream/playbackFilter";
@@ -98,6 +99,21 @@ export const splitSpace = async (
 
   if (stringArr[0] === "FACEMASK") {
     handleFaceMaskCommand(stringArr, source);
+    return;
+  }
+
+  if (stringArr[0] === "CHAT") {
+    // CHAT IN / CHAT OUT は設定変更のみ（CHAT の開始/停止はしない）。
+    if (stringArr[1] === "ALL") {
+      clearChatTargets(source);
+    } else if (stringArr[1] === "IN" || stringArr[1] === "OUT") {
+      const raw = stringArr.slice(2).join(" ").trim();
+      setChatTargetIndices(
+        stringArr[1],
+        raw === "" ? undefined : raw,
+        source,
+      );
+    }
     return;
   }
 
@@ -478,8 +494,6 @@ export const splitSpace = async (
     stringArr[1] === "BOW"
   ) {
     toggleBowRotating();
-  } else if (stringArr[0] === "ROTATE") {
-    splitRotate("rotation", stringArr.splice(1));
   } else if (stringArr[0] === "SCENARIO" || stringArr[0] === "START") {
     const scenario = await loadScenario(stringArr[1]);
     await execScenario(scenario);
@@ -490,7 +504,9 @@ export const splitSpace = async (
 
     splitStop(stringArr);
     // } else if (stringArr[0] === "FADE") {
-  } else if (stringArr[0] === "SWITCH" || stringArr[0] === "ARDUINO") {
+  } else if (stringArr[0] === "SWITCH") {
+    splitRotate("rotation", stringArr.splice(1));
+  } else if (stringArr[0] === "ARDUINO") {
     splitRotate("vibration", stringArr.splice(1));
     // splitArduino(stringArr);
   } else if (stringArr[0] === "TILE" && stringArr[1] === "CLEAR") {

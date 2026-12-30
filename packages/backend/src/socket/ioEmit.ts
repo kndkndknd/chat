@@ -382,6 +382,8 @@ export const videoChatRequestEmit = (
     clip?: VideoChatEmitClip;
     // clip 再生時の再生サンプルレート (Hz)。SAMPLERATE コマンドの VIDEOCHAT 値。
     sampleRate?: number;
+    // false の場合はクリップ再生のみ行い、録画・アップロードはしない。
+    record?: boolean;
   } & VideoChatEmitTile,
 ) => {
   ioState?.io.to(target).emit("videoChatRequestFromServer", data);

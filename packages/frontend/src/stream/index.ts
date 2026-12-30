@@ -6,11 +6,13 @@ import { playFaceDetectStreamBuffer } from "./play/playFaceDetectStreamBuffer";
 import { recordReqFromServer } from "./socketFromServer/recordReqFromServer";
 import { initAudioStream } from "./init/initAudioStream";
 import { chatFromServer } from "./socketFromServer/chatFromServer";
+import { requestChatInput } from "./requestChatInput";
 
 export {
   initAudioStream,
   playAudioStream,
   chatReq,
+  requestChatInput,
   streamPlay,
   playFaceDetectBuffer,
   playFaceDetectStreamBuffer,

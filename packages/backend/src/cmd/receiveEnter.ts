@@ -95,6 +95,7 @@ export const receiveEnter = async (
     strings === "NO" ||
     strings === "NUMBER" ||
     strings === "SWITCH" ||
+    strings === "ARDUINO" ||
     strings === "ROTATE" ||
     strings === "CLOCK" ||
     strings === "SOLFEGGIO" ||
