@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   playPendingQuantizeChunk: vi.fn(),
   quantizeParamFromServer: vi.fn(),
   chatReq: vi.fn(),
+  requestChatInput: vi.fn(),
   recordReqFromServer: vi.fn(),
   streamPlay: vi.fn(),
   playAudioStream: vi.fn(),
@@ -64,6 +65,7 @@ vi.mock("../../src/quantize/quantizeParamFromServer", () => ({
 }));
 vi.mock("../../src/stream", () => ({
   chatReq: mocks.chatReq,
+  requestChatInput: mocks.requestChatInput,
   recordReqFromServer: mocks.recordReqFromServer,
   streamPlay: mocks.streamPlay,
   playAudioStream: mocks.playAudioStream,
@@ -107,6 +109,7 @@ vi.mock("../../src/stream/torch", () => ({
 import { socket } from "../../src/socket";
 import {
   canvasState,
+  chatRoleState,
   faceDetectStreamBuffers,
   noiseCancelState,
   quantizeState,
@@ -143,6 +146,8 @@ describe("socket handler wiring", () => {
     };
     socketState.socket = fakeSocket as any;
     canvasState.stringsClient = "";
+    chatRoleState.in = true;
+    chatRoleState.out = true;
     for (const key of Object.keys(streamFlagState)) {
       streamFlagState[key] = false;
     }
@@ -184,6 +189,16 @@ describe("socket handler wiring", () => {
         "torchCmdFromServer",
       ]),
     );
+  });
+
+  it("chatRoleFromServer は CHAT の IN/OUT 役割を更新する", () => {
+    fire("chatRoleFromServer", { in: false, out: true });
+    expect(chatRoleState.in).toBe(false);
+    expect(chatRoleState.out).toBe(true);
+
+    fire("chatRoleFromServer", { in: true, out: false });
+    expect(chatRoleState.in).toBe(true);
+    expect(chatRoleState.out).toBe(false);
   });
 
   it("sttFromServer はテキストを canvas に表示する", () => {

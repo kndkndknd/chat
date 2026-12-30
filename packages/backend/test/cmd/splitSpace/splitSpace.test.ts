@@ -16,6 +16,8 @@ const {
   whisperCommand,
   videoChatTargetCommand,
   setAllFaceDetection,
+  setChatTargetIndices,
+  clearChatTargets,
 } = vi.hoisted(() => ({
   fadeCmd: vi.fn(),
   execChangeBPM: vi.fn(),
@@ -32,6 +34,8 @@ const {
   whisperCommand: vi.fn(),
   videoChatTargetCommand: vi.fn(),
   setAllFaceDetection: vi.fn(),
+  setChatTargetIndices: vi.fn(),
+  clearChatTargets: vi.fn(),
 }));
 
 vi.mock("../../../src/cmd/splitSpace/fadeCmd", () => ({ fadeCmd }));
@@ -58,6 +62,10 @@ vi.mock("../../../src/cmd/whisper", () => ({ whisperCommand }));
 vi.mock("../../../src/cmd/videoChatTarget", () => ({ videoChatTargetCommand }));
 vi.mock("../../../src/cmd/faceDetectCommand", () => ({
   setAllFaceDetection,
+}));
+vi.mock("../../../src/cmd/chatTargetCommand", () => ({
+  setChatTargetIndices,
+  clearChatTargets,
 }));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
@@ -186,6 +194,33 @@ describe("splitSpace", () => {
     expect(ioState.io?.emit).toHaveBeenCalledWith("timelapseFromServer", {
       cmd: "TRUE",
     });
+  });
+
+  it("CHAT IN 0,1,3 は IN 設定を更新する", async () => {
+    await splitSpace(["CHAT", "IN", "0,1,3"], "c1");
+
+    expect(setChatTargetIndices).toHaveBeenCalledWith("IN", "0,1,3", "c1");
+    expect(clearChatTargets).not.toHaveBeenCalled();
+  });
+
+  it("CHAT OUT 0,2,4 は OUT 設定を更新する", async () => {
+    await splitSpace(["CHAT", "OUT", "0,2,4"], "c1");
+
+    expect(setChatTargetIndices).toHaveBeenCalledWith("OUT", "0,2,4", "c1");
+  });
+
+  it("CHAT IN ALL / CHAT OUT ALL は各設定を解除する", async () => {
+    await splitSpace(["CHAT", "IN", "ALL"], "c1");
+    await splitSpace(["CHAT", "OUT", "ALL"], "c1");
+
+    expect(setChatTargetIndices).toHaveBeenNthCalledWith(1, "IN", "ALL", "c1");
+    expect(setChatTargetIndices).toHaveBeenNthCalledWith(2, "OUT", "ALL", "c1");
+  });
+
+  it("CHAT ALL は IN/OUT の両方を解除する", async () => {
+    await splitSpace(["CHAT", "ALL"], "c1");
+
+    expect(clearChatTargets).toHaveBeenCalledWith("c1");
   });
 
   it("FACEMASK PLAYBACK は専用ハンドラへ渡す", async () => {

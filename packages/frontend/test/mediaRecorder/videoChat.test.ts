@@ -152,6 +152,28 @@ describe("mediaRecorder/videoChat", () => {
     await pending;
   });
 
+  test("record:false のリクエストはクリップ再生のみ行い録画・送信しない", async () => {
+    const mod = await loadModule();
+    mocks.streamState.stream = null;
+
+    await mod.handleVideoChatRequest({
+      sessionId: "s1",
+      length: 300,
+      clip: clipData,
+      sampleRate: 44100,
+      record: false,
+    });
+
+    expect(mocks.playRecording).toHaveBeenCalledWith({
+      container: clipData.container,
+      mimeType: clipData.mimeType,
+      blob: clipData.blob,
+      sampleRate: 44100,
+    });
+    expect(mocks.recordAll).not.toHaveBeenCalled();
+    expect(mocks.socketState.socket.emit).not.toHaveBeenCalled();
+  });
+
   test("tile 付きリクエストは TILE 指定で再生しながら録画する", async () => {
     const mod = await loadModule();
     mocks.recordAll.mockResolvedValue([makeRecording(4)]);

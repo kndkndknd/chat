@@ -63,6 +63,7 @@ import { splitModulation } from "./splitModulation";
 import { splitArduino } from "./splitArduino";
 import { splitVoskCmd } from "./splitVoskCmd";
 import { splitRotate } from "./splitRotate";
+import { clearChatTargets, setChatTargetIndices } from "../chatTargetCommand";
 import { splitToPostgres } from "./splitToPostgres";
 import { splitPlaybackWithIndex } from "./splitPlaybackWithIndex";
 import { clearPlaybackFilter } from "../../stream/playbackFilter";
@@ -97,6 +98,21 @@ export const splitSpace = async (
 
   if (stringArr[0] === "FACEMASK") {
     handleFaceMaskCommand(stringArr, source);
+    return;
+  }
+
+  if (stringArr[0] === "CHAT") {
+    // CHAT IN / CHAT OUT は設定変更のみ（CHAT の開始/停止はしない）。
+    if (stringArr[1] === "ALL") {
+      clearChatTargets(source);
+    } else if (stringArr[1] === "IN" || stringArr[1] === "OUT") {
+      const raw = stringArr.slice(2).join(" ").trim();
+      setChatTargetIndices(
+        stringArr[1],
+        raw === "" ? undefined : raw,
+        source,
+      );
+    }
     return;
   }
 

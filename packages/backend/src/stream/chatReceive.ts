@@ -11,7 +11,11 @@ import {
 import { chatsRedis, streamsRedis, streamList } from "../data";
 import { glitchStream } from "./glitchStream";
 import { pushStateStream } from "./pushStateStream";
-import { pickupPaStreamTarget, pickupStreamTarget } from "./pickupStreamTarget";
+import {
+  pickupChatInputTarget,
+  pickupChatOutputTarget,
+  pickupPaStreamTarget,
+} from "./pickupStreamTarget";
 import { switchCramp } from "../arduinoAccess/arduinoAccess";
 import { gridTimeoutVal } from "./gridTimeoutVal";
 import { chatEmit, chatReqEmit, erasePrintEmit } from "../socket/ioEmit";
@@ -19,6 +23,7 @@ import { routingSideForSampleRate } from "../project/projectMode";
 import { resolveEffectiveSampleRate } from "./effectiveSampleRate";
 import { emitStreamWithTiles } from "./emitStreamWithTiles";
 import { isMaskedStreamName } from "../faceMask/streamName";
+import { isChatOutputRecipient } from "./chatRole";
 
 export const chatReceive = async (
   buffer?: buffStateType
@@ -73,8 +78,8 @@ export const execChat = async (from?) => {
     const side = routingSideForSampleRate(effectiveSampleRate);
     const pickup = (): string =>
       from !== undefined
-        ? pickupStreamTarget("CHAT", from, { side })
-        : pickupStreamTarget("CHAT", undefined, { side });
+        ? pickupChatOutputTarget(from, { side })
+        : pickupChatOutputTarget(undefined, { side });
     let targetId = pickup();
     if (streamState.pa.CHAT) {
       const paTarget = pickupPaStreamTarget({ side });
@@ -98,7 +103,12 @@ export const execChat = async (from?) => {
     if (chatsLen > 0) {
       const shifted = await chatsRedis.shift();
       if (!shifted) {
-        chatReqEmit(targetId);
+        if (streamState.pa.CHAT) {
+          chatReqEmit(targetId);
+        } else {
+          const inputTargetId = pickupChatInputTarget({ side });
+          if (inputTargetId !== "") chatReqEmit(inputTargetId);
+        }
         return;
       }
       const chunk = {
@@ -126,8 +136,12 @@ export const execChat = async (from?) => {
       } else {
         ioEmitChatFromServer(chunk, targetId);
       }
-    } else {
+    } else if (streamState.pa.CHAT) {
+      // PA CHAT は従来どおり PA 対象へ次チャンクを要求する。
       chatReqEmit(targetId);
+    } else {
+      const inputTargetId = pickupChatInputTarget({ side });
+      if (inputTargetId !== "") chatReqEmit(inputTargetId);
     }
   } else {
     erasePrintEmit();
@@ -137,7 +151,9 @@ export const execChat = async (from?) => {
 const ioEmitChatFromServer = async (chunk, targetId) => {
   // TILEモード（旧 floating を統合）およびプロジェクトモード。
   // CHATの映像フレームを投影先クライアントのタイルとして描画する。
-  emitStreamWithTiles("CHAT", chunk, targetId, chatEmit);
+  emitStreamWithTiles("CHAT", chunk, targetId, chatEmit, {
+    recipientFilter: isChatOutputRecipient,
+  });
 
   if (
     clientState.client[targetId] !== undefined &&

@@ -111,6 +111,18 @@ describe("emitStreamWithTiles", () => {
     expect(fullscreen.video).toBe(chunk.video);
   });
 
+  test("recipientFilter で TILE mirror と全画面 mirror の宛先を絞り込む", () => {
+    setProjectMode(true);
+    const chunk = makeChunk();
+    emitStreamWithTiles("CHAT", chunk, "p1", emit, {
+      recipientFilter: (id) => id === "p1" || id === "n1",
+    });
+
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit.mock.calls.some(([, id]) => id === "p2")).toBe(false);
+    expect(emit.mock.calls.some(([, id]) => id === "n1")).toBe(true);
+  });
+
   test("プロジェクトモードで宛先が project でも非 project 候補が 0 台なら全画面 mirror は送らない", () => {
     setProjectMode(true);
     delete mocks.clientState.client.n1;

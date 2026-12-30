@@ -4,6 +4,7 @@ import { buffStateType } from "../../../../../types";
 import { pushStateStream } from "../pushStateStream";
 import { streamState, clientState } from "../../state";
 import { isMaskedStreamName } from "../../faceMask/streamName";
+import { isChatRoleConfigured, isClientInChatRole } from "../chatRole";
 
 export const workletBufferFromClient = async (
   data: {
@@ -25,6 +26,11 @@ export const workletBufferFromClient = async (
   }
 
   if (data.source === "CHAT") {
+    // IN 指定時は IN に含まれる端末からの入力だけを受け付ける。
+    if (isChatRoleConfigured("in") && !isClientInChatRole(id, "in")) {
+      console.warn("rejected CHAT buffer from non-IN client:", id);
+      return;
+    }
     // ArrayBuffer の byteLength ではなく Float32 の frames 数で扱う。
     const bufferSize = data.audio.byteLength / Float32Array.BYTES_PER_ELEMENT;
     const buff: buffStateType = {

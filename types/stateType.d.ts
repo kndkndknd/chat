@@ -54,6 +54,9 @@ export type streamStateType = {
   loop: {
     [key: string]: Array<string>;
   };
+  // CHAT の入力/出力端末を端末 index で制限する。空配列 = デフォルト全端末。
+  chatIn: number[];
+  chatOut: number[];
 };
 
 export type filterStateType = {
@@ -104,6 +107,9 @@ export type videoChatStateType = {
     minMs: number;
     maxMs: number;
   };
+  // VIDEOCHAT の入力/出力端末を端末 index で制限する。空配列 = デフォルト全端末。
+  inIndices: number[];
+  outIndices: number[];
 };
 
 export type clientStateType = {

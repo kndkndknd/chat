@@ -10,7 +10,7 @@ import {
 import { quantizeType } from "../../../../types";
 import { quantizePlay } from "./quantizePlay";
 import { ensureQuantizeStream } from "./quantizeStream";
-import { chatReq } from "../stream";
+import { requestChatInput } from "../stream";
 
 // 直近のtick時刻(ms)。BPM変更時に経過時間を考慮して次tickを再アームするために使う。
 let lastTickAt = 0;
@@ -48,7 +48,7 @@ export const quantizeFromServer = (
       pendingFirstPlay[stream] = false;
       streamChunk[stream] = {};
       if (stream === "CHAT") {
-        chatReq(String(socketState.socketId));
+        requestChatInput();
       }
     }
   }

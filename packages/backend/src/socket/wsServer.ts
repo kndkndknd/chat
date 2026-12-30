@@ -65,6 +65,8 @@ import {
   erasePrintEmit,
 } from "./ioEmit";
 import { handleProjectClientDisconnect } from "../project/projectCommand";
+import { broadcastChatRoles } from "../stream/chatRole";
+import { handleChatInputRequest } from "../stream/chatInputRequest";
 import {
   handleSttAudio,
   handleSttClientConnect,
@@ -154,6 +156,8 @@ export const wsServer = (
             handleSttClientConnect(id);
             // クライアント個別の NOISECANCEL 状態を接続時に同期する。
             noiseCancelEmit(clientState.client[id]?.noiseCancel ?? false, id);
+            // CHAT IN/OUT の役割を接続時に同期する。
+            broadcastChatRoles();
           } else {
             console.log("connectFromClient failed");
           }
@@ -266,6 +270,13 @@ export const wsServer = (
               });
             }
           }
+          break;
+        }
+
+        case "chatInputRequestFromClient": {
+          // OUT 端末が再生後に次の入力を要求する。IN 指定端末から選んで
+          // chatReqFromServer を送る。
+          handleChatInputRequest();
           break;
         }
 

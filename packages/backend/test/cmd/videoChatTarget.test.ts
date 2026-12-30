@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   parseLengthRange: vi.fn(),
   setLengthRange: vi.fn(),
   setTarget: vi.fn(),
+  setRoleIndices: vi.fn(),
+  clearRoleIndices: vi.fn(),
   resume: vi.fn(),
 }));
 
@@ -25,6 +27,8 @@ vi.mock("../../src/media/videoChat", () => ({
   parseVideoChatLengthRange: mocks.parseLengthRange,
   setVideoChatLengthRange: mocks.setLengthRange,
   setVideoChatTarget: mocks.setTarget,
+  setVideoChatRoleIndices: mocks.setRoleIndices,
+  clearVideoChatRoleIndices: mocks.clearRoleIndices,
   requestResumeVideoChatIfPending: mocks.resume,
 }));
 
@@ -137,6 +141,70 @@ describe("videoChatTargetCommand", () => {
       "VIDEOCHAT: client is not registered",
       true,
       "c3",
+    );
+  });
+
+  test("VIDEOCHAT IN 0,1,3 は入力端末 index を設定する", () => {
+    videoChatTargetCommand(["IN", "0,1,3"], undefined, "c1");
+
+    expect(mocks.setRoleIndices).toHaveBeenCalledWith("in", [0, 1, 3]);
+    expect(mocks.notTargetEmit).toHaveBeenCalledWith("c1", ["c1", "c2", "c3"]);
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT IN: 0,1,3",
+      true,
+      "c1",
+    );
+    expect(mocks.resume).toHaveBeenCalledTimes(1);
+  });
+
+  test("VIDEOCHAT OUT 0,2,4 は出力端末 index を設定する", () => {
+    videoChatTargetCommand(["OUT", "0,2,4"], undefined, "c1");
+
+    expect(mocks.setRoleIndices).toHaveBeenCalledWith("out", [0, 2, 4]);
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT OUT: 0,2,4",
+      true,
+      "c1",
+    );
+  });
+
+  test("VIDEOCHAT IN ALL / VIDEOCHAT OUT ALL は各設定を解除する", () => {
+    videoChatTargetCommand(["IN", "ALL"], undefined, "c1");
+    videoChatTargetCommand(["OUT", "ALL"], undefined, "c1");
+
+    expect(mocks.clearRoleIndices).toHaveBeenNthCalledWith(1, "in");
+    expect(mocks.clearRoleIndices).toHaveBeenNthCalledWith(2, "out");
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT IN: ALL",
+      true,
+      "c1",
+    );
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT OUT: ALL",
+      true,
+      "c1",
+    );
+  });
+
+  test("VIDEOCHAT ALL は IN/OUT の両方を解除する", () => {
+    videoChatTargetCommand(["ALL"], undefined, "c1");
+
+    expect(mocks.clearRoleIndices).toHaveBeenCalledWith();
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT: ALL",
+      true,
+      "c1",
+    );
+  });
+
+  test("VIDEOCHAT IN の不正な index はエラーにして設定しない", () => {
+    videoChatTargetCommand(["IN", "0,x"], undefined, "c1");
+
+    expect(mocks.setRoleIndices).not.toHaveBeenCalled();
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VIDEOCHAT IN: invalid index list",
+      true,
+      "c1",
     );
   });
 

@@ -36,7 +36,9 @@ export const streamState = createPersistedState<streamStateType>("streamState", 
     CHAT: [],
     PLAYBACK: [],
     TIMELAPSE: []
-  }
+  },
+  chatIn: [],
+  chatOut: [],
 });
 
 export const defaultFilterState: filterStateType = {

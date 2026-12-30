@@ -1,6 +1,6 @@
 import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
 
-const { quantizePlayMock, chatReqMock, stateMock } = vi.hoisted(() => {
+const { quantizePlayMock, chatReqMock, requestChatInputMock, stateMock } = vi.hoisted(() => {
   const quantizeState = {
     bar: 4000,
     interval: null as number | null,
@@ -17,6 +17,7 @@ const { quantizePlayMock, chatReqMock, stateMock } = vi.hoisted(() => {
   return {
     quantizePlayMock: vi.fn(),
     chatReqMock: vi.fn(),
+    requestChatInputMock: vi.fn(),
     stateMock: {
       quantizeState,
       streamFlagState: {
@@ -36,7 +37,10 @@ vi.mock("../../src/state", () => stateMock);
 vi.mock("../../src/quantize/quantizePlay", () => ({
   quantizePlay: quantizePlayMock,
 }));
-vi.mock("../../src/stream", () => ({ chatReq: chatReqMock }));
+vi.mock("../../src/stream", () => ({
+  chatReq: chatReqMock,
+  requestChatInput: requestChatInputMock,
+}));
 
 let mod: typeof import("../../src/quantize/quantizeFromServer");
 
@@ -118,7 +122,7 @@ describe("quantizeFromServer", () => {
     expect(stateMock.quantizeState.interval).not.toBeNull();
   });
 
-  test("ON→OFF で streamChunk を破棄し、CHAT なら chatReq を呼ぶ", () => {
+  test("ON→OFF で streamChunk を破棄し、CHAT なら requestChatInput を呼ぶ", () => {
     stateMock.quantizeState.stream.CHAT.flag = true;
     stateMock.streamChunk.CHAT = makeChunk();
 
@@ -128,8 +132,9 @@ describe("quantizeFromServer", () => {
 
     expect(stateMock.quantizeState.stream.CHAT.flag).toBe(false);
     expect(stateMock.streamChunk.CHAT).toEqual({});
-    expect(chatReqMock).toHaveBeenCalledTimes(1);
-    expect(chatReqMock).toHaveBeenCalledWith("self");
+    expect(requestChatInputMock).toHaveBeenCalledTimes(1);
+    expect(requestChatInputMock).toHaveBeenCalledWith();
+    expect(chatReqMock).not.toHaveBeenCalled();
     // 全 flag が false になったので interval は停止
     expect(stateMock.quantizeState.interval).toBeNull();
   });
@@ -143,7 +148,7 @@ describe("quantizeFromServer", () => {
     } as any);
 
     expect(stateMock.streamChunk.PLAYBACK).toEqual({});
-    expect(chatReqMock).not.toHaveBeenCalled();
+    expect(requestChatInputMock).not.toHaveBeenCalled();
   });
 
   test("ON 直後の初回チャンクだけ playPendingQuantizeChunk が即再生する", () => {

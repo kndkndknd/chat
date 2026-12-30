@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-const { chatReceiveMock, pushMock, clientStateRef } = vi.hoisted(() => ({
+const { chatReceiveMock, pushMock, clientStateRef, streamStateRef } = vi.hoisted(() => ({
   chatReceiveMock: vi.fn(),
   pushMock: vi.fn(async () => undefined),
-  clientStateRef: { client: {} as Record<string, { index?: number }> },
+  clientStateRef: { client: {} as Record<string, { index?: number; stream?: boolean }> },
+  streamStateRef: { basisBufferSize: 8192, chatIn: [] as number[] },
 }));
 
 vi.mock("../../../src/stream/chatReceive", () => ({
@@ -22,7 +23,7 @@ vi.mock("../../../src/stream/pushStateStream", () => ({
   pushStateStream: vi.fn(),
 }));
 vi.mock("../../../src/state", () => ({
-  streamState: { basisBufferSize: 8192 },
+  streamState: streamStateRef,
   clientState: clientStateRef,
 }));
 
@@ -32,6 +33,7 @@ describe("workletBufferFromClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clientStateRef.client = {};
+    streamStateRef.chatIn = [];
   });
 
   test("CHAT は byteLength ではなく frames 数を bufferSize にする", async () => {
@@ -62,6 +64,34 @@ describe("workletBufferFromClient", () => {
     );
 
     expect(chatReceiveMock).not.toHaveBeenCalled();
+  });
+
+  test("CHAT IN 設定時は IN に含まれない端末の CHAT バッファを拒否する", async () => {
+    streamStateRef.chatIn = [1];
+    clientStateRef.client["client-1"] = { index: 0, stream: true };
+    clientStateRef.client["client-2"] = { index: 1, stream: true };
+
+    await workletBufferFromClient(
+      {
+        video: "",
+        audio: new Float32Array(8).buffer,
+        source: "CHAT",
+        bufferSize: 8,
+      },
+      "client-1",
+    );
+    expect(chatReceiveMock).not.toHaveBeenCalled();
+
+    await workletBufferFromClient(
+      {
+        video: "",
+        audio: new Float32Array(8).buffer,
+        source: "CHAT",
+        bufferSize: 8,
+      },
+      "client-2",
+    );
+    expect(chatReceiveMock).toHaveBeenCalledTimes(1);
   });
 
   test("PLAYBACK は録音元端末の index を recorderIndex として保存する", async () => {

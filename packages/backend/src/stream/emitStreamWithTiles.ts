@@ -15,6 +15,7 @@ const tileTargetIds = (): string[] => {
   return ids.length > 0 ? [ids[0]] : [];
 };
 
+
 // 全画面用ミラーの候補: 接続中で stream 有効な非 project 端末。
 const activeNonProjectStreamClientIds = (): string[] =>
   clientState.streamClient.filter((id) => {
@@ -28,8 +29,13 @@ const activeNonProjectStreamClientIds = (): string[] =>
 
 // チャンクごとにランダムな非 project 端末を選ぶ。
 // 送信元は優先的に除外し、他に候補が無ければ送信元も候補に含める。
-const pickupFullscreenMirrorTarget = (originId?: string): string => {
-  const candidates = activeNonProjectStreamClientIds();
+const pickupFullscreenMirrorTarget = (
+  originId?: string,
+  recipientFilter?: (id: string) => boolean,
+): string => {
+  const candidates = activeNonProjectStreamClientIds().filter(
+    (id) => recipientFilter === undefined || recipientFilter(id),
+  );
   if (candidates.length === 0) return "";
   const excludingOrigin =
     originId !== undefined
@@ -44,25 +50,35 @@ const pickupFullscreenMirrorTarget = (originId?: string): string => {
 // - 宛先が非 project 端末: 通常チャンクを送り、project 端末には画像のみ mirror
 // - プロジェクトモード中に宛先が project 端末の場合、非 project 端末 1 台へも
 //   画像のみの全画面 mirror を送る（音声・次フレーム要求は含めない）
+export type EmitStreamWithTilesOptions = {
+  // ミラー/タイルの追加宛先を絞り込む（CHAT OUT の適用など）。
+  recipientFilter?: (id: string) => boolean;
+};
+
 export const emitStreamWithTiles = (
   source: string,
   chunk: Record<string, any>,
   targetId: string,
   emit: (payload: any, targetId: string) => void,
+  options?: EmitStreamWithTilesOptions,
 ): void => {
   if (targetId === "") return;
   const tileEnabled =
     streamState.tile || streamState.floating || isProjectMode();
-  const projectionIds = tileTargetIds();
+  const recipientFilter = options?.recipientFilter;
+  const allProjectionIds = tileTargetIds();
+  const projectionIds = allProjectionIds.filter(
+    (id) => recipientFilter === undefined || recipientFilter(id),
+  );
 
-  if (!tileEnabled || projectionIds.length === 0) {
+  if (!tileEnabled || allProjectionIds.length === 0) {
     emit(chunk, targetId);
     return;
   }
 
   const originId = chunk.from ?? chunk.id;
   const meta = tileMeta(source, originId);
-  const targetIsProject = projectionIds.includes(targetId);
+  const targetIsProject = allProjectionIds.includes(targetId);
 
   if (targetIsProject) {
     emit({ ...chunk, ...meta, request: true }, targetId);
@@ -80,7 +96,10 @@ export const emitStreamWithTiles = (
 
   // 音声が project 側のとき、非 project 端末でも映像だけ全画面表示する。
   if (isProjectMode() && targetIsProject) {
-    const fullscreenTargetId = pickupFullscreenMirrorTarget(originId);
+    const fullscreenTargetId = pickupFullscreenMirrorTarget(
+      originId,
+      recipientFilter,
+    );
     if (fullscreenTargetId !== "") {
       emit({ ...imageOnlyChunk, mirror: true }, fullscreenTargetId);
     }

@@ -1,6 +1,6 @@
 import { flagState } from "../state";
 import { SocketFacade } from "../socket/SocketFacade";
-import { chatReq } from "./chatReq";
+import { requestChatInput } from "./requestChatInput";
 import { filterStateType } from "../../../../types";
 
 export const streamReq = (
@@ -27,7 +27,7 @@ export const streamReq = (
         socket.emit("streamReqFromClient", streamReqBody);
       } else {
         // console.log("debugCount in setTimeout:", debugCount);
-        chatReq(socket.id);
+        requestChatInput(socket);
       }
     }, (stream.bufferSize / stream.sampleRate) * 1000);
     // debugCount++;
@@ -35,7 +35,7 @@ export const streamReq = (
     if (type !== "CHAT") {
       socket.emit("streamReqFromClient", streamReqBody);
     } else {
-      chatReq(socket.id);
+      requestChatInput(socket);
     }
   }
 };
