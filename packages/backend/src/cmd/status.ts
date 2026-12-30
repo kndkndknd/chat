@@ -70,6 +70,18 @@ export type GlobalStatus = {
   project: boolean;
 };
 
+// WebSocket で配信する構造化ステータス。3つの STATUS コマンドの収集結果をまとめる。
+export type StatusData = {
+  clients: ClientStatus[];
+  streams: StreamStatus[];
+  global: GlobalStatus;
+};
+
+export type StatusSnapshot = StatusData & {
+  revision: number;
+  generatedAt: number;
+};
+
 // CHAT を先頭に、動的追加されたストリームも含めて重複を除く。
 export const buildStatusStreams = (
   names: readonly string[] = streamList,
@@ -151,6 +163,12 @@ export const collectGlobalStatus = (): GlobalStatus => ({
   tile: streamState.tile === true,
   randomRateMode: sampleRateState.randomratemode,
   project: projectState.enabled === true,
+});
+
+export const collectStatusData = (): StatusData => ({
+  clients: collectClientStatuses(),
+  streams: collectStreamStatuses(),
+  global: collectGlobalStatus(),
 });
 
 const toBit = (value: boolean): string => (value ? "1" : "0");

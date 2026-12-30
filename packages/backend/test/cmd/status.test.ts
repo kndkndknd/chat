@@ -13,6 +13,7 @@ import {
   buildStatusText,
   collectClientStatuses,
   collectGlobalStatus,
+  collectStatusData,
   collectStreamStatuses,
   formatClientStatus,
   formatStreamStatus,
@@ -317,6 +318,19 @@ describe("status commands", () => {
 
   test("TOTAL STATUS は全体設定のみを返す", () => {
     expect(buildStatusText("TOTAL STATUS")).toBe(formatTotalStatus());
+  });
+
+  test("collectStatusData は3つの収集結果をまとめる", () => {
+    clientState.client = { a: makeClient(0) };
+    bpmState["a"] = makeBpmState({ CHAT: true }) as any;
+    flagState.mute = true;
+
+    const data = collectStatusData();
+
+    expect(data.clients).toEqual(collectClientStatuses());
+    expect(data.streams).toEqual(collectStreamStatuses());
+    expect(data.global).toEqual(collectGlobalStatus());
+    expect(data.global.mute).toBe(true);
   });
 
   test("STATUS は入力端末のみへ timeout=false・左詰めで送る", () => {

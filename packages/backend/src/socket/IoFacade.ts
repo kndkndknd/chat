@@ -12,18 +12,33 @@ export const serializeMessage = (event: string, data: unknown): string => {
 
 export class IoFacade {
   private clients = new Map<string, WebSocket>();
+  // ステータス購読専用の observer。通常クライアント向けの broadcast から除外する。
+  private observers = new Set<string>();
 
   addClient(id: string, ws: WebSocket): void {
     this.clients.set(id, ws);
+    this.observers.delete(id);
   }
 
   removeClient(id: string): void {
     this.clients.delete(id);
+    this.observers.delete(id);
+  }
+
+  markObserver(id: string): void {
+    if (this.clients.has(id)) {
+      this.observers.add(id);
+    }
+  }
+
+  unmarkObserver(id: string): void {
+    this.observers.delete(id);
   }
 
   emit(event: string, data?: unknown): void {
     const message = serializeMessage(event, data);
-    this.clients.forEach((ws) => {
+    this.clients.forEach((ws, id) => {
+      if (this.observers.has(id)) return;
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(message);
       }

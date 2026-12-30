@@ -1,4 +1,4 @@
-import WebSocket from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 import * as Https from "https";
 import * as Http from "http";
 
@@ -76,6 +76,7 @@ import {
   isSttBridgeConnect,
   registerSttBridge,
 } from "../stt/handlers";
+import { subscribeStatus, unsubscribeStatus } from "./statusStream";
 
 let strings = "";
 
@@ -99,7 +100,7 @@ export const wsServer = (
   const facade = new IoFacade();
   ioState.io = facade;
 
-  const wss = new WebSocket.Server({
+  const wss = new WebSocketServer({
     server: httpserver,
     path: "/ws",
     // VIDEOBUFFER の 32MB blob を base64 化しても収まる上限。
@@ -192,6 +193,20 @@ export const wsServer = (
           if (!handleSttResult(id, data)) {
             console.warn("rejected sttResultFromClient:", id, data.clientId);
           }
+          break;
+        }
+
+        // ステータス監視用の observer 接続。通常クライアントとして登録しない。
+        // 購読中は音声・映像などの broadcast から除外し、statusFromServer のみ送る。
+        case "statusSubscribeFromClient": {
+          facade.markObserver(id);
+          subscribeStatus(id);
+          break;
+        }
+
+        case "statusUnsubscribeFromClient": {
+          unsubscribeStatus(id);
+          facade.unmarkObserver(id);
           break;
         }
 
@@ -490,6 +505,7 @@ export const wsServer = (
 
     ws.on("close", () => {
       console.log("disconnect:", id);
+      unsubscribeStatus(id);
       facade.removeClient(id);
       handleRelayDisconnect(id);
       handleSttDisconnect(id);

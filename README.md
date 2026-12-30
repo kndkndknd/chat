@@ -13,7 +13,7 @@ pnpm workspace（`packages/*`）です。
 | `packages/frontend` | Vite アプリ。ビルド成果物は `packages/backend/static` に出力され、backend が配信する。 |
 | `types/` | backend / frontend 共有の `.d.ts`。相対 import（例: backend から `../../../../types`）で参照する。 |
 | `crate/`, `packages/frontend/crate/` | wasm-bindgen の Rust クレート（`simulate` / `tuner`）。ビルドは手動（wasm-pack は package script に無い）。生成 glue `packages/frontend/src/wasm/simulate.js` は追跡対象。 |
-| `document/` | 設計・検証ドキュメント（`redis.md`, `WebSocket.md`, `WebRTC.md`, `WebRTC-E2E.md`, `voice.md`, `videoBuffer.md`, `faceDetect.md`, `faceMask.md`, `gainController.md`, `tile.md`, `Timer.md`, `snowleopard.md`, `splitRandomRate.md`, `generateScenario.md`, `review.md`, `backend_test.md`, `frontend_test.md`, `frontend/quantize.md`）。 |
+| `document/` | 設計・検証ドキュメント（`redis.md`, `WebSocket.md`, `WebRTC.md`, `WebRTC-E2E.md`, `voice.md`, `videoBuffer.md`, `faceDetect.md`, `faceMask.md`, `gainController.md`, `tile.md`, `Timer.md`, `snowleopard.md`, `splitRandomRate.md`, `generateScenario.md`, `review.md`, `printStatus.md`, `statusStream.md`, `backend_test.md`, `frontend_test.md`, `frontend/quantize.md`）。 |
 | `docker/` | Redis / nginx / face-mask sidecar の docker-compose。 |
 | `services/face-mask/` | Linux向け顔白抜きsidecar（Python 3.12 + MediaPipe）。`FACEMASK_PROVIDER=sidecar` の既定プロバイダ。 |
 | `services/whisper-bridge/` | Whisper STT 用 bridge。backend の `/ws` に疑似クライアントとして接続し、音声チャンクを `whisper-server` で文字起こしする。 |
@@ -42,6 +42,7 @@ pnpm workspace（`packages/*`）です。
 | `FACEMASK_PROVIDER` | `sidecar` | `sidecar`（Linux MediaPipe）または `swift`（macOS Vision）。不正値は `sidecar`。 |
 | `FACEMASK_SIDECAR_URL` | `http://127.0.0.1:8091` | face-mask sidecar のURL。 |
 | `FACEMASK_SIDECAR_TOKEN` | 未設定 | sidecar との共有Bearerトークン。sidecar側と同じ値にする。 |
+| `STATUS_STREAM_INTERVAL_MS` | `150` | ステータス購読者へ変化を push するためのスナップショット比較間隔（ms、20 未満は既定値）。 |
 | `FACEMASK_TIMEOUT_MS` | `10000` | 1画像あたりのsidecarタイムアウト。 |
 | `FACEMASK_JPEG_QUALITY` | `90` | 白抜き後のJPEG品質（1〜100）。 |
 | `FACEMASK_UPPER_ARCH_INSET` | `0.20` | 上部アーチの下げ量（0〜0.45）。 |
