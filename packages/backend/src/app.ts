@@ -34,6 +34,7 @@ import {
 } from "./scenario/scenarioItsuki";
 import { synthesizeVoice } from "./voice/synthesizeVoice";
 import { getBowModelGlb } from "./bow/model";
+import { startTerminalInput } from "./cmd/terminalInput";
 
 // import { cors } from "cors";
 // const corsOptions = {
@@ -92,6 +93,8 @@ const httpserver = Https.createServer(options, app);
 httpserver.listen(port, () => {
   const host = getIpAddress();
   console.log(`Server listening on ${host}:${port}`);
+  // サーバ起動中のターミナルからもブラウザと同じ文字列入力でコマンドを実行できる。
+  startTerminalInput();
 });
 
 // ポート使用中(EADDRINUSE)などの bind 失敗を握りつぶさず、明示して終了する。
