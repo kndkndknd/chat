@@ -1,5 +1,6 @@
 import {
   canvasState,
+  chatRoleState,
   flagState,
   metronomeState,
   quantizeState,
@@ -28,7 +29,7 @@ import { stopCmd, cmdFromServer } from "./cmd";
 import { setBowVisible, setBowRotating } from "./bow/bowLayer";
 import { quantizeFromServer, playPendingQuantizeChunk } from "./quantize/quantizeFromServer";
 import { quantizeParamFromServer } from "./quantize/quantizeParamFromServer";
-import { chatReq, recordReqFromServer, streamPlay, playAudioStream, playFaceDetectBuffer, playFaceDetectStreamBuffer } from "./stream";
+import { chatReq, requestChatInput, recordReqFromServer, streamPlay, playAudioStream, playFaceDetectBuffer, playFaceDetectStreamBuffer } from "./stream";
 import { setGainUI } from "./ui/gainUI";
 import { applyGlobalGain } from "./webaudio/params/applyGlobalGain";
 import { wholeCmd } from "./cmd/wholeCmd";
@@ -102,6 +103,14 @@ export const socket = (): void => {
       erasePrint();
     }, 1000);
   });
+
+  socketState.socket.on(
+    "chatRoleFromServer",
+    (data: { in?: boolean; out?: boolean }) => {
+      chatRoleState.in = data?.in !== false;
+      chatRoleState.out = data?.out !== false;
+    },
+  );
 
   // happy 表情の検出端末へ送られる。保持している最新の chat 用1チャンクを再生する。
   socketState.socket.on("playFaceDetectChatFromServer", () => {
@@ -196,7 +205,7 @@ export const socket = (): void => {
         streamChunk[data.source] = streamData;
         playPendingQuantizeChunk(data.source);
         if (streamType === "CHAT") {
-          chatReq(String(socketState.socketId));
+          requestChatInput();
         }
       }
     },
@@ -513,6 +522,7 @@ export const socket = (): void => {
       length: number;
       clip?: VideoChatClipType;
       sampleRate?: number;
+      record?: boolean;
       tile?: boolean;
       key?: string;
       position?: { top: number; left: number; width: number; height: number };

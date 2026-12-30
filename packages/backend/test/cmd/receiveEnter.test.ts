@@ -164,6 +164,16 @@ describe("receiveEnter", () => {
     expect(execEnter).toHaveBeenCalledWith("BOW", "c1");
   });
 
+  it("ROTATE / SWITCH / ARDUINO を execEnter へ渡す", async () => {
+    await receiveEnter("ROTATE", "c1");
+    await receiveEnter("SWITCH", "c1");
+    await receiveEnter("ARDUINO", "c1");
+
+    expect(execEnter).toHaveBeenCalledWith("ROTATE", "c1");
+    expect(execEnter).toHaveBeenCalledWith("SWITCH", "c1");
+    expect(execEnter).toHaveBeenCalledWith("ARDUINO", "c1");
+  });
+
   it("VIDEOCHAT を execEnter へ渡す", async () => {
     await receiveEnter("VIDEOCHAT", "c1");
 

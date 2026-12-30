@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => ({
   },
   videoChatState: {
     lengthRange: { minMs: 300, maxMs: 1000 },
+    inIndices: [] as number[],
+    outIndices: [] as number[],
   },
 }));
 
@@ -73,6 +75,8 @@ describe("media/videoChat", () => {
       b: { stream: false, videoChatTarget: false },
       c: { stream: true, videoChatTarget: true },
     };
+    mocks.videoChatState.inIndices = [];
+    mocks.videoChatState.outIndices = [];
     mocks.shiftClip.mockResolvedValue(null);
     mocks.sampleRateState.sampleRate = { VIDEOCHAT: 44100 };
     mocks.sampleRateState.randomrate = { VIDEOCHAT: false };
@@ -390,6 +394,106 @@ describe("media/videoChat", () => {
     expect(mocks.requestEmit).toHaveBeenCalledTimes(1);
   });
 
+  test("VIDEOCHAT IN は入力候補を index で絞り、videoChatTarget と AND で判定する", async () => {
+    mocks.clientState.client = {
+      a: { stream: true, videoChatTarget: true, index: 0 },
+      b: { stream: true, videoChatTarget: false, index: 1 },
+      c: { stream: true, videoChatTarget: true, index: 2 },
+    };
+    mocks.videoChatState.inIndices = [1, 2];
+    const mod = await loadModule();
+
+    expect(mod.getVideoChatInputTargets()).toEqual(["c"]);
+    expect(await mod.startVideoChat()).toBe(true);
+    expect(mocks.requestEmit).toHaveBeenCalledWith("c", {
+      sessionId: expect.any(String),
+      length: 300,
+      maxLength: 1000,
+    });
+  });
+
+  test("VIDEOCHAT OUT のみの端末には record:false で再生を依頼し、並行して IN へ録画を依頼する", async () => {
+    mocks.clientState.client = {
+      in1: { stream: true, videoChatTarget: true, index: 0 },
+      out1: { stream: true, videoChatTarget: true, index: 1 },
+    };
+    mocks.videoChatState.inIndices = [0];
+    mocks.videoChatState.outIndices = [1];
+    const mod = await loadModule();
+
+    expect(await mod.startVideoChat()).toBe(true);
+    const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
+    mocks.requestEmit.mockClear();
+    mocks.shiftClip.mockResolvedValue(clip);
+
+    await mod.handleVideoChatUpload(
+      { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+      "in1",
+    );
+
+    expect(mocks.requestEmit).toHaveBeenNthCalledWith(1, "out1", {
+      sessionId,
+      length: 300,
+      maxLength: 1000,
+      clip,
+      sampleRate: 44100,
+      record: false,
+    });
+    expect(mocks.requestEmit).toHaveBeenNthCalledWith(2, "in1", {
+      sessionId,
+      length: 300,
+      maxLength: 1000,
+    });
+  });
+
+  test("OUT 端末が IN にも含まれる場合は従来どおり再生と録画を同一リクエストで行う", async () => {
+    mocks.clientState.client = {
+      in1: { stream: true, videoChatTarget: true, index: 0 },
+      both: { stream: true, videoChatTarget: true, index: 1 },
+    };
+    mocks.videoChatState.inIndices = [0, 1];
+    mocks.videoChatState.outIndices = [1];
+    mocks.shiftClip.mockResolvedValue(clip);
+    const mod = await loadModule();
+    await mod.startVideoChat();
+    const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
+    mocks.requestEmit.mockClear();
+
+    await mod.handleVideoChatUpload(
+      { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+      "in1",
+    );
+
+    expect(mocks.requestEmit).toHaveBeenCalledTimes(1);
+    expect(mocks.requestEmit).toHaveBeenCalledWith("both", {
+      sessionId,
+      length: 300,
+      maxLength: 1000,
+      clip,
+      sampleRate: 44100,
+    });
+  });
+
+  test("VIDEOCHAT IN 設定時は IN 以外の端末からのアップロードを拒否する", async () => {
+    mocks.clientState.client = {
+      in1: { stream: true, videoChatTarget: true, index: 0 },
+      out1: { stream: true, videoChatTarget: true, index: 1 },
+    };
+    mocks.videoChatState.inIndices = [0];
+    const mod = await loadModule();
+    await mod.startVideoChat();
+    const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
+    mocks.requestEmit.mockClear();
+
+    await mod.handleVideoChatUpload(
+      { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+      "out1",
+    );
+
+    expect(mocks.pushClip).not.toHaveBeenCalled();
+    expect(mocks.requestEmit).not.toHaveBeenCalled();
+  });
+
   describe("PROJECT モード", () => {
     const setupProjectClients = () => {
       mocks.clientState.client = {
@@ -401,6 +505,46 @@ describe("media/videoChat", () => {
         nOff: { stream: true, videoChatTarget: false, projection: false },
       };
     };
+
+    test("PROJECT モードでも TILE/全画面 mirror は OUT 端末のみに送る", async () => {
+      setupProjectClients();
+      for (const [id, client] of Object.entries(mocks.clientState.client)) {
+        const indices: Record<string, number> = {
+          p1: 0,
+          p2: 1,
+          n1: 2,
+          n2: 3,
+          pOff: 4,
+          nOff: 5,
+        };
+        (client as { index?: number }).index = indices[id];
+      }
+      mocks.videoChatState.outIndices = [1, 3];
+      const mod = await loadModule();
+      const { setProjectMode } = await import("../../src/project/projectMode");
+      setProjectMode(true);
+      await mod.startVideoChat();
+      const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
+      mocks.requestEmit.mockClear();
+      mocks.mirrorEmit.mockClear();
+      mocks.shiftClip.mockResolvedValue(clip);
+      mocks.sampleRateState.sampleRate = { VIDEOCHAT: 44100 };
+
+      await mod.handleVideoChatUpload(
+        { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+        "n1",
+      );
+
+      expect(mocks.requestEmit).toHaveBeenCalledWith(
+        "n2",
+        expect.objectContaining({ clip, sampleRate: 44100 }),
+      );
+      expect(mocks.mirrorEmit).toHaveBeenCalledTimes(1);
+      expect(mocks.mirrorEmit).toHaveBeenCalledWith(
+        "p2",
+        expect.objectContaining({ clip, sampleRate: 44100 }),
+      );
+    });
 
     test("0.3倍速以上は非 project 端末で音声+映像、project 端末は映像のみ TILE mirror", async () => {
       setupProjectClients();

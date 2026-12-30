@@ -4,10 +4,17 @@ import {
   isClientOnSide,
   type ProjectSide,
 } from "../project/projectMode";
+import {
+  getChatRoleIndices,
+  isChatRoleConfigured,
+  type ChatRole,
+} from "./chatRole";
 
 export type StreamTargetPickupOptions = {
   // プロジェクトモード時の許容側。undefined は制約なし。
   side?: ProjectSide;
+  // CHAT の入力/出力ロール。設定時は対応する index の端末だけを候補にする。
+  chatRole?: ChatRole;
 };
 
 const isActiveStreamClient = (id: string): boolean =>
@@ -36,6 +43,22 @@ export const pickupStreamTarget = (
   options?: StreamTargetPickupOptions,
 ): string => {
   const side = options?.side;
+  const chatRole = stream === "CHAT" ? options?.chatRole : undefined;
+
+  // CHAT IN/OUT が設定されている場合は、その index の有効端末だけを候補にする。
+  // 候補が 0 件でも全端末へはフォールバックしない。
+  if (chatRole !== undefined && isChatRoleConfigured(chatRole)) {
+    const indices = getChatRoleIndices(chatRole);
+    let candidates = filterBySide(activeStreamClients(), side).filter((id) =>
+      indices.includes(clientState.client[id].index),
+    );
+    if (chatRole === "out" && from !== undefined) {
+      const excludingFrom = candidates.filter((id) => id !== from);
+      if (excludingFrom.length > 0) candidates = excludingFrom;
+    }
+    return pickRandom(candidates);
+  }
+
   let targetArr = filterBySide(activeTargets(stream), side);
   if (stream === "CHAT" && from !== undefined) {
     targetArr = targetArr.filter((id) => id !== from);
@@ -59,6 +82,17 @@ export const pickupStreamTarget = (
   // プロジェクトモード中は許容側の候補のみ。反対側へはフォールバックしない。
   return pickRandom(filterBySide(activeStreamClients(), side));
 };
+
+export const pickupChatInputTarget = (options?: {
+  side?: ProjectSide;
+}): string =>
+  pickupStreamTarget("CHAT", undefined, { ...options, chatRole: "in" });
+
+export const pickupChatOutputTarget = (
+  from?: string,
+  options?: { side?: ProjectSide },
+): string =>
+  pickupStreamTarget("CHAT", from, { ...options, chatRole: "out" });
 
 export const pickupPaStreamTarget = (
   options?: StreamTargetPickupOptions,

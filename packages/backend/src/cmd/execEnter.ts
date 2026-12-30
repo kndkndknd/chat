@@ -13,6 +13,7 @@ import { stringEmit, emojiEmit, voiceEmit, bowEmit } from "../socket/ioEmit";
 import { toggleVideoChat } from "../media/videoChat";
 import { setMute } from "./mute";
 import { toggleFaceDetection } from "./faceDetectCommand";
+import { toggleBowRotating } from "./bowCommand";
 
 import { parameterList } from "../data";
 import { sinewaveChange } from "./sinewaveChange";
@@ -102,9 +103,7 @@ export const execEnter = async (
       quantizeCmd();
     }
   } else if (strings === "ROTATE") {
-    const switchState = m5State.rotation.relay === "on" ? false : true;
-    m5Switch("rotation", switchState);
-    m5State.rotation.relay = switchState ? "on" : "off";
+    toggleBowRotating();
   } else if (strings === "SELF") {
     const client = clientState.client[id];
     if (!client) {
@@ -141,6 +140,10 @@ export const execEnter = async (
       solfeggioArr[Math.floor(Math.random() * solfeggioArr.length)];
     execSinewave(frequency);
   } else if (strings === "SWITCH") {
+    const switchState = m5State.rotation.relay === "on" ? false : true;
+    m5Switch("rotation", switchState);
+    m5State.rotation.relay = switchState ? "on" : "off";
+  } else if (strings === "ARDUINO") {
     const switchState = m5State.vibration.relay === "on" ? false : true;
     m5Switch("vibration", switchState);
     m5State.vibration.relay = switchState ? "on" : "off";

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   loopToggle: vi.fn(),
   sinewaveChange: vi.fn(),
   m5Switch: vi.fn(),
+  toggleBowRotating: vi.fn(),
   clientSettingEmit: vi.fn(),
   cleanupFaceDetectResources: vi.fn(),
   resetFaceDetectFailures: vi.fn(),
@@ -96,8 +97,12 @@ vi.mock("../../src/cmd/sinewaveChange", () => ({
   sinewaveChange: mocks.sinewaveChange,
 }));
 vi.mock("../../src/rotate/m5Access", () => ({ m5Switch: mocks.m5Switch }));
+vi.mock("../../src/cmd/bowCommand", () => ({
+  toggleBowRotating: mocks.toggleBowRotating,
+}));
 
 import { execEnter } from "../../src/cmd/execEnter";
+import { m5State } from "../../src/rotate/m5State";
 import { clientState } from "../../src/state/states/clientState";
 import { flagState } from "../../src/state/states/flagState";
 import { streamState } from "../../src/state/states/streamState";
@@ -109,6 +114,8 @@ describe("execEnter", () => {
     vi.clearAllMocks();
     flagState.emoji = false;
     flagState.bow = false;
+    m5State.rotation.relay = "off";
+    m5State.vibration.relay = "off";
     clientState.client = {};
     clientState.sinewaveClient = [];
     Object.values(streamState.filter).forEach((filter) => {
@@ -173,6 +180,28 @@ describe("execEnter", () => {
     await execEnter("BOW", "c1");
     expect(flagState.bow).toBe(false);
     expect(mocks.bowEmit).toHaveBeenCalledWith(false);
+  });
+
+  it("ROTATE は BOW の回転をトグルする", async () => {
+    await execEnter("ROTATE", "c1");
+
+    expect(mocks.toggleBowRotating).toHaveBeenCalledTimes(1);
+    expect(mocks.m5Switch).not.toHaveBeenCalled();
+  });
+
+  it("SWITCH は M5 の rotation リレーをトグルする", async () => {
+    await execEnter("SWITCH", "c1");
+
+    expect(mocks.m5Switch).toHaveBeenCalledWith("rotation", true);
+    expect(m5State.rotation.relay).toBe("on");
+    expect(mocks.toggleBowRotating).not.toHaveBeenCalled();
+  });
+
+  it("ARDUINO は M5 の vibration リレーをトグルする", async () => {
+    await execEnter("ARDUINO", "c1");
+
+    expect(mocks.m5Switch).toHaveBeenCalledWith("vibration", true);
+    expect(m5State.vibration.relay).toBe("on");
   });
 
   it("MUTE / UNMUTE は setMute へ渡す", async () => {
