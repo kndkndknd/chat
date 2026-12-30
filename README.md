@@ -145,6 +145,7 @@ pnpm install
 ## キーボード操作
 
 - 機能コマンドを入力し、Enter で実行します。入力内容は接続クライアントに表示されます。
+- サーバ起動中のターミナルからも 1 行入力して Enter で実行できます（ブラウザ入力と同じ `charProcess` → `receiveEnter` 経路を通り、小文字は大文字化されます）。
 - `Enter`: コマンド実行。未初期化時はマイク・カメラ取得。
 - `ArrowUp` / `ArrowDown`: 入力履歴の参照。
 - `ArrowLeft` / `Backspace`: 1 文字削除。`Tab` / `ArrowRight`: 入力を消去。
