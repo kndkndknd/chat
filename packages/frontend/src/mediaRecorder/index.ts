@@ -7,6 +7,15 @@ import {
   handleVideoChatMirror,
   stopVideoChat,
 } from "./videoChat";
+import {
+  handleVideoRecordRequest,
+  stopVideoRecord,
+} from "./videoRecord";
+import {
+  handleVideoPlayback,
+  handleVideoPlaybackMirror,
+  stopVideoPlayback,
+} from "./videoPlayback";
 
 export {
   recordAll,
@@ -17,4 +26,9 @@ export {
   handleVideoChatRequest,
   handleVideoChatMirror,
   stopVideoChat,
+  handleVideoRecordRequest,
+  stopVideoRecord,
+  handleVideoPlayback,
+  handleVideoPlaybackMirror,
+  stopVideoPlayback,
 };

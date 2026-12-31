@@ -15,6 +15,8 @@ import {
   releaseFaceDetectTarget,
 } from "../scenario/faceDetectOwnership";
 import { stopVideoChat } from "../media/videoChat";
+import { stopVideoRecord } from "../media/videoRecord";
+import { stopVideoPlayback } from "../media/videoPlayback";
 
 
 export const execStop = (
@@ -51,6 +53,9 @@ export const execStop = (
 
   // VIDEOCHAT のループも停止し、キューをクリアする。
   stopVideoChat();
+  // VIDEORECORD / VIDEOPLAYBACK も停止する。VIDEORECORD の蓄積キューは残す。
+  stopVideoRecord();
+  stopVideoPlayback();
 
   wholeParams.targetArr = [];
   currentState.WHOLE = false;

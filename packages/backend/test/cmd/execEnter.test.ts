@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   cleanupFaceDetectResources: vi.fn(),
   resetFaceDetectFailures: vi.fn(),
   toggleVideoChat: vi.fn(),
+  startVideoRecord: vi.fn(() => true),
+  startVideoPlayback: vi.fn(async () => true),
   erasePrintEmit: vi.fn(),
 }));
 
@@ -68,6 +70,12 @@ vi.mock("../../src/scenario/faceDetectOwnership", () => ({
 }));
 vi.mock("../../src/media/videoChat", () => ({
   toggleVideoChat: mocks.toggleVideoChat,
+}));
+vi.mock("../../src/media/videoRecord", () => ({
+  startVideoRecord: mocks.startVideoRecord,
+}));
+vi.mock("../../src/media/videoPlayback", () => ({
+  startVideoPlayback: mocks.startVideoPlayback,
 }));
 vi.mock("../../src/cmd/execSinewave", () => ({ execSinewave: mocks.execSinewave }));
 vi.mock("../../src/parameterChange/portamentChange", () => ({
@@ -258,6 +266,30 @@ describe("execEnter", () => {
 
     expect(mocks.toggleVideoChat).toHaveBeenCalledTimes(1);
     expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledWith("c2");
+  });
+
+  it("VIDEORECORD は startVideoRecord を呼び、送出元以外の文字列を消す", async () => {
+    clientState.client = {
+      c1: {} as any,
+      c2: {} as any,
+    };
+
+    await execEnter("VIDEORECORD", "c1");
+
+    expect(mocks.startVideoRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledWith("c2");
+  });
+
+  it("VIDEOPLAYBACK は startVideoPlayback を呼び、送出元以外の文字列を消す", async () => {
+    clientState.client = {
+      c1: {} as any,
+      c2: {} as any,
+    };
+
+    await execEnter("VIDEOPLAYBACK", "c1");
+
+    expect(mocks.startVideoPlayback).toHaveBeenCalledTimes(1);
     expect(mocks.erasePrintEmit).toHaveBeenCalledWith("c2");
   });
 });

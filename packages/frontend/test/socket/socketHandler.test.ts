@@ -32,6 +32,11 @@ const mocks = vi.hoisted(() => ({
   handleVideoChatRequest: vi.fn(async () => undefined),
   handleVideoChatMirror: vi.fn(),
   stopVideoChat: vi.fn(),
+  handleVideoRecordRequest: vi.fn(async () => undefined),
+  stopVideoRecord: vi.fn(),
+  handleVideoPlayback: vi.fn(),
+  handleVideoPlaybackMirror: vi.fn(),
+  stopVideoPlayback: vi.fn(),
   bpmFromServer: vi.fn(),
   loopClear: vi.fn(),
   loopToggle: vi.fn(),
@@ -89,6 +94,11 @@ vi.mock("../../src/mediaRecorder", () => ({
   handleVideoChatRequest: mocks.handleVideoChatRequest,
   handleVideoChatMirror: mocks.handleVideoChatMirror,
   stopVideoChat: mocks.stopVideoChat,
+  handleVideoRecordRequest: mocks.handleVideoRecordRequest,
+  stopVideoRecord: mocks.stopVideoRecord,
+  handleVideoPlayback: mocks.handleVideoPlayback,
+  handleVideoPlaybackMirror: mocks.handleVideoPlaybackMirror,
+  stopVideoPlayback: mocks.stopVideoPlayback,
 }));
 vi.mock("../../src/quantize/bpmFromServer", () => ({
   bpmFromServer: mocks.bpmFromServer,
@@ -463,6 +473,48 @@ describe("socket handler wiring", () => {
 
     fire("stopFromServer", { fadeOutVal: 0 });
     expect(mocks.stopVideoChat).toHaveBeenCalledTimes(2);
+    expect(mocks.stopVideoRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.stopVideoPlayback).toHaveBeenCalledTimes(1);
     expect(mocks.stopCmd).toHaveBeenCalledWith(0);
+  });
+
+  it("VIDEORECORD / VIDEOPLAYBACK 系イベントを各ハンドラへ渡す", () => {
+    const recordRequest = {
+      sessionId: "rec-1",
+      totalChunks: 10,
+      minMs: 100,
+      maxMs: 1500,
+    };
+    fire("videoRecordRequestFromServer", recordRequest);
+    expect(mocks.handleVideoRecordRequest).toHaveBeenCalledWith(recordRequest);
+
+    fire("videoRecordStopFromServer");
+    expect(mocks.stopVideoRecord).toHaveBeenCalledTimes(1);
+
+    const playback = {
+      playbackId: "play-1",
+      chunkId: "chunk-1",
+      clip: {
+        id: "chunk-1",
+        container: "webm",
+        mimeType: "video/webm",
+        blob: new ArrayBuffer(4),
+        from: "c1",
+        createdAt: 1,
+        durationMs: 500,
+      },
+      sampleRate: 44100,
+    };
+    fire("videoPlaybackFromServer", playback);
+    expect(mocks.handleVideoPlayback).toHaveBeenCalledWith(playback);
+
+    fire("videoPlaybackMirrorFromServer", playback);
+    expect(mocks.handleVideoPlaybackMirror).toHaveBeenCalledWith(playback);
+
+    fire("videoPlaybackStopFromServer", {});
+    expect(mocks.stopVideoPlayback).toHaveBeenCalledWith(undefined);
+
+    fire("videoPlaybackStopFromServer", { playbackId: "play-1" });
+    expect(mocks.stopVideoPlayback).toHaveBeenLastCalledWith("play-1");
   });
 });

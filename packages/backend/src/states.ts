@@ -11,7 +11,7 @@ export const helpList = {
   PORTAMENT:
     "サイン波の周波数の変化をなだらかにする。数字を指定するとその秒数で変化する",
   SAMPLERATE:
-    "SAMPLERATEまたはRATEのあとに数字でサンプリングレートを指定する、CHATやPLAYBACK、VIDEOCHATの再生速度・ピッチが変わる",
+    "SAMPLERATEまたはRATEのあとに数字でサンプリングレートを指定する、CHATやPLAYBACK、VIDEOCHAT、VIDEOPLAYBACKの再生速度・ピッチが変わる",
   BPM: "後ろに数字をつけてBPMを指定する。METRONOMEや、CHAT等をGRIDで再生するときにそのBPMで再生される",
   GLITCH: "カメラで拾った画像をグリッチさせる。音声はリバーブ音のみになる",
   GRID: "CHAT、PLAYBACK等をBPMのグリッドに沿って再生する（マシンパワー等によってはずれる）",
@@ -35,4 +35,8 @@ export const helpList = {
     "全stream端末で短い録画を中継し合うループをトグルする。実行中の再入力、STOP、STOP VIDEOCHAT で停止する (STOP VIDEOCHAT は他ストリーム・コマンドを止めない)。VIDEOCHAT TRUE / FALSE で入力端末を、<index> VIDEOCHAT TRUE / FALSE で番号指定端末を中継対象に追加 / 除外する。VIDEOCHAT IN 0,1,3 / VIDEOCHAT OUT 0,2,4 で録画側 / 再生側の端末 index を制限し、VIDEOCHAT IN ALL / VIDEOCHAT OUT ALL / VIDEOCHAT ALL で解除する。VIDEOCHAT <min>-<max> (秒、例: VIDEOCHAT 0.5-2.5) でランダムな録画長の範囲を変更する (下限 0.3 秒、上限 10 秒、既定 0.3-1.0 秒)",
   CHAT:
     "CHAT の入出力端末を制限する。CHAT IN 0,1,3 / CHAT OUT 0,2,4（カンマ区切りの端末 index、設定変更のみ）。CHAT IN ALL / CHAT OUT ALL で各解除、CHAT ALL で両方解除",
+  VIDEORECORD:
+    "登録クライアント全員が 0.1〜1.5 秒の短い録画を 1 端末 10 本ずつ送信し、Redis に蓄積する。送信中は全端末に VIDEORECORD を表示する。実行中の再入力は無視し、STOP VIDEORECORD / STOP で中断する。蓄積キューは残す。",
+  VIDEOPLAYBACK:
+    "蓄積した動画チャンクをランダムな端末で再生し、再生終了後に次のチャンクへ進む。正常終了したチャンクはキュー末尾へ戻して繰り返す。実行中の再入力は無視し、STOP VIDEOPLAYBACK / STOP で停止する（キューは残す）。再生速度は SAMPLERATE の VIDEOCHAT 値に従う。",
 };

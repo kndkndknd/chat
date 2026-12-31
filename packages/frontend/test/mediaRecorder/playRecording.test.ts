@@ -285,4 +285,70 @@ describe("playRecording", () => {
     handle?.stop();
     expect(tileMocks.clearTile).toHaveBeenCalledWith(tile.key);
   });
+
+  test("ended / error イベントで onEnded を一度だけ呼び、stop では呼ばない", () => {
+    const video = makeMockVideo();
+    setupPlayRecordingDom(video);
+    const listeners: Record<string, () => void> = {};
+    video.addEventListener.mockImplementation(
+      (type: string, callback: () => void) => {
+        listeners[type] = callback;
+      },
+    );
+    const onEnded = vi.fn();
+
+    const handle = playRecording({ ...recordingData, onEnded });
+    listeners.ended?.();
+    listeners.error?.();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(onEnded).toHaveBeenCalledWith("ended");
+    handle?.stop();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+
+    const onError = vi.fn();
+    const video2 = makeMockVideo();
+    setupPlayRecordingDom(video2);
+    const listeners2: Record<string, () => void> = {};
+    video2.addEventListener.mockImplementation(
+      (type: string, callback: () => void) => {
+        listeners2[type] = callback;
+      },
+    );
+    const handle2 = playRecording({ ...recordingData, onEnded: onError });
+    listeners2.error?.();
+    expect(onError).toHaveBeenCalledWith("error");
+
+    const onStop = vi.fn();
+    const video3 = makeMockVideo();
+    setupPlayRecordingDom(video3);
+    const listeners3: Record<string, () => void> = {};
+    video3.addEventListener.mockImplementation(
+      (type: string, callback: () => void) => {
+        listeners3[type] = callback;
+      },
+    );
+    const handle3 = playRecording({ ...recordingData, onEnded: onStop });
+    handle3?.stop();
+    listeners3.ended?.();
+    expect(onStop).not.toHaveBeenCalled();
+    handle2?.stop();
+  });
+
+  test("play の再試行も失敗したら onEnded を error で呼ぶ", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const video = makeMockVideo();
+    video.play
+      .mockRejectedValueOnce(new Error("NotAllowedError"))
+      .mockRejectedValueOnce(new Error("play failed"));
+    setupPlayRecordingDom(video);
+    const onEnded = vi.fn();
+
+    playRecording({ ...recordingData, onEnded });
+
+    await vi.waitFor(() => {
+      expect(onEnded).toHaveBeenCalledWith("error");
+    });
+    expect(onEnded).toHaveBeenCalledTimes(1);
+  });
 });

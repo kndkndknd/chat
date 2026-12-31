@@ -164,6 +164,14 @@ describe("receiveEnter", () => {
     expect(execEnter).toHaveBeenCalledWith("VIDEOCHAT", "c1");
   });
 
+  it("VIDEORECORD / VIDEOPLAYBACK を execEnter へ渡す", async () => {
+    await receiveEnter("VIDEORECORD", "c1");
+    await receiveEnter("VIDEOPLAYBACK", "c1");
+
+    expect(execEnter).toHaveBeenCalledWith("VIDEORECORD", "c1");
+    expect(execEnter).toHaveBeenCalledWith("VIDEOPLAYBACK", "c1");
+  });
+
   it("FACEMASK 単体は usage 用ハンドラへ渡す", async () => {
     await receiveEnter("FACEMASK", "c1");
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   requestResume: vi.fn(),
+  requestResumePlayback: vi.fn(),
 }));
 
 // ioState.io はテスト中 null のため、socket 送信はモックして副作用を切る。
@@ -10,6 +11,9 @@ vi.mock("../../src/socket/ioEmit", () => ({
 }));
 vi.mock("../../src/media/videoChat", () => ({
   requestResumeVideoChatIfPending: mocks.requestResume,
+}));
+vi.mock("../../src/media/videoPlayback", () => ({
+  requestResumeVideoPlaybackIfPending: mocks.requestResumePlayback,
 }));
 
 import {
@@ -155,15 +159,20 @@ describe("resetParameters", () => {
 
   test("SAMPLERATE の初期化時だけ VIDEOCHAT の保留再開を要求する", () => {
     mocks.requestResume.mockClear();
+    mocks.requestResumePlayback.mockClear();
 
     resetParameters(["GLITCH"]);
     expect(mocks.requestResume).not.toHaveBeenCalled();
+    expect(mocks.requestResumePlayback).not.toHaveBeenCalled();
 
     resetParameters(["RATE"]);
     expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+    expect(mocks.requestResumePlayback).toHaveBeenCalledTimes(1);
 
     mocks.requestResume.mockClear();
+    mocks.requestResumePlayback.mockClear();
     resetParameters();
     expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+    expect(mocks.requestResumePlayback).toHaveBeenCalledTimes(1);
   });
 });

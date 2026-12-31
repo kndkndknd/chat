@@ -186,7 +186,7 @@ pnpm install
 | コマンド | 概要 |
 | --- | --- |
 | `PORTAMENT` / `PORT` | サイン波周波数変化を滑らかに（秒指定／単体で 0⇔5 切替）。 |
-| `SAMPLERATE` / `RATE` | サンプリングレート変更（約 4000〜132300Hz）。CHAT / PLAYBACK / VIDEOCHAT 等の再生速度・ピッチが変わる。 |
+| `SAMPLERATE` / `RATE` | サンプリングレート変更（約 4000〜132300Hz）。CHAT / PLAYBACK / VIDEOCHAT / VIDEOPLAYBACK 等の再生速度・ピッチが変わる（VIDEOPLAYBACK は VIDEOCHAT 値を共用）。 |
 | `GLITCH` | カメラ画像のグリッチ（音声はリバーブ）。単体で全トグル、`ON`/`TRUE`・`OFF`/`FALSE` で全指定、`CHAT`/`PLAYBACK`/`TIMELAPSE` で個別トグル。 |
 | `GRID` | BPM グリッド再生。 |
 | `VOICE` | その端末の読み上げモードをトグル（`<index> VOICE ON/OFF` で指定端末を設定）。詳細は [voice.md](./document/voice.md)。 |
@@ -203,6 +203,8 @@ pnpm install
 | `SELF` | その端末のみで発音する self フラグをトグル。 |
 | `FACEDETECT` | その端末の顔認識をトグルし、`FACEDETECT true` / `FACEDETECT false` を表示。`ALL FACEDETECT [ON\|TRUE\|OFF\|FALSE]` で全端末を開始 / 停止。 |
 | `VIDEOCHAT` | 全 stream 端末で短い録画を中継し合うループをトグル。実行中の再入力、`STOP`、`STOP VIDEOCHAT` で停止する（`STOP VIDEOCHAT` は VIDEOCHAT のみを停止し、実行中の他ストリーム・コマンドは止めない）。`VIDEOCHAT TRUE` / `VIDEOCHAT FALSE` で入力端末を中継対象に追加 / 除外する（既定は stream と同じ）。`<index> VIDEOCHAT TRUE/FALSE` で番号指定した端末を操作する。`VIDEOCHAT IN 0,1,3` / `VIDEOCHAT OUT 0,2,4` で録画側 / 再生側の端末 index を制限し、`VIDEOCHAT IN ALL` / `VIDEOCHAT OUT ALL` / `VIDEOCHAT ALL` で解除する（`videoChatTarget` とは AND）。OUT のみの端末は再生のみ行い、並行して IN 端末へ次クリップの録画を依頼する。`VIDEOCHAT 0.5-2.5` のように秒で範囲を指定すると、ランダムな録画長を変更できる（下限は 0.3 秒未満なら 0.3 秒、上限は 10 秒、既定は 0.3〜1.0 秒。`min>max` はエラー、設定は Redis 永続化され `INIT` で既定値に戻る）。対象状態は `CLIENT STATUS` の `videochat=0/1` で確認できる。PROJECT ON 時は再生速度 0.3 倍速以上で非 project 端末が音声+映像・project 端末が映像のみ TILE、0.3 倍速未満で project 端末が音声+映像 TILE・ランダムな非 project 対象端末が映像のみ全画面になる（[projectMode.md](./document/projectMode.md)）。 |
+| `VIDEORECORD` | 登録クライアント全員（Tab5・noStream を除く）が 0.1〜1.5 秒の独立した録画を 1 端末 10 本ずつ WebSocket で送信し、Redis キュー（最大 300 チャンク / 256MiB、最終更新から 24 時間で失効）へ追記する。送信中は全端末に `VIDEORECORD` を表示する。実行中の再入力は無視し、`STOP VIDEORECORD` / `STOP` で中断する（キューは残す）。 |
+| `VIDEOPLAYBACK` | 蓄積チャンクを登録クライアント全員（Tab5 を除く）から一様ランダムに選んだ端末へ 1 チャンクずつ送信し、再生終了通知で次へ進む。正常終了したチャンクはキュー末尾へ戻して繰り返し、エラー・切断・タイムアウト時は破棄する。キューが空なら終了する。実行中の再入力は無視し、`STOP VIDEOPLAYBACK` / `STOP` で停止する（キューは残す）。再生速度と PROJECT モード時の TILE / ミラー振り分けは `SAMPLERATE` の VIDEOCHAT 値に従う。 |
 | `MUTE` / `UNMUTE` | 全端末の音声出力をミュート / 解除。`MUTE ON` / `MUTE OFF` も可。 |
 | `NOISECANCEL` | FEEDBACK 発音中と CHAT 送信中のフィードバック除去（NLMS）をトグル。PLAYBACK / TIMELAPSE は対象外。引数なしで全端末、`<index> NOISECANCEL` で指定端末のみ。 |
 | `NO` / `NUMBER` | 各クライアントの index 番号を表示。 |
@@ -246,7 +248,7 @@ pnpm install
 | `RANDOM RATE ...` | サンプルレートのランダマイズ設定（CHAT / PLAYBACK / TIMELAPSE / EMPTY / VIDEOCHAT）。VIDEOCHAT は有効時にクリップ再生ごとの実効値で速度と PROJECT 振り分けを決める。詳細は [splitRandomRate.md](./document/splitRandomRate.md)。 |
 | `RECORD AS <name>` | 別名で録音。 |
 | `ROTATE ...` / `SWITCH` | rotation / vibration リレー制御。 |
-| `STOP ...` | 部分停止。`STOP VIDEOCHAT` は VIDEOCHAT のみを停止する。 |
+| `STOP ...` | 部分停止。`STOP VIDEOCHAT` は VIDEOCHAT のみ、`STOP VIDEORECORD` は録画のみ、`STOP VIDEOPLAYBACK` は再生のみを停止する（新コマンドはいずれもキューを残す）。 |
 | `TIMELAPSE FALSE\|OFF` / `TRUE\|ON` / `GET\|FETCH` | timelapse の収集制御。 |
 | `UPLOAD ...` | アップロード。 |
 | `VOSK [ON\|OFF\|START\|STOP\|<数値>]` | Vosk 制御。 |

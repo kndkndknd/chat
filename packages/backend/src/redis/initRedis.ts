@@ -2,6 +2,7 @@ import { redis } from "./client";
 import { streamsRedis } from "./streamsRedis";
 import { clearVideoBuffer } from "../media/videoBufferStore";
 import { clearVideoChatQueue } from "./videoChatRedis";
+import { clearVideoRecordQueue } from "./videoRecordRedis";
 import {
   currentState,
   streamState,
@@ -25,6 +26,9 @@ export const initRedis = async () => {
 
   // VIDEOCHAT のキューを削除
   await clearVideoChatQueue();
+
+  // VIDEORECORD / VIDEOPLAYBACK のチャンクキューを削除
+  await clearVideoRecordQueue();
 
   // currentState を初期化
   currentState.RECORD = false;

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   tileClearEmit: vi.fn(),
   clearTiles: vi.fn(),
   requestResume: vi.fn(),
+  requestResumePlayback: vi.fn(),
   clientState: {
     client: {} as Record<string, { projection?: boolean }>,
     cmdClient: [] as string[],
@@ -34,6 +35,9 @@ vi.mock("../../src/clientSetting/tileLayout", () => ({
 }));
 vi.mock("../../src/media/videoChat", () => ({
   requestResumeVideoChatIfPending: mocks.requestResume,
+}));
+vi.mock("../../src/media/videoPlayback", () => ({
+  requestResumeVideoPlaybackIfPending: mocks.requestResumePlayback,
 }));
 
 import {
@@ -125,23 +129,31 @@ describe("projectCommand", () => {
   test("PROJECT 切替と最後の project 端末切断で VIDEOCHAT の保留再開を要求する", () => {
     toggleProjectMode("n1");
     expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+    expect(mocks.requestResumePlayback).toHaveBeenCalledTimes(1);
 
     mocks.requestResume.mockClear();
+    mocks.requestResumePlayback.mockClear();
     toggleProjectMode("n1");
     expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+    expect(mocks.requestResumePlayback).toHaveBeenCalledTimes(1);
 
     mocks.requestResume.mockClear();
+    mocks.requestResumePlayback.mockClear();
     toggleProjectMode("n1");
     expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+    expect(mocks.requestResumePlayback).toHaveBeenCalledTimes(1);
 
     mocks.requestResume.mockClear();
+    mocks.requestResumePlayback.mockClear();
     delete mocks.clientState.client.p1;
     handleProjectClientDisconnect();
     expect(mocks.requestResume).not.toHaveBeenCalled();
+    expect(mocks.requestResumePlayback).not.toHaveBeenCalled();
 
     delete mocks.clientState.client.p2;
     handleProjectClientDisconnect();
     expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+    expect(mocks.requestResumePlayback).toHaveBeenCalledTimes(1);
   });
 
   test("最後の project 端末切断で自動 OFF、別の project が残る場合は維持", () => {

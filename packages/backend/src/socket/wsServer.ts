@@ -22,6 +22,9 @@ import {
   isStreamReqData,
   isVideoChatTab5UploadData,
   isVideoChatUploadData,
+  isVideoPlaybackEndData,
+  isVideoRecordDoneData,
+  isVideoRecordUploadData,
   isWholeData,
   isWorkletData,
 } from "./validateMessage";
@@ -49,6 +52,16 @@ import {
   handleVideoChatTab5Upload,
   handleVideoChatUpload,
 } from "../media/videoChat";
+import {
+  handleVideoRecordClientDisconnect,
+  handleVideoRecordDone,
+  handleVideoRecordUpload,
+} from "../media/videoRecord";
+import {
+  handleVideoPlaybackClientDisconnect,
+  handleVideoPlaybackEnd,
+  requestResumeVideoPlaybackIfPending,
+} from "../media/videoPlayback";
 import { getVideoBuffer } from "../media/videoBufferStore";
 import { receiveWholeReq } from "../stream/receiveWholeReq";
 import { gainFromClient, gainReqFromClient } from "../cmd/gainFromClient";
@@ -163,6 +176,8 @@ export const wsServer = (
             noiseCancelEmit(clientState.client[id]?.noiseCancel ?? false, id);
             // CHAT IN/OUT の役割を接続時に同期する。
             broadcastChatRoles();
+            // 再生対象の端末が復帰したため、待機中の再生があれば再開する。
+            requestResumeVideoPlaybackIfPending();
           } else {
             console.log("connectFromClient failed");
           }
@@ -337,6 +352,45 @@ export const wsServer = (
             await handleVideoChatUpload(data, id);
           } catch (err) {
             console.error("videoChatFromClient failed:", err);
+          }
+          break;
+        }
+
+        case "videoRecordFromClient": {
+          if (!isVideoRecordUploadData(data)) {
+            console.warn("invalid videoRecordFromClient data:", id);
+            break;
+          }
+          try {
+            await handleVideoRecordUpload(data, id);
+          } catch (err) {
+            console.error("videoRecordFromClient failed:", err);
+          }
+          break;
+        }
+
+        case "videoRecordDoneFromClient": {
+          if (!isVideoRecordDoneData(data)) {
+            console.warn("invalid videoRecordDoneFromClient data:", id);
+            break;
+          }
+          try {
+            await handleVideoRecordDone(data, id);
+          } catch (err) {
+            console.error("videoRecordDoneFromClient failed:", err);
+          }
+          break;
+        }
+
+        case "videoPlaybackEndFromClient": {
+          if (!isVideoPlaybackEndData(data)) {
+            console.warn("invalid videoPlaybackEndFromClient data:", id);
+            break;
+          }
+          try {
+            await handleVideoPlaybackEnd(data, id);
+          } catch (err) {
+            console.error("videoPlaybackEndFromClient failed:", err);
           }
           break;
         }
@@ -528,6 +582,10 @@ export const wsServer = (
       handleRelayDisconnect(id);
       handleSttDisconnect(id);
       removeClientState(id);
+      handleVideoRecordClientDisconnect(id);
+      void handleVideoPlaybackClientDisconnect(id).catch((err) => {
+        console.error("videoPlayback disconnect handling failed:", err);
+      });
       handleProjectClientDisconnect();
     });
   });

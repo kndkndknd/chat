@@ -2,6 +2,7 @@ import { describe, expect, test, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   requestResume: vi.fn(),
+  requestResumePlayback: vi.fn(),
 }));
 
 vi.mock("../../../src/socket/ioEmit", () => ({
@@ -10,6 +11,9 @@ vi.mock("../../../src/socket/ioEmit", () => ({
 
 vi.mock("../../../src/media/videoChat", () => ({
   requestResumeVideoChatIfPending: mocks.requestResume,
+}));
+vi.mock("../../../src/media/videoPlayback", () => ({
+  requestResumeVideoPlaybackIfPending: mocks.requestResumePlayback,
 }));
 
 vi.mock("../../../src/state", () => ({
@@ -74,5 +78,6 @@ describe("splitRandomRate モード切替", () => {
       "SAMPLERATE RANDOM(VIDEOCHAT): true",
     );
     expect(mocks.requestResume).toHaveBeenCalledTimes(1);
+    expect(mocks.requestResumePlayback).toHaveBeenCalledTimes(1);
   });
 });

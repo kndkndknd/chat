@@ -101,6 +101,8 @@ export const receiveEnter = async (
     strings === "FILTER" ||
     strings === "QUANTIZE" ||
     strings === "VIDEOCHAT" ||
+    strings === "VIDEORECORD" ||
+    strings === "VIDEOPLAYBACK" ||
     strings === "SELF" ||
     strings === "FACEDETECT" ||
     Object.keys(parameterList).includes(strings) ||
