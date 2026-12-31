@@ -393,6 +393,24 @@ export const videoChatStopEmit = (target?: string) => {
   }
 };
 
+// Tab5 向け VIDEOCHAT ブリッジ (MJPEG + PCM)。
+// clip がある場合は再生用データ、length/maxLength は録画要求を表す。
+export const videoChatTab5Emit = (
+  target: string,
+  data: {
+    sessionId: string;
+    length?: number;
+    maxLength?: number;
+    record?: boolean;
+    sampleRate?: number;
+    fps?: number;
+    frames?: ArrayBuffer;
+    audio?: ArrayBuffer;
+  },
+) => {
+  ioState?.io?.to(target).emit("videoChatTab5FromServer", data);
+};
+
 export const voskCallEmit = (target?: string) => {
   if (target === undefined) {
     ioState?.io.emit("voskCallFromServer");

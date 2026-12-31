@@ -4,6 +4,7 @@ import {
   videoChatMirrorEmit,
   videoChatRequestEmit,
   videoChatStopEmit,
+  videoChatTab5Emit,
 } from "../socket/ioEmit";
 import {
   clearVideoChatQueue,
@@ -19,10 +20,12 @@ import {
 } from "../project/projectMode";
 import { resolveEffectiveSampleRate } from "../stream/effectiveSampleRate";
 import { normalizeVideoChatSampleRate } from "./videoChatSampleRate";
+import { TAB5_VIDEO_FPS, tab5ClipToWebm, webmToTab5Clip } from "./videoChatFfmpeg";
 import type { VideoChatClip } from "../redis/videoChatRedis";
 import type {
   VideoChatMaxLengthMs,
   VideoChatMinLengthMs,
+  VideoChatTab5UploadDataType,
   VideoChatUploadDataType,
 } from "../../../../types";
 
@@ -268,10 +271,15 @@ export const startVideoChat = async (): Promise<boolean> => {
     return false;
   }
 
-  videoChatRequestEmit(target, {
+  const lengthPayload = {
     sessionId,
     ...buildVideoChatLengthPayload(),
-  });
+  };
+  if (isTab5Client(target)) {
+    await emitTab5Clip(target, lengthPayload);
+  } else {
+    videoChatRequestEmit(target, lengthPayload);
+  }
   return true;
 };
 
@@ -313,9 +321,76 @@ const pickNonProjectMirrorTarget = (excludeId?: string): string | undefined => {
   return pickRandomTarget(excluding.length > 0 ? excluding : candidates);
 };
 
+const isTab5Client = (id: string): boolean =>
+  clientState.client[id]?.tab5 === true;
+
+type Tab5EmitPayload = {
+  sessionId: string;
+  length?: number;
+  maxLength?: number;
+  record?: boolean;
+  sampleRate?: number;
+};
+
+// クリップを Tab5 向け MJPEG + PCM へ変換して送る。
+// clip が無い場合は録画要求のみを送る。変換失敗時は送信しない。
+const emitTab5Clip = async (
+  target: string,
+  payload: Tab5EmitPayload & { clip?: VideoChatClip },
+  audioEnabled = true,
+): Promise<void> => {
+  const { clip, ...rest } = payload;
+  if (clip === undefined) {
+    videoChatTab5Emit(target, rest);
+    return;
+  }
+  try {
+    const converted = await webmToTab5Clip(clip.blob);
+    videoChatTab5Emit(target, {
+      ...rest,
+      fps: converted.fps,
+      frames: converted.frames,
+      ...(audioEnabled && converted.audio !== undefined
+        ? { audio: converted.audio }
+        : {}),
+    });
+  } catch (err) {
+    console.error("[videoChat] failed to encode clip for tab5:", err);
+  }
+};
+
+// PROJECT モード時の映像のみ再生 (mirror)。Tab5 は全画面のみで音声なし。
+const emitVideoChatMirror = async (
+  target: string,
+  data: {
+    sessionId: string;
+    clip: VideoChatClip;
+    sampleRate: number;
+    tile?: boolean;
+    key?: string;
+    position?: { top: number; left: number; width: number; height: number };
+  },
+): Promise<void> => {
+  if (!isTab5Client(target)) {
+    videoChatMirrorEmit(target, data);
+    return;
+  }
+  await emitTab5Clip(
+    target,
+    {
+      sessionId: data.sessionId,
+      sampleRate: data.sampleRate,
+      record: false,
+      clip: data.clip,
+    },
+    false,
+  );
+};
+
 // OUT 端末へクリップ再生を依頼し、IN でなければ録画リクエストを別途送る。
 // 端末が IN と OUT の両方に含まれる場合は従来どおり再生と録画を同時に行う。
-const requestVideoChatClip = (
+// Tab5 クライアントには MJPEG + PCM に変換して `videoChatTab5FromServer` を送る。
+const requestVideoChatClip = async (
   sessionId: string,
   target: string,
   extra: {
@@ -326,24 +401,34 @@ const requestVideoChatClip = (
     position?: { top: number; left: number; width: number; height: number };
   },
   side?: ProjectSide,
-): void => {
+): Promise<void> => {
   const canRecord = isClientInVideoChatRole(target, "in");
-  videoChatRequestEmit(target, {
+  const payload = {
     sessionId,
     ...buildVideoChatLengthPayload(),
     ...extra,
     ...(canRecord ? {} : { record: false }),
-  });
+  };
+  if (isTab5Client(target)) {
+    await emitTab5Clip(target, payload);
+  } else {
+    videoChatRequestEmit(target, payload);
+  }
 
   if (canRecord) return;
 
   // OUT のみの端末が再生している間に、IN 端末へ次クリップの録画を依頼する。
   const inputTarget = pickVideoChatInputTarget(side);
   if (inputTarget === undefined) return;
-  videoChatRequestEmit(inputTarget, {
+  const inputPayload = {
     sessionId,
     ...buildVideoChatLengthPayload(),
-  });
+  };
+  if (isTab5Client(inputTarget)) {
+    await emitTab5Clip(inputTarget, inputPayload);
+  } else {
+    videoChatRequestEmit(inputTarget, inputPayload);
+  }
 };
 
 /**
@@ -367,7 +452,7 @@ const relayVideoChatClip = async (
       console.warn("[videoChat] no stream client available; restored clip");
       return;
     }
-    requestVideoChatClip(sessionId, target, { clip, sampleRate });
+    await requestVideoChatClip(sessionId, target, { clip, sampleRate });
     return;
   }
 
@@ -385,16 +470,16 @@ const relayVideoChatClip = async (
 
   if (side === "normal") {
     // 0.3倍速以上: 非 project 端末で音声＋映像、project 端末は映像のみ TILE。
-    requestVideoChatClip(sessionId, target, { clip, sampleRate }, side);
+    await requestVideoChatClip(sessionId, target, { clip, sampleRate }, side);
     for (const id of getVideoChatOutputTargets("project")) {
-      videoChatMirrorEmit(id, { sessionId, clip, sampleRate, ...tile });
+      await emitVideoChatMirror(id, { sessionId, clip, sampleRate, ...tile });
     }
     return;
   }
 
   // 0.3倍速未満: project 端末で音声＋映像 TILE、他の project 端末は映像のみ TILE、
   // ランダムな非 project 端末は映像のみ全画面。
-  requestVideoChatClip(
+  await requestVideoChatClip(
     sessionId,
     target,
     { clip, sampleRate, ...tile },
@@ -402,11 +487,11 @@ const relayVideoChatClip = async (
   );
   for (const id of getVideoChatOutputTargets("project")) {
     if (id === target) continue;
-    videoChatMirrorEmit(id, { sessionId, clip, sampleRate, ...tile });
+    await emitVideoChatMirror(id, { sessionId, clip, sampleRate, ...tile });
   }
   const mirrorTarget = pickNonProjectMirrorTarget(clip.from);
   if (mirrorTarget !== undefined) {
-    videoChatMirrorEmit(mirrorTarget, { sessionId, clip, sampleRate });
+    await emitVideoChatMirror(mirrorTarget, { sessionId, clip, sampleRate });
   }
 };
 
@@ -477,4 +562,50 @@ export const handleVideoChatUpload = (
 
     await relayVideoChatClip(data.sessionId, head);
   });
+};
+
+/**
+ * Tab5 から `videoChatTab5FromClient` で届いた MJPEG + PCM の録画を
+ * WebM (VP9 + Opus) へ変換し、既存のアップロード経路へ載せる。
+ * セッション / IN ロールの検証は変換コストを避けるため事前にも行う。
+ */
+export const handleVideoChatTab5Upload = async (
+  data: VideoChatTab5UploadDataType,
+  from: string,
+): Promise<void> => {
+  if (activeSessionId === null || data.sessionId !== activeSessionId) {
+    console.warn("[videoChat] dropped tab5 upload for inactive/stale session");
+    return;
+  }
+  if (
+    isVideoChatRoleConfigured("in") &&
+    !isClientInVideoChatRole(from, "in")
+  ) {
+    console.warn("[videoChat] dropped tab5 upload from non-IN client:", from);
+    return;
+  }
+
+  let webm: { blob: ArrayBuffer; mimeType: string };
+  try {
+    webm = await tab5ClipToWebm({
+      frames: data.frames,
+      audio: data.audio,
+      fps: data.fps,
+      lengthMs: data.length,
+    });
+  } catch (err) {
+    console.error("[videoChat] failed to convert tab5 clip:", err);
+    return;
+  }
+
+  // 変換中に停止・再開始されていないかは handleVideoChatUpload 側で再確認される。
+  await handleVideoChatUpload(
+    {
+      sessionId: data.sessionId,
+      container: "webm",
+      mimeType: webm.mimeType,
+      blob: webm.blob,
+    },
+    from,
+  );
 };

@@ -22,3 +22,30 @@ export type VideoChatUploadDataType = {
   mimeType: string;
   blob: ArrayBuffer;
 };
+
+// Tab5 向け VIDEOCHAT ブリッジ (MJPEG + PCM)。
+// frames は JPEG を連結した MJPEG バイナリ、audio は 16kHz mono s16le PCM。
+export type VideoChatTab5ClipType = {
+  fps: number;
+  frames: ArrayBuffer;
+  audio?: ArrayBuffer;
+};
+
+// サーバーから Tab5 へ `videoChatTab5FromServer` で送る再生・録画要求。
+// 録画要求のみ (clip なし) の場合は fps/frames/audio を省略する。
+export type VideoChatTab5DownloadType = {
+  sessionId: string;
+  length?: number;
+  maxLength?: number;
+  record?: boolean;
+  sampleRate?: number;
+  fps?: number;
+  frames?: ArrayBuffer;
+  audio?: ArrayBuffer;
+};
+
+// Tab5 から `videoChatTab5FromClient` で送られる録画アップロード。
+export type VideoChatTab5UploadDataType = VideoChatTab5ClipType & {
+  sessionId: string;
+  length: number;
+};

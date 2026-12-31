@@ -12,6 +12,7 @@ import {
   isResizeData,
   isSdpDescription,
   isStreamReqData,
+  isVideoChatTab5UploadData,
   isVideoChatUploadData,
   isWholeData,
   isWorkletData,
@@ -45,6 +46,12 @@ describe("validateMessage", () => {
     expect(isConnectData({ urlPathName: "/1", width: "100" })).toBe(false);
     expect(
       isConnectData({ urlPathName: "/1", torchSupported: "true" }),
+    ).toBe(false);
+    expect(
+      isConnectData({ urlPathName: "/tab5", clientType: "tab5" }),
+    ).toBe(true);
+    expect(
+      isConnectData({ urlPathName: "/tab5", clientType: "other" }),
     ).toBe(false);
   });
 
@@ -151,6 +158,56 @@ describe("validateMessage", () => {
         container: "webm",
         mimeType: "video/webm",
         blob: new ArrayBuffer(0),
+      }),
+    ).toBe(false);
+    expect(
+      isVideoChatTab5UploadData({
+        sessionId: "session-1",
+        length: 500,
+        fps: 15,
+        frames: audio,
+      }),
+    ).toBe(true);
+    expect(
+      isVideoChatTab5UploadData({
+        sessionId: "session-1",
+        length: 500,
+        fps: 15,
+        frames: audio,
+        audio,
+      }),
+    ).toBe(true);
+    expect(
+      isVideoChatTab5UploadData({
+        sessionId: "session-1",
+        length: 500,
+        fps: 15,
+        frames: new ArrayBuffer(0),
+      }),
+    ).toBe(false);
+    expect(
+      isVideoChatTab5UploadData({
+        sessionId: "session-1",
+        length: 500,
+        fps: 0,
+        frames: audio,
+      }),
+    ).toBe(false);
+    expect(
+      isVideoChatTab5UploadData({
+        sessionId: "",
+        length: 500,
+        fps: 15,
+        frames: audio,
+      }),
+    ).toBe(false);
+    expect(
+      isVideoChatTab5UploadData({
+        sessionId: "session-1",
+        length: 500,
+        fps: 15,
+        frames: audio,
+        audio: "not-arraybuffer",
       }),
     ).toBe(false);
     expect(

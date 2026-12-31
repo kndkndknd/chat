@@ -255,6 +255,35 @@ describe("connectFromClient", () => {
     expect(mocks.requestResume).not.toHaveBeenCalled();
   });
 
+  test("clientType: tab5 のクライアントは tab5:true、未指定は tab5:false で登録する", () => {
+    connectFromClient(
+      {
+        clientMode: "client",
+        urlPathName: "/tab5",
+        clientType: "tab5",
+        width: 1280,
+        height: 720,
+        isMobile: false,
+      },
+      "idTab5",
+      "ip",
+    );
+    connectFromClient(
+      {
+        clientMode: "client",
+        urlPathName: "/client",
+        width: 1280,
+        height: 720,
+        isMobile: false,
+      },
+      "idBrowser",
+      "ip",
+    );
+
+    expect((clientState.client as any).idTab5.tab5).toBe(true);
+    expect((clientState.client as any).idBrowser.tab5).toBe(false);
+  });
+
   test("updateClientSize は登録済みクライアントの position を更新する", () => {
     connectFromClient(
       {

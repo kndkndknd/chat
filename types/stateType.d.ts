@@ -121,6 +121,8 @@ export type clientStateType = {
       stream: boolean;
       // VIDEOCHAT の中継対象にするか。接続時は stream と同じ値で初期化する。
       videoChatTarget: boolean;
+      // Tab5 クライアントか。true のとき VIDEOCHAT を MJPEG + PCM でやり取りする。
+      tab5?: boolean;
       mobile: boolean;
       position: {
         top: number;

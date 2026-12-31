@@ -4,6 +4,16 @@ const mocks = vi.hoisted(() => ({
   requestEmit: vi.fn(),
   mirrorEmit: vi.fn(),
   stopEmit: vi.fn(),
+  tab5Emit: vi.fn(),
+  webmToTab5Clip: vi.fn(async () => ({
+    fps: 15,
+    frames: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer,
+    audio: new Uint8Array([1, 2, 3, 4]).buffer,
+  })),
+  tab5ClipToWebm: vi.fn(async () => ({
+    blob: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]).buffer,
+    mimeType: "video/webm;codecs=vp9,opus",
+  })),
   clearQueue: vi.fn(async () => {}),
   pushClip: vi.fn(async () => {}),
   shiftClip: vi.fn(async () => null),
@@ -16,7 +26,12 @@ const mocks = vi.hoisted(() => ({
   clientState: {
     client: {} as Record<
       string,
-      { stream?: boolean; videoChatTarget?: boolean; projection?: boolean }
+      {
+        stream?: boolean;
+        videoChatTarget?: boolean;
+        projection?: boolean;
+        tab5?: boolean;
+      }
     >,
   },
   sampleRateState: {
@@ -39,6 +54,12 @@ vi.mock("../../src/socket/ioEmit", () => ({
   videoChatRequestEmit: mocks.requestEmit,
   videoChatMirrorEmit: mocks.mirrorEmit,
   videoChatStopEmit: mocks.stopEmit,
+  videoChatTab5Emit: mocks.tab5Emit,
+}));
+vi.mock("../../src/media/videoChatFfmpeg", () => ({
+  TAB5_VIDEO_FPS: 15,
+  webmToTab5Clip: mocks.webmToTab5Clip,
+  tab5ClipToWebm: mocks.tab5ClipToWebm,
 }));
 vi.mock("../../src/redis/videoChatRedis", () => ({
   clearVideoChatQueue: mocks.clearQueue,
@@ -783,6 +804,117 @@ describe("media/videoChat", () => {
       expect(mocks.unshiftClip).toHaveBeenCalledWith(clip);
       expect(mocks.requestEmit).not.toHaveBeenCalled();
       expect(mocks.mirrorEmit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Tab5 ブリッジ", () => {
+    test("Tab5 への録画要求は videoChatTab5FromServer で送る", async () => {
+      mocks.clientState.client = {
+        t5: { stream: true, videoChatTarget: true, tab5: true },
+      };
+      const mod = await loadModule();
+
+      expect(await mod.startVideoChat()).toBe(true);
+      expect(mocks.requestEmit).not.toHaveBeenCalled();
+      expect(mocks.tab5Emit).toHaveBeenCalledWith("t5", {
+        sessionId: expect.any(String),
+        length: 300,
+        maxLength: 1000,
+      });
+    });
+
+    test("Tab5 宛のクリップは MJPEG + PCM に変換して送る", async () => {
+      mocks.clientState.client = {
+        t5: { stream: true, videoChatTarget: true, tab5: true },
+      };
+      const mod = await loadModule();
+      await mod.startVideoChat();
+      const sessionId = mocks.tab5Emit.mock.calls[0][1].sessionId;
+      mocks.tab5Emit.mockClear();
+      mocks.shiftClip.mockResolvedValue(clip);
+
+      await mod.handleVideoChatUpload(
+        { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+        "t5",
+      );
+
+      expect(mocks.webmToTab5Clip).toHaveBeenCalledWith(clip.blob);
+      expect(mocks.tab5Emit).toHaveBeenCalledWith("t5", {
+        sessionId,
+        length: 300,
+        maxLength: 1000,
+        sampleRate: 44100,
+        fps: 15,
+        frames: expect.any(ArrayBuffer),
+        audio: expect.any(ArrayBuffer),
+      });
+    });
+
+    test("Tab5 宛の変換に失敗しても例外を外へ出さず送信を諦める", async () => {
+      mocks.clientState.client = {
+        t5: { stream: true, videoChatTarget: true, tab5: true },
+      };
+      const mod = await loadModule();
+      await mod.startVideoChat();
+      const sessionId = mocks.tab5Emit.mock.calls[0][1].sessionId;
+      mocks.tab5Emit.mockClear();
+      mocks.shiftClip.mockResolvedValue(clip);
+      mocks.webmToTab5Clip.mockRejectedValueOnce(new Error("ffmpeg failed"));
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      await mod.handleVideoChatUpload(
+        { sessionId, container: "webm", mimeType: "video/webm", blob: clip.blob },
+        "t5",
+      );
+
+      expect(mocks.tab5Emit).not.toHaveBeenCalled();
+      expect(errSpy).toHaveBeenCalled();
+    });
+
+    test("Tab5 のアップロードは WebM に変換して既存キューへ載せる", async () => {
+      const mod = await loadModule();
+      await mod.startVideoChat();
+      const sessionId = mocks.requestEmit.mock.calls[0][1].sessionId;
+      mocks.requestEmit.mockClear();
+      mocks.pushClip.mockClear();
+      mocks.shiftClip.mockResolvedValue(null);
+      const frames = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer;
+      const audio = new Uint8Array([1, 2, 3, 4]).buffer;
+
+      await mod.handleVideoChatTab5Upload(
+        { sessionId, length: 300, fps: 15, frames, audio },
+        "a",
+      );
+
+      expect(mocks.tab5ClipToWebm).toHaveBeenCalledWith({
+        frames,
+        audio,
+        fps: 15,
+        lengthMs: 300,
+      });
+      expect(mocks.pushClip).toHaveBeenCalledWith(
+        expect.objectContaining({
+          container: "webm",
+          mimeType: "video/webm;codecs=vp9,opus",
+          blob: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]).buffer,
+          from: "a",
+        }),
+      );
+    });
+
+    test("未開始セッションの Tab5 アップロードは変換せず破棄する", async () => {
+      const mod = await loadModule();
+      await mod.handleVideoChatTab5Upload(
+        {
+          sessionId: "old",
+          length: 300,
+          fps: 15,
+          frames: new Uint8Array([1]).buffer,
+        },
+        "a",
+      );
+      expect(mocks.tab5ClipToWebm).not.toHaveBeenCalled();
+      expect(mocks.pushClip).not.toHaveBeenCalled();
     });
   });
 });

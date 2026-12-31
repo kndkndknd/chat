@@ -6,6 +6,7 @@ import {
 } from "../redis/videoChatRedis";
 import type {
   MaxFaceDetectFaces,
+  VideoChatTab5UploadDataType,
   VideoChatUploadDataType,
 } from "../../../../types";
 
@@ -42,6 +43,8 @@ export type ConnectData = {
   isMobile?: boolean;
   torchSupported?: boolean;
   sttToken?: string;
+  // VIDEOCHAT を MJPEG + PCM でやり取りする Tab5 クライアント。
+  clientType?: "tab5";
 };
 
 export const isConnectData = (value: unknown): value is ConnectData =>
@@ -53,7 +56,8 @@ export const isConnectData = (value: unknown): value is ConnectData =>
   (value.isMobile === undefined || typeof value.isMobile === "boolean") &&
   (value.torchSupported === undefined ||
     typeof value.torchSupported === "boolean") &&
-  (value.sttToken === undefined || typeof value.sttToken === "string");
+  (value.sttToken === undefined || typeof value.sttToken === "string") &&
+  (value.clientType === undefined || value.clientType === "tab5");
 
 export type SttToggleData = { enabled: boolean };
 
@@ -187,6 +191,31 @@ export const isVideoChatUploadData = (
   isArrayBuffer(value.blob) &&
   value.blob.byteLength > 0 &&
   value.blob.byteLength <= MAX_VIDEO_CHAT_BYTES;
+
+const MAX_VIDEO_CHAT_TAB5_FPS = 60;
+const MAX_VIDEO_CHAT_TAB5_LENGTH_MS = 10000;
+const MAX_VIDEO_CHAT_TAB5_AUDIO_BYTES = 4 * 1024 * 1024;
+
+export const isVideoChatTab5UploadData = (
+  value: unknown,
+): value is VideoChatTab5UploadDataType =>
+  isRecord(value) &&
+  typeof value.sessionId === "string" &&
+  value.sessionId.length > 0 &&
+  value.sessionId.length <= MAX_VIDEO_CHAT_SESSION_ID_LENGTH &&
+  isFiniteNumber(value.length) &&
+  value.length > 0 &&
+  value.length <= MAX_VIDEO_CHAT_TAB5_LENGTH_MS &&
+  isFiniteNumber(value.fps) &&
+  value.fps > 0 &&
+  value.fps <= MAX_VIDEO_CHAT_TAB5_FPS &&
+  isArrayBuffer(value.frames) &&
+  value.frames.byteLength > 0 &&
+  value.frames.byteLength <= MAX_VIDEO_CHAT_BYTES &&
+  (value.audio === undefined ||
+    (isArrayBuffer(value.audio) &&
+      value.audio.byteLength > 0 &&
+      value.audio.byteLength <= MAX_VIDEO_CHAT_TAB5_AUDIO_BYTES));
 
 export type WholeData = {
   audio: ArrayBuffer;

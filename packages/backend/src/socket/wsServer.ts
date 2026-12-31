@@ -20,6 +20,7 @@ import {
   isSttResultData,
   isSttToggleData,
   isStreamReqData,
+  isVideoChatTab5UploadData,
   isVideoChatUploadData,
   isWholeData,
   isWorkletData,
@@ -44,7 +45,10 @@ import {
 } from "../scenario/faceDetectOwnership";
 import { workletBufferFromClient } from "../stream/audioWorklet/workletBufferFromClient";
 import { mediaUploadFromClient } from "../media/mediaUploadFromClient";
-import { handleVideoChatUpload } from "../media/videoChat";
+import {
+  handleVideoChatTab5Upload,
+  handleVideoChatUpload,
+} from "../media/videoChat";
 import { getVideoBuffer } from "../media/videoBufferStore";
 import { receiveWholeReq } from "../stream/receiveWholeReq";
 import { gainFromClient, gainReqFromClient } from "../cmd/gainFromClient";
@@ -333,6 +337,20 @@ export const wsServer = (
             await handleVideoChatUpload(data, id);
           } catch (err) {
             console.error("videoChatFromClient failed:", err);
+          }
+          break;
+        }
+
+        // Tab5 向け VIDEOCHAT (MJPEG + PCM)。WebM へ変換して既存キューへ載せる。
+        case "videoChatTab5FromClient": {
+          if (!isVideoChatTab5UploadData(data)) {
+            console.warn("invalid videoChatTab5FromClient data:", id);
+            break;
+          }
+          try {
+            await handleVideoChatTab5Upload(data, id);
+          } catch (err) {
+            console.error("videoChatTab5FromClient failed:", err);
           }
           break;
         }
