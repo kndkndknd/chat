@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   restoreStreamListFromKeys: vi.fn(),
   stringEmit: vi.fn(),
   muteReqEmit: vi.fn(),
+  erasePrintEmit: vi.fn(),
   broadcastChatRoles: vi.fn(),
   stopAllTorches: vi.fn(),
 }));
@@ -43,6 +44,7 @@ vi.mock("../../src/stream/chatRole", () => ({
 vi.mock("../../src/socket/ioEmit", () => ({
   stringEmit: mocks.stringEmit,
   muteReqEmit: mocks.muteReqEmit,
+  erasePrintEmit: mocks.erasePrintEmit,
 }));
 
 import { execInit } from "../../src/cmd/execInit";
@@ -71,6 +73,10 @@ describe("execInit", () => {
     ).toBeLessThan(mocks.resetAllStates.mock.invocationCallOrder[0]);
     expect(
       mocks.resetAllStates.mock.invocationCallOrder[0],
+    ).toBeLessThan(mocks.stringEmit.mock.invocationCallOrder[0]);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
+    expect(
+      mocks.erasePrintEmit.mock.invocationCallOrder[0],
     ).toBeLessThan(mocks.stringEmit.mock.invocationCallOrder[0]);
     expect(mocks.stringEmit).toHaveBeenCalledWith("INIT DONE", true);
   });

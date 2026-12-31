@@ -14,9 +14,13 @@ import {
   isStreamReqData,
   isVideoChatTab5UploadData,
   isVideoChatUploadData,
+  isVideoPlaybackEndData,
+  isVideoRecordDoneData,
+  isVideoRecordUploadData,
   isWholeData,
   isWorkletData,
 } from "../../src/socket/validateMessage";
+import { MAX_VIDEO_RECORD_CHUNK_BYTES } from "../../src/redis/videoRecordRedis";
 
 const audio = new ArrayBuffer(8192);
 
@@ -108,6 +112,83 @@ describe("validateMessage", () => {
         index: 1,
       }),
     ).toBe(true);
+  });
+
+  test("videoRecordFromClient のセッション・seq・長さ・コンテナ・サイズを検証する", () => {
+    const valid = {
+      sessionId: "s1",
+      seq: 0,
+      durationMs: 500,
+      container: "webm",
+      mimeType: "video/webm",
+      blob: new ArrayBuffer(8),
+    };
+    expect(isVideoRecordUploadData(valid)).toBe(true);
+    expect(isVideoRecordUploadData({ ...valid, container: "ogg" })).toBe(true);
+    expect(isVideoRecordUploadData({ ...valid, seq: 9 })).toBe(true);
+    expect(isVideoRecordUploadData({ ...valid, seq: -1 })).toBe(false);
+    expect(isVideoRecordUploadData({ ...valid, seq: 1.5 })).toBe(false);
+    expect(isVideoRecordUploadData({ ...valid, seq: "0" })).toBe(false);
+    expect(isVideoRecordUploadData({ ...valid, durationMs: 99 })).toBe(false);
+    expect(isVideoRecordUploadData({ ...valid, durationMs: 1501 })).toBe(false);
+    expect(isVideoRecordUploadData({ ...valid, durationMs: 1500 })).toBe(true);
+    expect(isVideoRecordUploadData({ ...valid, durationMs: 100 })).toBe(true);
+    expect(isVideoRecordUploadData({ ...valid, container: "mp4" })).toBe(false);
+    expect(isVideoRecordUploadData({ ...valid, mimeType: "" })).toBe(false);
+    expect(
+      isVideoRecordUploadData({ ...valid, blob: new ArrayBuffer(0) }),
+    ).toBe(false);
+    expect(
+      isVideoRecordUploadData({
+        ...valid,
+        blob: new ArrayBuffer(MAX_VIDEO_RECORD_CHUNK_BYTES + 1),
+      }),
+    ).toBe(false);
+    expect(isVideoRecordUploadData({ ...valid, sessionId: "" })).toBe(false);
+    expect(isVideoRecordUploadData(null)).toBe(false);
+  });
+
+  test("videoRecordDoneFromClient / videoPlaybackEndFromClient を検証する", () => {
+    expect(
+      isVideoRecordDoneData({ sessionId: "s1", reason: "completed" }),
+    ).toBe(true);
+    expect(isVideoRecordDoneData({ sessionId: "s1", reason: "error" })).toBe(
+      true,
+    );
+    expect(isVideoRecordDoneData({ sessionId: "s1", reason: "other" })).toBe(
+      false,
+    );
+    expect(isVideoRecordDoneData({ sessionId: "", reason: "completed" })).toBe(
+      false,
+    );
+
+    expect(
+      isVideoPlaybackEndData({
+        playbackId: "p1",
+        chunkId: "c1",
+        reason: "ended",
+      }),
+    ).toBe(true);
+    expect(
+      isVideoPlaybackEndData({
+        playbackId: "p1",
+        chunkId: "c1",
+        reason: "error",
+      }),
+    ).toBe(true);
+    expect(
+      isVideoPlaybackEndData({
+        playbackId: "p1",
+        chunkId: "c1",
+        reason: "stopped",
+      }),
+    ).toBe(false);
+    expect(
+      isVideoPlaybackEndData({ playbackId: "", chunkId: "c1", reason: "ended" }),
+    ).toBe(false);
+    expect(
+      isVideoPlaybackEndData({ playbackId: "p1", chunkId: "", reason: "ended" }),
+    ).toBe(false);
   });
 
   test("その他のペイロードを検証する", () => {

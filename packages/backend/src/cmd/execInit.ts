@@ -2,7 +2,7 @@ import { initRedis } from "../redis/initRedis";
 import { resetAllStates } from "../redis/stateRedis";
 import { streamsRedis } from "../redis/streamsRedis";
 import { restoreStreamListFromKeys } from "../stream/restoreStreamState";
-import { stringEmit, muteReqEmit } from "../socket/ioEmit";
+import { stringEmit, muteReqEmit, erasePrintEmit } from "../socket/ioEmit";
 import { stopAllTorches } from "./execTorch";
 import { ioState } from "../state/states/ioState";
 import { cmdState } from "../state/states/cmdState";
@@ -40,6 +40,9 @@ export const execInit = async (): Promise<boolean> => {
 
     // 初期化で bpmState が作り直されるため、接続中端末のライトを消す。
     stopAllTorches();
+
+    // 録画終了時に消し損ねた VIDEORECORD 表示などが残っていれば消す。
+    erasePrintEmit();
 
     stringEmit("INIT DONE", true);
     return true;

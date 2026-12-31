@@ -20,6 +20,7 @@ vi.mock("ioredis", () => {
     sismember = vi.fn(async () => 0);
     smembers = vi.fn(async () => []);
     exists = vi.fn(async () => 0);
+    expire = vi.fn(async () => 1);
     quit = vi.fn(async () => "OK");
     disconnect = vi.fn();
   }

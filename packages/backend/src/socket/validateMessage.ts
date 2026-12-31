@@ -4,10 +4,21 @@ import {
   isVideoChatContainer,
   MAX_VIDEO_CHAT_BYTES,
 } from "../redis/videoChatRedis";
+import {
+  isVideoRecordContainer,
+  MAX_VIDEO_RECORD_CHUNK_BYTES,
+} from "../redis/videoRecordRedis";
+import {
+  VIDEO_RECORD_MAX_LENGTH_MS,
+  VIDEO_RECORD_MIN_LENGTH_MS,
+} from "../media/videoRecordLimits";
 import type {
   MaxFaceDetectFaces,
   VideoChatTab5UploadDataType,
   VideoChatUploadDataType,
+  VideoPlaybackEndDataType,
+  VideoRecordDoneDataType,
+  VideoRecordUploadDataType,
 } from "../../../../types";
 
 const MAX_SOURCE_LENGTH = 128;
@@ -191,6 +202,55 @@ export const isVideoChatUploadData = (
   isArrayBuffer(value.blob) &&
   value.blob.byteLength > 0 &&
   value.blob.byteLength <= MAX_VIDEO_CHAT_BYTES;
+
+// VIDEORECORD: クライアントから送られる録画チャンク。
+export type VideoRecordUploadData = VideoRecordUploadDataType;
+
+export const isVideoRecordUploadData = (
+  value: unknown,
+): value is VideoRecordUploadData =>
+  isRecord(value) &&
+  typeof value.sessionId === "string" &&
+  value.sessionId.length > 0 &&
+  value.sessionId.length <= MAX_VIDEO_CHAT_SESSION_ID_LENGTH &&
+  Number.isInteger(value.seq) &&
+  (value.seq as number) >= 0 &&
+  isFiniteNumber(value.durationMs) &&
+  value.durationMs >= VIDEO_RECORD_MIN_LENGTH_MS &&
+  value.durationMs <= VIDEO_RECORD_MAX_LENGTH_MS &&
+  typeof value.container === "string" &&
+  isVideoRecordContainer(value.container) &&
+  typeof value.mimeType === "string" &&
+  value.mimeType.length > 0 &&
+  value.mimeType.length <= MAX_MIME_TYPE_LENGTH &&
+  isArrayBuffer(value.blob) &&
+  value.blob.byteLength > 0 &&
+  value.blob.byteLength <= MAX_VIDEO_RECORD_CHUNK_BYTES;
+
+export type VideoRecordDoneData = VideoRecordDoneDataType;
+
+export const isVideoRecordDoneData = (
+  value: unknown,
+): value is VideoRecordDoneData =>
+  isRecord(value) &&
+  typeof value.sessionId === "string" &&
+  value.sessionId.length > 0 &&
+  value.sessionId.length <= MAX_VIDEO_CHAT_SESSION_ID_LENGTH &&
+  (value.reason === "completed" || value.reason === "error");
+
+export type VideoPlaybackEndData = VideoPlaybackEndDataType;
+
+export const isVideoPlaybackEndData = (
+  value: unknown,
+): value is VideoPlaybackEndData =>
+  isRecord(value) &&
+  typeof value.playbackId === "string" &&
+  value.playbackId.length > 0 &&
+  value.playbackId.length <= MAX_VIDEO_CHAT_SESSION_ID_LENGTH &&
+  typeof value.chunkId === "string" &&
+  value.chunkId.length > 0 &&
+  value.chunkId.length <= MAX_VIDEO_CHAT_SESSION_ID_LENGTH &&
+  (value.reason === "ended" || value.reason === "error");
 
 const MAX_VIDEO_CHAT_TAB5_FPS = 60;
 const MAX_VIDEO_CHAT_TAB5_LENGTH_MS = 10000;

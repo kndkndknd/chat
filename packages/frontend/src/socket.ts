@@ -40,6 +40,11 @@ import {
   handleVideoChatRequest,
   handleVideoChatMirror,
   stopVideoChat,
+  handleVideoRecordRequest,
+  stopVideoRecord,
+  handleVideoPlayback,
+  handleVideoPlaybackMirror,
+  stopVideoPlayback,
 } from "./mediaRecorder";
 import { bpmFromServer } from "./quantize/bpmFromServer";
 import {
@@ -350,6 +355,8 @@ export const socket = (): void => {
     "stopFromServer",
     (data: { fadeOutVal: number; target?: string }) => {
       stopVideoChat();
+      stopVideoRecord();
+      stopVideoPlayback();
       erasePrint();
       if (data.target === undefined || data.target === "ALL") {
         stopCmd(data.fadeOutVal);
@@ -545,6 +552,47 @@ export const socket = (): void => {
   socketState.socket.on("videoChatStopFromServer", () => {
     stopVideoChat();
   });
+
+  socketState.socket.on(
+    "videoRecordRequestFromServer",
+    (data: {
+      sessionId: string;
+      totalChunks: number;
+      minMs: number;
+      maxMs: number;
+    }) => {
+      void handleVideoRecordRequest(data).catch((err) => {
+        console.error("[videoRecord] handler failed:", err);
+      });
+    },
+  );
+
+  socketState.socket.on("videoRecordStopFromServer", () => {
+    stopVideoRecord();
+  });
+
+  socketState.socket.on("videoPlaybackFromServer", (data) => {
+    try {
+      handleVideoPlayback(data);
+    } catch (err) {
+      console.error("[videoPlayback] handler failed:", err);
+    }
+  });
+
+  socketState.socket.on("videoPlaybackMirrorFromServer", (data) => {
+    try {
+      handleVideoPlaybackMirror(data);
+    } catch (err) {
+      console.error("[videoPlayback] mirror handler failed:", err);
+    }
+  });
+
+  socketState.socket.on(
+    "videoPlaybackStopFromServer",
+    (data?: { playbackId?: string }) => {
+      stopVideoPlayback(data?.playbackId);
+    },
+  );
 
   socketState.socket.on(
     "voiceFromServer",

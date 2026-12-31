@@ -48,6 +48,14 @@ import {
   VideoChatTab5UploadDataType,
 } from "./videoChatType";
 import { TorchCommand, TorchMode } from "./torchType";
+import {
+  VideoRecordContainerType,
+  VideoRecordChunkType,
+  VideoRecordUploadDataType,
+  VideoRecordDoneDataType,
+  VideoPlaybackDataType,
+  VideoPlaybackEndDataType,
+} from "./videoRecordType";
 
 
 export {
@@ -95,5 +103,11 @@ export {
   VideoChatTab5DownloadType,
   VideoChatTab5UploadDataType,
   TorchCommand,
-  TorchMode
+  TorchMode,
+  VideoRecordContainerType,
+  VideoRecordChunkType,
+  VideoRecordUploadDataType,
+  VideoRecordDoneDataType,
+  VideoPlaybackDataType,
+  VideoPlaybackEndDataType,
 };

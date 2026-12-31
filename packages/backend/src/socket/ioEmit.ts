@@ -1,6 +1,10 @@
 import { ioState } from "../state/states/ioState";
 import { cmdState, clientState } from "../state";
-import { bpmStreamStateType, TorchCommand } from "../../../../types";
+import {
+  bpmStreamStateType,
+  TorchCommand,
+  VideoPlaybackDataType,
+} from "../../../../types";
 import { videoBufferDataType } from "../media/videoBufferStore";
 
 export const beatEmit = (option: any, target?: string) => {
@@ -409,6 +413,51 @@ export const videoChatTab5Emit = (
   },
 ) => {
   ioState?.io?.to(target).emit("videoChatTab5FromServer", data);
+};
+
+// VIDEORECORD: 各クライアントへ録画ループの開始を依頼する。
+export const videoRecordRequestEmit = (
+  target: string,
+  data: {
+    sessionId: string;
+    totalChunks: number;
+    minMs: number;
+    maxMs: number;
+  },
+) => {
+  ioState?.io?.to(target).emit("videoRecordRequestFromServer", data);
+};
+
+export const videoRecordStopEmit = (target?: string) => {
+  if (target === undefined) {
+    ioState?.io?.emit("videoRecordStopFromServer");
+  } else {
+    ioState?.io?.to(target).emit("videoRecordStopFromServer");
+  }
+};
+
+// VIDEOPLAYBACK: メイン再生（音声あり・終了通知あり）を依頼する。
+export const videoPlaybackEmit = (
+  target: string,
+  data: VideoPlaybackDataType,
+) => {
+  ioState?.io?.to(target).emit("videoPlaybackFromServer", data);
+};
+
+// VIDEOPLAYBACK: PROJECT モード時の映像のみミラー再生を依頼する。
+export const videoPlaybackMirrorEmit = (
+  target: string,
+  data: VideoPlaybackDataType,
+) => {
+  ioState?.io?.to(target).emit("videoPlaybackMirrorFromServer", data);
+};
+
+export const videoPlaybackStopEmit = (target?: string) => {
+  if (target === undefined) {
+    ioState?.io?.emit("videoPlaybackStopFromServer", {});
+  } else {
+    ioState?.io?.to(target).emit("videoPlaybackStopFromServer", {});
+  }
 };
 
 export const voskCallEmit = (target?: string) => {

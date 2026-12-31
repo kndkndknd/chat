@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   stopEmit: vi.fn(),
   voiceEmit: vi.fn(),
   stopVideoChat: vi.fn(),
+  stopVideoRecord: vi.fn(),
+  stopVideoPlayback: vi.fn(),
   clearLoop: vi.fn(),
   clearPlaybackFilter: vi.fn(),
   wholeParams: { targetArr: [] as string[] },
@@ -61,6 +63,12 @@ vi.mock("../../src/stream/playbackFilter", () => ({
 }));
 vi.mock("../../src/media/videoChat", () => ({
   stopVideoChat: mocks.stopVideoChat,
+}));
+vi.mock("../../src/media/videoRecord", () => ({
+  stopVideoRecord: mocks.stopVideoRecord,
+}));
+vi.mock("../../src/media/videoPlayback", () => ({
+  stopVideoPlayback: mocks.stopVideoPlayback,
 }));
 vi.mock("../../src/data/list/wholeParams", () => ({
   wholeParams: mocks.wholeParams,
@@ -160,6 +168,14 @@ describe("execStop の顔認識所有権", () => {
       gain: 0.5,
       silent: true,
     });
+  });
+
+  it("STOP は VIDEOCHAT / VIDEORECORD / VIDEOPLAYBACK をまとめて停止する", () => {
+    execStop("", "ALL");
+
+    expect(mocks.stopVideoChat).toHaveBeenCalledTimes(1);
+    expect(mocks.stopVideoRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.stopVideoPlayback).toHaveBeenCalledTimes(1);
   });
 
   it("全体停止では全所有権を解除する", () => {

@@ -1,6 +1,7 @@
 import { sampleRateState } from "../state";
 import { stringEmit } from "../socket/ioEmit";
 import { requestResumeVideoChatIfPending } from "../media/videoChat";
+import { requestResumeVideoPlaybackIfPending } from "../media/videoPlayback";
 
 export const sampleRateChange = (arg) => {
   let sampleRate = 44100;
@@ -50,4 +51,6 @@ export const sampleRateChange = (arg) => {
   }
   // VIDEOCHAT の再生速度と PROJECT 側が変わった可能性があるため再開を試みる。
   requestResumeVideoChatIfPending();
+  // VIDEOPLAYBACK も VIDEOCHAT のサンプルレートを共用するため再開を試みる。
+  requestResumeVideoPlaybackIfPending();
 };

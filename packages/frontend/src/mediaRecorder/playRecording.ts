@@ -23,6 +23,8 @@ export type PlaybackTile = {
   position: TilePosition;
 };
 
+export type PlaybackEndReason = "ended" | "error";
+
 export type PlayRecordingData = {
   container: string;
   mimeType: string;
@@ -30,6 +32,9 @@ export type PlayRecordingData = {
   sampleRate?: number;
   audio?: boolean;
   tile?: PlaybackTile;
+  // 自然終了 ("ended") または再生エラー ("error") のときだけ呼ばれる。
+  // stop() による中断では呼ばれない。
+  onEnded?: (reason: PlaybackEndReason) => void;
 };
 
 /**
@@ -111,6 +116,17 @@ export function playRecording(data: PlayRecordingData): PlaybackHandle | null {
 
   let rafId: number | null = null;
   let finished = false;
+  let endedNotified = false;
+
+  const notifyEnded = (reason: PlaybackEndReason) => {
+    if (endedNotified) return;
+    endedNotified = true;
+    try {
+      data.onEnded?.(reason);
+    } catch (err) {
+      console.error("[playRecording] onEnded callback failed:", err);
+    }
+  };
 
   const drawFrame = () => {
     // cleanup 済みなら再スケジュールしない (実行中に cleanup された場合の保険)。
@@ -130,7 +146,7 @@ export function playRecording(data: PlayRecordingData): PlaybackHandle | null {
     rafId = requestAnimationFrame(drawFrame);
   };
 
-  const cleanup = () => {
+  const cleanup = (reason?: PlaybackEndReason) => {
     if (finished) return;
     finished = true;
     if (rafId !== null) {
@@ -151,6 +167,7 @@ export function playRecording(data: PlayRecordingData): PlaybackHandle | null {
       // #cnvs 上の文字・画像は消さない。
       ctx!.clearRect(0, 0, canvas!.width, canvas!.height);
     }
+    if (reason !== undefined) notifyEnded(reason);
   };
 
   const startDraw = () => {
@@ -159,8 +176,8 @@ export function playRecording(data: PlayRecordingData): PlaybackHandle | null {
   };
 
   video.addEventListener("loadedmetadata", startDraw);
-  video.addEventListener("ended", cleanup);
-  video.addEventListener("error", cleanup);
+  video.addEventListener("ended", () => cleanup("ended"));
+  video.addEventListener("error", () => cleanup("error"));
   video.play().catch((err) => {
     // stop() 後に play() が reject しても再生を再開しない。
     if (finished) return;
@@ -178,9 +195,9 @@ export function playRecording(data: PlayRecordingData): PlaybackHandle | null {
       if (finished) return;
       console.error("[playRecording] play failed:", e);
       // 再生できないまま RAF / ObjectURL / AudioNode を残さない。
-      cleanup();
+      cleanup("error");
     });
   });
 
-  return { stop: cleanup };
+  return { stop: () => cleanup() };
 }

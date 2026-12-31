@@ -12,6 +12,8 @@ import { wholeParams } from "../../data/list/wholeParams";
 import { stopStream } from "./stopStream";
 import { stopAllTorches } from "../execTorch";
 import { stopVideoChat } from "../../media/videoChat";
+import { stopVideoRecord } from "../../media/videoRecord";
+import { stopVideoPlayback } from "../../media/videoPlayback";
 
 export const splitStop = (stringArr: string[]) => {
   console.log("splitStop", stringArr);
@@ -67,6 +69,14 @@ export const splitStop = (stringArr: string[]) => {
   } else if (stringArr.length === 2 && stringArr[1] === "VIDEOCHAT") {
     // VIDEOCHAT のみを停止する。他ストリーム・コマンド・torch は止めない。
     stopVideoChat();
+    stringEmit(stringArr[0] + " " + stringArr[1]);
+  } else if (stringArr.length === 2 && stringArr[1] === "VIDEORECORD") {
+    // VIDEORECORD のみを停止する。蓄積済みキューは残す。
+    stopVideoRecord();
+    stringEmit(stringArr[0] + " " + stringArr[1]);
+  } else if (stringArr.length === 2 && stringArr[1] === "VIDEOPLAYBACK") {
+    // VIDEOPLAYBACK のみを停止する。キューは残し、録画は止めない。
+    stopVideoPlayback();
     stringEmit(stringArr[0] + " " + stringArr[1]);
   } else if (
     stringArr.length === 2 &&

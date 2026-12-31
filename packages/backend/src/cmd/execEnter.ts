@@ -11,6 +11,8 @@ import { clientState, streamState, flagState } from "../state";
 import { quantizeCmd } from "../stream/quantize";
 import { stringEmit, emojiEmit, voiceEmit } from "../socket/ioEmit";
 import { toggleVideoChat } from "../media/videoChat";
+import { startVideoRecord } from "../media/videoRecord";
+import { startVideoPlayback } from "../media/videoPlayback";
 import { setMute } from "./mute";
 import { toggleFaceDetection } from "./faceDetectCommand";
 
@@ -155,5 +157,13 @@ export const execEnter = async (
     // 入力文字列は全端末へ配信されるため、送出元以外の端末に残った文字列を消す。
     notTargetEmit(id, Object.keys(clientState.client));
     await toggleVideoChat();
+  } else if (strings === "VIDEORECORD") {
+    // 実行中の再入力は startVideoRecord 側で無視する。
+    notTargetEmit(id, Object.keys(clientState.client));
+    startVideoRecord();
+  } else if (strings === "VIDEOPLAYBACK") {
+    // 実行中の再入力は startVideoPlayback 側で無視する。
+    notTargetEmit(id, Object.keys(clientState.client));
+    await startVideoPlayback();
   }
 };
