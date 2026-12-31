@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   stringEmit: vi.fn(),
+  erasePrintEmit: vi.fn(),
   requestEmit: vi.fn(),
   stopEmit: vi.fn(),
   appendChunk: vi.fn(async () => {}),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../src/socket/ioEmit", () => ({
   stringEmit: mocks.stringEmit,
+  erasePrintEmit: mocks.erasePrintEmit,
   videoRecordRequestEmit: mocks.requestEmit,
   videoRecordStopEmit: mocks.stopEmit,
 }));
@@ -141,6 +143,7 @@ describe("media/videoRecord", () => {
     }
     expect(mocks.appendChunk).toHaveBeenCalledTimes(20);
     expect(mod.isVideoRecordActive()).toBe(false);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
 
     // 10 本を超える送信は拒否される
     await mod.handleVideoRecordUpload(upload(sessionId, 10), "a");
@@ -158,8 +161,10 @@ describe("media/videoRecord", () => {
 
     await mod.handleVideoRecordDone({ sessionId, reason: "error" }, "a");
     expect(mod.isVideoRecordActive()).toBe(true);
+    expect(mocks.erasePrintEmit).not.toHaveBeenCalled();
     await mod.handleVideoRecordDone({ sessionId, reason: "error" }, "b");
     expect(mod.isVideoRecordActive()).toBe(false);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
     await mod.handleVideoRecordUpload(upload(sessionId, 0), "a");
     expect(mocks.appendChunk).not.toHaveBeenCalled();
   });
@@ -169,17 +174,21 @@ describe("media/videoRecord", () => {
     mod.startVideoRecord();
     mod.handleVideoRecordClientDisconnect("a");
     expect(mod.isVideoRecordActive()).toBe(true);
+    expect(mocks.erasePrintEmit).not.toHaveBeenCalled();
     mod.handleVideoRecordClientDisconnect("b");
     expect(mod.isVideoRecordActive()).toBe(false);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
   });
 
-  test("stopVideoRecord は stop イベントを送り、キューは消さない", async () => {
+  test("stopVideoRecord は stop イベントを送って表示を消し、キューは消さない", async () => {
     const mod = await loadModule();
     mod.startVideoRecord();
     mod.stopVideoRecord();
     expect(mocks.stopEmit).toHaveBeenCalledTimes(1);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
     expect(mod.isVideoRecordActive()).toBe(false);
     mod.stopVideoRecord();
     expect(mocks.stopEmit).toHaveBeenCalledTimes(1);
+    expect(mocks.erasePrintEmit).toHaveBeenCalledTimes(1);
   });
 });

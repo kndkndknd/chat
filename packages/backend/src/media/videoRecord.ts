@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { clientState } from "../state";
 import {
+  erasePrintEmit,
   stringEmit,
   videoRecordRequestEmit,
   videoRecordStopEmit,
@@ -107,6 +108,7 @@ export const stopVideoRecord = (): void => {
   if (activeRecordSession === null) return;
   activeRecordSession = null;
   videoRecordStopEmit();
+  erasePrintEmit();
 };
 
 export const handleVideoRecordUpload = (
@@ -162,11 +164,14 @@ export const handleVideoRecordUpload = (
     if (target.nextSeq >= VIDEO_RECORD_CHUNKS_PER_CLIENT) {
       target.done = true;
     }
+    if (allTargetsDone(session)) {
+      // 全端末の録画が終わったら VIDEORECORD 表示を消す。
+      activeRecordSession = null;
+      erasePrintEmit();
+      return;
+    }
     // 送信中は表示を維持するため、チャンク受信のたびに全端末へ再送する。
     stringEmit("VIDEORECORD", false);
-    if (allTargetsDone(session)) {
-      activeRecordSession = null;
-    }
   });
 
 export const handleVideoRecordDone = (
@@ -181,6 +186,7 @@ export const handleVideoRecordDone = (
     target.done = true;
     if (allTargetsDone(session)) {
       activeRecordSession = null;
+      erasePrintEmit();
     }
   });
 
@@ -194,5 +200,6 @@ export const handleVideoRecordClientDisconnect = (id: string): void => {
   if (!session.targets.delete(id)) return;
   if (allTargetsDone(session)) {
     activeRecordSession = null;
+    erasePrintEmit();
   }
 };
