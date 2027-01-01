@@ -5,7 +5,7 @@ import { socketState } from "../state";
 import { textPrint, canvasSizing, erasePrint } from "../canvasEvent";
 import { voice } from "../voice";
 
-const MODEL_URL = "/voskModel/vosk-model-small-fr-0.22.tar.gz";
+const DEFAULT_MODEL_URL = "/voskModel/vosk-model-small-fr-0.22.tar.gz";
 // 意図的に誤認識させるため、認識音声へ混ぜるホワイトノイズの振幅（0〜1）。
 // 0 で無効。大きくするほど誤認識しやすくなる。
 const NOISE_AMPLITUDE = 0.02;
@@ -65,6 +65,43 @@ const loadModel = (url: string): Promise<Vosk.Model> =>
     });
   });
 
+const resolveModelUrl = async (): Promise<string> => {
+  try {
+    const response = await fetch("/api/vosk-model", { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const data = (await response.json()) as { model?: string; url?: string };
+    if (typeof data.url !== "string" || data.url.length === 0) {
+      throw new Error("model url is missing");
+    }
+    return data.url;
+  } catch (err) {
+    console.warn(
+      "vosk model selection fetch failed; using default fr model",
+      err,
+    );
+    return DEFAULT_MODEL_URL;
+  }
+};
+
+const loadSelectedModel = async (): Promise<{
+  model: Vosk.Model;
+  url: string;
+}> => {
+  const selectedUrl = await resolveModelUrl();
+  try {
+    return { model: await loadModel(selectedUrl), url: selectedUrl };
+  } catch (err) {
+    if (selectedUrl === DEFAULT_MODEL_URL) throw err;
+    console.warn(
+      `vosk model load failed (${selectedUrl}); falling back to default fr model`,
+      err,
+    );
+    return { model: await loadModel(DEFAULT_MODEL_URL), url: DEFAULT_MODEL_URL };
+  }
+};
+
 // 初期化処理
 async function init() {
   if (model !== null || voskState.initializing) return;
@@ -79,8 +116,9 @@ async function init() {
     });
     s.getTracks().forEach((t) => t.stop());
 
-    model = await loadModel(MODEL_URL);
-    console.log("vosk model loaded:", MODEL_URL);
+    const loaded = await loadSelectedModel();
+    model = loaded.model;
+    console.log("vosk model loaded:", loaded.url);
     voskState.clicked = true;
     textPrint("initialized. click screen once more");
   } catch (err) {

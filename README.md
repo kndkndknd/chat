@@ -251,7 +251,7 @@ pnpm install
 | `STOP ...` | 部分停止。`STOP VIDEOCHAT` は VIDEOCHAT のみ、`STOP VIDEORECORD` は録画のみ、`STOP VIDEOPLAYBACK` は再生のみを停止する（新コマンドはいずれもキューを残す）。 |
 | `TIMELAPSE FALSE\|OFF` / `TRUE\|ON` / `GET\|FETCH` | timelapse の収集制御。 |
 | `UPLOAD ...` | アップロード。 |
-| `VOSK [ON\|OFF\|START\|STOP\|<数値>]` | Vosk 制御。 |
+| `VOSK [ON\|OFF\|START\|STOP\|FR\|EN\|JA\|<数値>]` | Vosk 制御。`FR` / `EN` / `JA` で `/vosk` ページがロードするモデルを切り替える（既定は `FR`、`INIT` で `FR` に戻る）。 |
 | `HH:MM:SS <cmd>` / `MM:SS <cmd>` | 時刻予約実行。 |
 | `MODULATION` / `MOD <数値>` | BPM モジュレーション。 |
 | `<cmd> SOLO` | 対象をそのコマンドのみに絞る。 |
@@ -285,6 +285,7 @@ pnpm install
 | GET | `/vosk` | `static/html/vosk.html` を返す。 |
 | GET | `/rotate` | `static/html/rotate.html` を返す。 |
 | GET | `/api/voice` | VOICE 読み上げ用の WAV を macOS の `say` で生成（`text` / `lang`）。 |
+| GET | `/api/vosk-model` | `/vosk` ページがロードする Vosk モデル（`{ model, url }`）を返す。 |
 | GET | `/:name` | 任意パスを `index.html` にフォールバック。 |
 | POST | `/api/scenario` | `scenarioItsuki` を起動（実行中なら停止して再起動）。 |
 | POST | `/api/clear-buffer` | Redis の streamBuffer をクリア（`body.stream` 省略時は `CHAT/EMPTY/KICK/SNARE/HAT` 以外）。 |

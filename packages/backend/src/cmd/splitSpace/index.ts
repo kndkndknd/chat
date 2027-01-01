@@ -539,7 +539,7 @@ export const splitSpace = async (
       endUpload(streamName);
     }
   } else if (stringArr[0] === "VOSK") {
-    splitVoskCmd(stringArr.splice(1), arrTypeArr.splice(1));
+    splitVoskCmd(stringArr.splice(1), arrTypeArr.splice(1), source);
   } else if (stringArr[0].includes(":")) {
     scheduleSplitCmd(stringArr, source);
   } else if (

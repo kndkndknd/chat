@@ -16,6 +16,7 @@ import {
   formStateType,
   webStateType,
   flagStateType,
+  voskModelType,
   arduinoStateType,
   m5StateType,
 } from "./stateType";
@@ -84,6 +85,7 @@ export {
   formStateType,
   webStateType,
   flagStateType,
+  voskModelType,
   arduinoStateType,
   m5StateType,
   newWindowReqType,

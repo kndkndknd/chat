@@ -199,11 +199,14 @@ export type bpmStateType = {
   MODULATION: number;
 };
 
+export type voskModelType = "fr" | "en" | "ja";
+
 export type flagStateType = {
   clockMode: boolean;
   emoji: boolean;
   timer: boolean;
   vosk: boolean;
+  voskModel: voskModelType;
   scenario: boolean;
   mute: boolean;
 };

@@ -33,6 +33,11 @@ import {
   stopScenarioItsuki,
 } from "./scenario/scenarioItsuki";
 import { synthesizeVoice } from "./voice/synthesizeVoice";
+import {
+  DEFAULT_VOSK_MODEL,
+  getVoskModelUrl,
+  isVoskModelId,
+} from "./vosk/voskModels";
 
 // import { cors } from "cors";
 // const corsOptions = {
@@ -175,6 +180,16 @@ app.get("/api/voice", async function (req, res) {
     console.log(error);
     res.status(500).json({ success: false, message: "Something went wrong" });
   }
+});
+
+// /vosk ページがロードする Vosk モデルを返す。
+// 選択状態は VOSK FR / EN / JA コマンドで更新される。
+app.get("/api/vosk-model", function (req, res) {
+  const model = isVoskModelId(flagState.voskModel)
+    ? flagState.voskModel
+    : DEFAULT_VOSK_MODEL;
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ model, url: getVoskModelUrl(model) });
 });
 
 app.get("/:name", function (req, res, next) {
