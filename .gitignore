@@ -27,6 +27,8 @@ packages/frontend/src/*.js
 !packages/frontend/src/wasm/simulate.js
 
 voskModel/*
+packages/backend/static/voskModel/*
+!packages/backend/static/voskModel/.gitkeep
 
 scenario/*.json
 
