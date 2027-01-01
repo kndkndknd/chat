@@ -19,6 +19,7 @@
     "vite": "^6.4.6"
   },
   "dependencies": {
-    "face-api.js": "^0.22.2"
+    "face-api.js": "^0.22.2",
+    "vosk-browser": "0.0.8"
   }
 }

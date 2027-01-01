@@ -7,6 +7,7 @@ export default defineConfig({
       input: {
         main: "./html/index.html",
         snowleopard: "./html/snowleopard.html",
+        vosk: "./html/vosk.html",
         "chat-processor": path.resolve(
           __dirname,
           "./src/audioWorklet/chat-processor.ts",
