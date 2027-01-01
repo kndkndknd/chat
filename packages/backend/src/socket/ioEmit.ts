@@ -522,3 +522,13 @@ export const voskModelEmit = (model: voskModelType, target?: string) => {
     ioState?.io?.to(target)?.emit("voskModelFromServer", data);
   }
 };
+
+// /vosk の母音・子音寄り加工（TIMBRE）の ON/OFF を同期する。
+export const voskTimbreEmit = (enabled: boolean, target?: string) => {
+  const data = { enabled };
+  if (target === undefined) {
+    ioState?.io?.emit("voskTimbreFromServer", data);
+  } else {
+    ioState?.io?.to(target)?.emit("voskTimbreFromServer", data);
+  }
+};

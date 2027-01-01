@@ -209,6 +209,7 @@ export type flagStateType = {
   timer: boolean;
   vosk: boolean;
   voskModel: voskModelType;
+  voskTimbre: boolean;
   scenario: boolean;
   mute: boolean;
 };

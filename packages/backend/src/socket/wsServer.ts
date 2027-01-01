@@ -82,6 +82,7 @@ import {
   erasePrintEmit,
   voiceGenderEmit,
   voskModelEmit,
+  voskTimbreEmit,
 } from "./ioEmit";
 import { handleProjectClientDisconnect } from "../project/projectCommand";
 import { broadcastChatRoles } from "../stream/chatRole";
@@ -141,6 +142,7 @@ export const wsServer = (
     // /vosk ページも含め、接続時に現在の VOICE 男声/女声設定を同期する。
     voiceGenderEmit(cmdState.voiceGender, id);
     voskModelEmit(flagState.voskModel, id);
+    voskTimbreEmit(flagState.voskTimbre, id);
 
     const onMessage = async (rawData: Buffer) => {
       let msg: unknown;

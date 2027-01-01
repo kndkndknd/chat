@@ -39,6 +39,9 @@ export const execInit = async (): Promise<boolean> => {
     ioState.io?.emit("voiceGenderFromServer", {
       gender: cmdState.voiceGender,
     });
+    ioState.io?.emit("voskTimbreFromServer", {
+      enabled: flagState.voskTimbre,
+    });
     broadcastChatRoles();
 
     // 初期化で bpmState が作り直されるため、接続中端末のライトを消す。

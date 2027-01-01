@@ -198,6 +198,7 @@ app.get("/api/vosk-model", function (req, res) {
     model,
     url: getVoskModelUrl(model),
     voiceLang: getVoskModelVoiceLang(model),
+    timbreEnabled: flagState.voskTimbre === true,
   });
 });
 

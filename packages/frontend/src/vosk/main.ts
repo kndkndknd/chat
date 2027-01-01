@@ -35,10 +35,24 @@ const voskState = {
   initializing: false,
   enterSpeaking: false,
   lang: "fr-FR",
+  timbreEnabled: true,
 };
 
 let model: Vosk.Model | null = null;
 let enterSpeechId = 0;
+let formantFilters: BiquadFilterNode[] = [];
+let resetConsonantBurst = () => {};
+
+const applyTimbreEnabled = () => {
+  formantFilters.forEach((filter, index) => {
+    filter.gain.value = voskState.timbreEnabled
+      ? FORMANT_FILTERS[index].gain
+      : 0;
+  });
+  if (!voskState.timbreEnabled) {
+    resetConsonantBurst();
+  }
+};
 
 const isRecognitionActive = (): boolean =>
   voskState.recognitionFlag && !voskState.enterSpeaking;
@@ -69,6 +83,7 @@ const loadModel = (url: string): Promise<Vosk.Model> =>
 const resolveModelSelection = async (): Promise<{
   url: string;
   voiceLang: string;
+  timbreEnabled: boolean;
 }> => {
   try {
     const response = await fetch("/api/vosk-model", { cache: "no-store" });
@@ -79,6 +94,7 @@ const resolveModelSelection = async (): Promise<{
       model?: string;
       url?: string;
       voiceLang?: string;
+      timbreEnabled?: boolean;
     };
     if (typeof data.url !== "string" || data.url.length === 0) {
       throw new Error("model url is missing");
@@ -89,13 +105,18 @@ const resolveModelSelection = async (): Promise<{
         typeof data.voiceLang === "string" && data.voiceLang.length > 0
           ? data.voiceLang
           : DEFAULT_VOICE_LANG,
+      timbreEnabled: data.timbreEnabled !== false,
     };
   } catch (err) {
     console.warn(
       "vosk model selection fetch failed; using default fr model",
       err,
     );
-    return { url: DEFAULT_MODEL_URL, voiceLang: DEFAULT_VOICE_LANG };
+    return {
+      url: DEFAULT_MODEL_URL,
+      voiceLang: DEFAULT_VOICE_LANG,
+      timbreEnabled: true,
+    };
   }
 };
 
@@ -103,6 +124,7 @@ const loadSelectedModel = async (): Promise<{
   model: Vosk.Model;
   url: string;
   voiceLang: string;
+  timbreEnabled: boolean;
 }> => {
   const selected = await resolveModelSelection();
   try {
@@ -110,6 +132,7 @@ const loadSelectedModel = async (): Promise<{
       model: await loadModel(selected.url),
       url: selected.url,
       voiceLang: selected.voiceLang,
+      timbreEnabled: selected.timbreEnabled,
     };
   } catch (err) {
     if (selected.url === DEFAULT_MODEL_URL) throw err;
@@ -121,6 +144,7 @@ const loadSelectedModel = async (): Promise<{
       model: await loadModel(DEFAULT_MODEL_URL),
       url: DEFAULT_MODEL_URL,
       voiceLang: DEFAULT_VOICE_LANG,
+      timbreEnabled: selected.timbreEnabled,
     };
   }
 };
@@ -142,6 +166,8 @@ async function init() {
     const loaded = await loadSelectedModel();
     model = loaded.model;
     voskState.lang = loaded.voiceLang;
+    voskState.timbreEnabled = loaded.timbreEnabled;
+    applyTimbreEnabled();
     console.log("vosk model loaded:", loaded.url);
     voskState.clicked = true;
     textPrint("initialized. click screen once more");
@@ -189,33 +215,42 @@ async function start() {
   );
   let previousLevel = 0;
   let burstSamplesRemaining = 0;
+  resetConsonantBurst = () => {
+    previousLevel = 0;
+    burstSamplesRemaining = 0;
+  };
   recognizerNode.onaudioprocess = (event) => {
     try {
       // 読み上げ中など認識を止めている間は認識エンジンへ音声を渡さない。
       if (isRecognitionActive()) {
         const input = event.inputBuffer.getChannelData(0);
 
-        // 入力レベルから音符のアタックを検出し、子音風のノイズバーストを開始する。
-        let sumSquares = 0;
-        for (let i = 0; i < input.length; i++) {
-          sumSquares += input[i] * input[i];
+        if (voskState.timbreEnabled) {
+          // 入力レベルから音符のアタックを検出し、子音風のノイズバーストを開始する。
+          let sumSquares = 0;
+          for (let i = 0; i < input.length; i++) {
+            sumSquares += input[i] * input[i];
+          }
+          const level = Math.sqrt(sumSquares / input.length);
+          if (
+            burstSamplesRemaining === 0 &&
+            level > CONSONANT_ONSET_THRESHOLD &&
+            level > previousLevel * 1.8
+          ) {
+            burstSamplesRemaining = burstLengthSamples;
+          }
+          previousLevel = level;
+        } else {
+          previousLevel = 0;
+          burstSamplesRemaining = 0;
         }
-        const level = Math.sqrt(sumSquares / input.length);
-        if (
-          burstSamplesRemaining === 0 &&
-          level > CONSONANT_ONSET_THRESHOLD &&
-          level > previousLevel * 1.8
-        ) {
-          burstSamplesRemaining = burstLengthSamples;
-        }
-        previousLevel = level;
 
-        // マイク入力をコピーし、ホワイトノイズと子音風バーストを加えてから認識エンジンへ渡す。
+        // マイク入力をコピーし、ホワイトノイズと（有効時のみ）子音風バーストを加えてから認識エンジンへ渡す。
         const noisy = new Float32Array(input.length);
         for (let i = 0; i < input.length; i++) {
           let value =
             input[i] + (Math.random() * 2 - 1) * NOISE_AMPLITUDE;
-          if (burstSamplesRemaining > 0) {
+          if (voskState.timbreEnabled && burstSamplesRemaining > 0) {
             const envelope = burstSamplesRemaining / burstLengthSamples;
             value +=
               (Math.random() * 2 - 1) *
@@ -239,15 +274,19 @@ async function start() {
   const sourceNode = audioContext.createMediaStreamSource(stream);
   // マイク入力をフォルマント強調フィルタに通してから認識エンジンへ渡す。
   let lastNode: AudioNode = sourceNode;
+  const createdFilters: BiquadFilterNode[] = [];
   for (const params of FORMANT_FILTERS) {
     const filter = audioContext.createBiquadFilter();
     filter.type = "peaking";
     filter.frequency.value = params.frequency;
     filter.Q.value = params.q;
-    filter.gain.value = params.gain;
+    filter.gain.value = voskState.timbreEnabled ? params.gain : 0;
+    createdFilters.push(filter);
     lastNode.connect(filter);
     lastNode = filter;
   }
+  formantFilters = createdFilters;
+  applyTimbreEnabled();
   lastNode.connect(recognizerNode);
   recognizerNode.connect(audioContext.destination);
 
@@ -333,6 +372,13 @@ socket.on("voiceGenderFromServer", (data: { gender?: unknown }) => {
 socket.on("voskModelFromServer", (data: { voiceLang?: unknown }) => {
   if (typeof data?.voiceLang === "string" && data.voiceLang.length > 0) {
     voskState.lang = data.voiceLang;
+  }
+});
+
+socket.on("voskTimbreFromServer", (data: { enabled?: unknown }) => {
+  if (typeof data?.enabled === "boolean") {
+    voskState.timbreEnabled = data.enabled;
+    applyTimbreEnabled();
   }
 });
 

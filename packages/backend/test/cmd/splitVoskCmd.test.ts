@@ -4,12 +4,14 @@ const mocks = vi.hoisted(() => ({
   stringEmit: vi.fn(),
   voskCallEmit: vi.fn(),
   voskModelEmit: vi.fn(),
+  voskTimbreEmit: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
   stringEmit: mocks.stringEmit,
   voskCallEmit: mocks.voskCallEmit,
   voskModelEmit: mocks.voskModelEmit,
+  voskTimbreEmit: mocks.voskTimbreEmit,
 }));
 
 import { splitVoskCmd } from "../../src/cmd/splitSpace/splitVoskCmd";
@@ -20,6 +22,7 @@ describe("splitVoskCmd", () => {
     vi.clearAllMocks();
     flagState.vosk = true;
     flagState.voskModel = "fr";
+    flagState.voskTimbre = true;
   });
 
   it.each([
@@ -58,5 +61,63 @@ describe("splitVoskCmd", () => {
     expect(mocks.voskCallEmit).toHaveBeenCalledTimes(1);
     expect(mocks.stringEmit).not.toHaveBeenCalled();
     expect(mocks.voskModelEmit).not.toHaveBeenCalled();
+  });
+
+  it("VOSK TIMBRE OFF / ON で加工を切り替えて入力元へ通知する", () => {
+    splitVoskCmd(["TIMBRE", "OFF"], ["string", "string"], "source-id");
+
+    expect(flagState.voskTimbre).toBe(false);
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VOSK TIMBRE: OFF",
+      true,
+      "source-id",
+    );
+    expect(mocks.voskTimbreEmit).toHaveBeenCalledWith(false);
+    expect(mocks.voskCallEmit).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    splitVoskCmd(["TIMBRE", "ON"], ["string", "string"], "source-id");
+
+    expect(flagState.voskTimbre).toBe(true);
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VOSK TIMBRE: ON",
+      true,
+      "source-id",
+    );
+    expect(mocks.voskTimbreEmit).toHaveBeenCalledWith(true);
+  });
+
+  it("引数なしの VOSK TIMBRE は現在値をトグルする", () => {
+    flagState.voskTimbre = true;
+    splitVoskCmd(["TIMBRE"], ["string"], "source-id");
+
+    expect(flagState.voskTimbre).toBe(false);
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VOSK TIMBRE: OFF",
+      true,
+      "source-id",
+    );
+    expect(mocks.voskTimbreEmit).toHaveBeenCalledWith(false);
+
+    vi.clearAllMocks();
+    splitVoskCmd(["TIMBRE"], ["string"], "source-id");
+
+    expect(flagState.voskTimbre).toBe(true);
+    expect(mocks.stringEmit).toHaveBeenCalledWith(
+      "VOSK TIMBRE: ON",
+      true,
+      "source-id",
+    );
+    expect(mocks.voskTimbreEmit).toHaveBeenCalledWith(true);
+  });
+
+  it("VOSK TIMBRE の不正な引数では何も変更しない", () => {
+    flagState.voskTimbre = true;
+    splitVoskCmd(["TIMBRE", "MAYBE"], ["string", "string"], "source-id");
+
+    expect(flagState.voskTimbre).toBe(true);
+    expect(mocks.stringEmit).not.toHaveBeenCalled();
+    expect(mocks.voskTimbreEmit).not.toHaveBeenCalled();
+    expect(mocks.voskCallEmit).not.toHaveBeenCalled();
   });
 });
