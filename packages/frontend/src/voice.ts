@@ -1,7 +1,13 @@
 import { contextState, flagState, gainState, stereoPannerState } from "./state";
 import { onMuteChange } from "./state/muteState";
 
-type VoiceData = { text: string; lang: string; volume?: number };
+type VoiceData = {
+  text: string;
+  lang: string;
+  volume?: number;
+  // 読み上げ完了時（発話できなかった場合も含む）に一度だけ呼ばれる。
+  onEnd?: () => void;
+};
 
 const clamp01 = (value: number): number =>
   Math.min(1, Math.max(0, value));
@@ -129,19 +135,22 @@ const createUtterance = (
   return uttr;
 };
 
-const speakWithSpeechSynthesis = (data: VoiceData): void => {
+const speakWithSpeechSynthesis = (
+  data: VoiceData,
+  onEnd: () => void,
+): boolean => {
   // 中央パスの speechSynthesis は Web Audio の muteGain を通らない。
   // MUTE 中は新しい発話を開始しない（再生中の停止は onMuteChange 側で行う）。
-  if (flagState.mute) return;
+  if (flagState.mute) return false;
   if (
     typeof speechSynthesis === "undefined" ||
     typeof SpeechSynthesisUtterance === "undefined"
   ) {
-    return;
+    return false;
   }
 
   const volume = effectiveVolume(data);
-  if (volume <= 0) return;
+  if (volume <= 0) return false;
 
   const uttr = createUtterance(data, volume);
 
@@ -153,7 +162,11 @@ const speakWithSpeechSynthesis = (data: VoiceData): void => {
 
   applyVoice();
   speechSynthesis.onvoiceschanged = applyVoice;
+
+  uttr.onend = onEnd;
+  uttr.onerror = onEnd;
   speechSynthesis.speak(uttr);
+  return true;
 };
 
 const decodeAudioData = (
@@ -174,7 +187,10 @@ let serverVoiceUnavailable = false;
 // サーバー (macOS say) で生成した WAV を Web Audio の masterGain 経由で再生する。
 // speechSynthesis の出力は Web Audio のグラフ外なので、left/right パスでは
 // パンを適用できないための代替経路。中央パンは speechSynthesis を使う。
-const playServerVoice = async (data: VoiceData): Promise<boolean> => {
+const playServerVoice = async (
+  data: VoiceData,
+  onEnd: () => void,
+): Promise<boolean> => {
   const context = contextState.audioContext;
   const panner = stereoPannerState.masterPanner;
   if (!context || !panner) return false;
@@ -214,6 +230,7 @@ const playServerVoice = async (data: VoiceData): Promise<boolean> => {
     // MASTER を反映するため masterGain に接続する。
     // masterGain が未初期化の場合だけ、従来どおり masterPanner へ接続する。
     gain.connect(gainState.masterGain ?? panner);
+    source.onended = onEnd;
     source.start();
     return true;
   } catch (error) {
@@ -226,12 +243,25 @@ const playServerVoice = async (data: VoiceData): Promise<boolean> => {
 };
 
 export const voice = async (data: VoiceData): Promise<void> => {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    data.onEnd?.();
+  };
+
   // 中央パンは speechSynthesis で発話する。speechSynthesis の出力は Web Audio の
   // グラフ外なので、left/right パスのパン付き再生だけ /api/voice を使う。
-  if (await playServerVoice(data)) return;
   try {
-    speakWithSpeechSynthesis(data);
+    if (await playServerVoice(data, finish)) return;
+  } catch (error) {
+    console.warn("panned voice playback failed", error);
+  }
+  try {
+    const scheduled = speakWithSpeechSynthesis(data, finish);
+    if (!scheduled) finish();
   } catch (error) {
     console.warn("speechSynthesis failed", error);
+    finish();
   }
 };

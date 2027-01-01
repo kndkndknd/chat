@@ -179,6 +179,30 @@ describe("voice", () => {
     expect(speak).toHaveBeenCalledTimes(1);
   });
 
+  it("speechSynthesis の発話終了・エラー時に onEnd を一度だけ呼ぶ", async () => {
+    (globalThis as any).fetch = vi.fn();
+    const onEnd = vi.fn();
+
+    await voice({ text: "HELLO", lang: "en-US", onEnd });
+
+    const utterance = speak.mock.calls[0][0];
+    expect(onEnd).not.toHaveBeenCalled();
+    utterance.onend();
+    utterance.onerror();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("発話できない場合も onEnd を一度だけ呼ぶ", async () => {
+    flagState.mute = true;
+    (globalThis as any).fetch = vi.fn();
+    const onEnd = vi.fn();
+
+    await voice({ text: "HELLO", lang: "en-US", onEnd });
+
+    expect(speak).not.toHaveBeenCalled();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
   it("サーバーTTSが失敗したら speechSynthesis にフォールバックする", async () => {
     stereoPannerState.masterPannerParam = 1;
     stereoPannerState.masterPanner = { connect: vi.fn() } as any;
