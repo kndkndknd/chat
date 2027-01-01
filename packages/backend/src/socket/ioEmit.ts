@@ -4,8 +4,11 @@ import {
   bpmStreamStateType,
   TorchCommand,
   VideoPlaybackDataType,
+  voiceGenderType,
+  voskModelType,
 } from "../../../../types";
 import { videoBufferDataType } from "../media/videoBufferStore";
+import { getVoskModelVoiceLang } from "../vosk/voskModels";
 
 export const beatEmit = (option: any, target?: string) => {
   if (target === undefined) {
@@ -496,6 +499,26 @@ export const voiceEmit = (text: string, target?: string) => {
     ioState?.io?.to(id)?.emit("voiceFromServer", {
       text,
       lang: cmdState.voiceLang,
+      gender: cmdState.voiceGender,
     });
   });
+};
+
+// VOICE の男声/女声設定を全クライアント（/vosk を含む）へ通知する。
+export const voiceGenderEmit = (gender: voiceGenderType, target?: string) => {
+  if (target === undefined) {
+    ioState?.io?.emit("voiceGenderFromServer", { gender });
+  } else {
+    ioState?.io?.to(target)?.emit("voiceGenderFromServer", { gender });
+  }
+};
+
+// VOSK モデル切り替え時に /vosk の読み上げ言語も同期する。
+export const voskModelEmit = (model: voskModelType, target?: string) => {
+  const data = { model, voiceLang: getVoskModelVoiceLang(model) };
+  if (target === undefined) {
+    ioState?.io?.emit("voskModelFromServer", data);
+  } else {
+    ioState?.io?.to(target)?.emit("voskModelFromServer", data);
+  }
 };

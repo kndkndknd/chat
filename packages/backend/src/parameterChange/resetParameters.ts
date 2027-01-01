@@ -99,6 +99,8 @@ const resetRandom = () => {
 const resetVoice = () => {
   cmdState.VOICE = [];
   cmdState.voiceLang = voiceLangDefault;
+  cmdState.voiceGender = "default";
+  ioState.io?.emit("voiceGenderFromServer", { gender: cmdState.voiceGender });
 };
 
 const resetFilter = () => {

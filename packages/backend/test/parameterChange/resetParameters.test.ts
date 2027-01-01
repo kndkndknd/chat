@@ -35,6 +35,7 @@ const makeDirty = () => {
   cmdState.FADE.IN = 3;
   cmdState.VOICE = ["c1"];
   cmdState.voiceLang = "ja-JP";
+  cmdState.voiceGender = "male";
   cmdState.CLICKFREQ = 100;
   for (const stream of Object.keys(sampleRateState.sampleRate)) {
     sampleRateState.sampleRate[stream] = 22050;
@@ -90,6 +91,7 @@ describe("resetParameters", () => {
     expect(cmdState.FADE.IN).toBe(0);
     expect(cmdState.VOICE).toEqual([]);
     expect(cmdState.voiceLang).toBe("en-US");
+    expect(cmdState.voiceGender).toBe("default");
     expect(cmdState.CLICKFREQ).toBe(440);
     for (const stream of Object.keys(sampleRateState.sampleRate)) {
       expect(sampleRateState.sampleRate[stream]).toBe(44100);
@@ -131,6 +133,7 @@ describe("resetParameters", () => {
     expect(reset).toEqual(["VOICE"]);
     expect(cmdState.VOICE).toEqual([]);
     expect(cmdState.voiceLang).toBe("en-US");
+    expect(cmdState.voiceGender).toBe("default");
     // VOICE 以外は変更されない
     expect(cmdState.PORTAMENT).toBe(5);
   });

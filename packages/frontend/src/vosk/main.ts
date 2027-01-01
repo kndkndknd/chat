@@ -1,11 +1,12 @@
 import * as Vosk from "vosk-browser";
 
 import { SocketFacade } from "../socket/SocketFacade";
-import { socketState } from "../state";
+import { socketState, voiceState } from "../state";
 import { textPrint, canvasSizing, erasePrint } from "../canvasEvent";
-import { voice } from "../voice";
+import { isVoiceGender, voice } from "../voice";
 
 const DEFAULT_MODEL_URL = "/voskModel/vosk-model-small-fr-0.22.tar.gz";
+const DEFAULT_VOICE_LANG = "fr-FR";
 // 意図的に誤認識させるため、認識音声へ混ぜるホワイトノイズの振幅（0〜1）。
 // 0 で無効。大きくするほど誤認識しやすくなる。
 const NOISE_AMPLITUDE = 0.02;
@@ -65,40 +66,62 @@ const loadModel = (url: string): Promise<Vosk.Model> =>
     });
   });
 
-const resolveModelUrl = async (): Promise<string> => {
+const resolveModelSelection = async (): Promise<{
+  url: string;
+  voiceLang: string;
+}> => {
   try {
     const response = await fetch("/api/vosk-model", { cache: "no-store" });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
-    const data = (await response.json()) as { model?: string; url?: string };
+    const data = (await response.json()) as {
+      model?: string;
+      url?: string;
+      voiceLang?: string;
+    };
     if (typeof data.url !== "string" || data.url.length === 0) {
       throw new Error("model url is missing");
     }
-    return data.url;
+    return {
+      url: data.url,
+      voiceLang:
+        typeof data.voiceLang === "string" && data.voiceLang.length > 0
+          ? data.voiceLang
+          : DEFAULT_VOICE_LANG,
+    };
   } catch (err) {
     console.warn(
       "vosk model selection fetch failed; using default fr model",
       err,
     );
-    return DEFAULT_MODEL_URL;
+    return { url: DEFAULT_MODEL_URL, voiceLang: DEFAULT_VOICE_LANG };
   }
 };
 
 const loadSelectedModel = async (): Promise<{
   model: Vosk.Model;
   url: string;
+  voiceLang: string;
 }> => {
-  const selectedUrl = await resolveModelUrl();
+  const selected = await resolveModelSelection();
   try {
-    return { model: await loadModel(selectedUrl), url: selectedUrl };
+    return {
+      model: await loadModel(selected.url),
+      url: selected.url,
+      voiceLang: selected.voiceLang,
+    };
   } catch (err) {
-    if (selectedUrl === DEFAULT_MODEL_URL) throw err;
+    if (selected.url === DEFAULT_MODEL_URL) throw err;
     console.warn(
-      `vosk model load failed (${selectedUrl}); falling back to default fr model`,
+      `vosk model load failed (${selected.url}); falling back to default fr model`,
       err,
     );
-    return { model: await loadModel(DEFAULT_MODEL_URL), url: DEFAULT_MODEL_URL };
+    return {
+      model: await loadModel(DEFAULT_MODEL_URL),
+      url: DEFAULT_MODEL_URL,
+      voiceLang: DEFAULT_VOICE_LANG,
+    };
   }
 };
 
@@ -118,6 +141,7 @@ async function init() {
 
     const loaded = await loadSelectedModel();
     model = loaded.model;
+    voskState.lang = loaded.voiceLang;
     console.log("vosk model loaded:", loaded.url);
     voskState.clicked = true;
     textPrint("initialized. click screen once more");
@@ -243,7 +267,12 @@ function speakText(text: string, onEnd?: () => void) {
     return;
   }
   // 通常クライアントと同じ voice 経路で読み上げる（サーバ送信はしない）。
-  void voice({ text: content, lang: voskState.lang, onEnd });
+  void voice({
+    text: content,
+    lang: voskState.lang,
+    gender: voiceState.gender,
+    onEnd,
+  });
 }
 
 const clickWrapper = async () => {
@@ -294,6 +323,18 @@ socket.on(
     }
   },
 );
+
+socket.on("voiceGenderFromServer", (data: { gender?: unknown }) => {
+  if (isVoiceGender(data?.gender)) {
+    voiceState.gender = data.gender;
+  }
+});
+
+socket.on("voskModelFromServer", (data: { voiceLang?: unknown }) => {
+  if (typeof data?.voiceLang === "string" && data.voiceLang.length > 0) {
+    voskState.lang = data.voiceLang;
+  }
+});
 
 socket.on("voskCallFromServer", () => {
   const wait = voskState.text.length * 300;

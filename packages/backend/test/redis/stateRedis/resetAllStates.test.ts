@@ -15,6 +15,7 @@ const makeDirty = () => {
   cmdState.FADE.IN = 3;
   cmdState.VOICE = ["c1"];
   cmdState.voiceLang = "ja-JP";
+  cmdState.voiceGender = "female";
   cmdState.SINEWAVE = { c1: 440 };
   streamState.basisBufferSize = 1024;
   streamState.filter.PLAYBACK.frequency = 5000;
@@ -45,6 +46,7 @@ describe("resetAllStates", () => {
     expect(cmdState.FADE.IN).toBe(0);
     expect(cmdState.VOICE).toEqual([]);
     expect(cmdState.voiceLang).toBe("en-US");
+    expect(cmdState.voiceGender).toBe("default");
     expect(cmdState.SINEWAVE).toEqual({});
     expect(streamState.basisBufferSize).toBe(8192);
     expect(streamState.filter.PLAYBACK.frequency).toBe(1000);

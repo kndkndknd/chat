@@ -1,13 +1,24 @@
-import { contextState, flagState, gainState, stereoPannerState } from "./state";
+import {
+  contextState,
+  flagState,
+  gainState,
+  stereoPannerState,
+  voiceState,
+} from "./state";
 import { onMuteChange } from "./state/muteState";
+import type { voiceGenderType } from "../../../types";
 
 type VoiceData = {
   text: string;
   lang: string;
   volume?: number;
+  gender?: voiceGenderType;
   // 読み上げ完了時（発話できなかった場合も含む）に一度だけ呼ばれる。
   onEnd?: () => void;
 };
+
+export const isVoiceGender = (value: unknown): value is voiceGenderType =>
+  value === "default" || value === "male" || value === "female";
 
 const clamp01 = (value: number): number =>
   Math.min(1, Math.max(0, value));
@@ -63,6 +74,56 @@ const preferredEnglishVoices = [
   "Susan",
 ];
 
+const preferredEnglishMaleVoices = [
+  "Alex", // macOS / iOS (en-US)
+  "Google UK English Male", // Chrome (en-GB)
+  "Microsoft David", // Windows (en-US)
+  "Microsoft Mark",
+  "Microsoft Guy",
+  "Microsoft Ryan",
+  "Microsoft George",
+  "Daniel", // macOS / iOS (en-GB)
+  "Fred", // macOS (en-US)
+  "Tom",
+  "Oliver",
+];
+
+const preferredFemaleVoices: Record<string, readonly string[]> = {
+  en: preferredEnglishVoices,
+  fr: [
+    "Amélie",
+    "Amelie",
+    "Audrey",
+    "Aurélie",
+    "Aurelie",
+    "Marie",
+    "Google français",
+    "Microsoft Denise",
+    "Microsoft Brigitte",
+    "Microsoft Julie",
+  ],
+  ja: [
+    "Kyoko",
+    "Google 日本語",
+    "Microsoft Nanami",
+    "Microsoft Haruka",
+    "Microsoft Ayumi",
+  ],
+};
+
+const preferredMaleVoices: Record<string, readonly string[]> = {
+  en: preferredEnglishMaleVoices,
+  fr: [
+    "Thomas",
+    "Jacques",
+    "Microsoft Paul",
+    "Microsoft Claude",
+    "Microsoft Henri",
+    "Microsoft Antoine",
+  ],
+  ja: ["Otoya", "Microsoft Keita", "Microsoft Ichiro", "Microsoft Daichi"],
+};
+
 const normalizeLang = (lang: string): string =>
   lang.replace("_", "-").toLowerCase();
 
@@ -81,15 +142,34 @@ const findPreferredVoice = (
 };
 
 // 英語は端末ごとに声の種類が大きく異なるため、標準的な女性音声を優先する。
+// 性別指定時は名前ベースの候補から同じ言語の voice を優先する。
 // 見つからない場合だけ、従来どおり言語が一致する先頭の voice にフォールバックする。
 const pickVoice = (
   voices: SpeechSynthesisVoice[],
-  lang: string
+  lang: string,
+  gender?: voiceGenderType
 ): SpeechSynthesisVoice | undefined => {
   const normalizedLang = normalizeLang(lang);
   const sameLang = voices.filter(
     (voice) => normalizeLang(voice.lang) === normalizedLang
   );
+  const langPrefix = normalizedLang.split("-")[0];
+
+  if (gender === "male" || gender === "female") {
+    const preferred =
+      gender === "male"
+        ? preferredMaleVoices[langPrefix]
+        : preferredFemaleVoices[langPrefix];
+    if (preferred) {
+      const sameLangPreferred = findPreferredVoice(sameLang, preferred);
+      if (sameLangPreferred) return sameLangPreferred;
+      const langVoices = voices.filter((voice) =>
+        normalizeLang(voice.lang).startsWith(langPrefix)
+      );
+      const anyLanguagePreferred = findPreferredVoice(langVoices, preferred);
+      if (anyLanguagePreferred) return anyLanguagePreferred;
+    }
+  }
 
   if (normalizedLang.startsWith("en")) {
     const preferred = findPreferredVoice(sameLang, preferredEnglishVoices);
@@ -106,7 +186,6 @@ const pickVoice = (
     if (preferredEnglish) return preferredEnglish;
   }
 
-  const langPrefix = normalizedLang.split("-")[0];
   return (
     sameLang[0] ??
     voices.find((voice) =>
@@ -154,9 +233,13 @@ const speakWithSpeechSynthesis = (
 
   const uttr = createUtterance(data, volume);
 
-  // 英語は標準的な女性音声を優先し、なければ言語一致の voice にフォールバックする。
+  // 性別指定時は男声/女声候補を優先し、なければ言語一致の voice にフォールバックする。
   const applyVoice = () => {
-    const matched = pickVoice(speechSynthesis.getVoices(), data.lang);
+    const matched = pickVoice(
+      speechSynthesis.getVoices(),
+      data.lang,
+      data.gender
+    );
     if (matched) uttr.voice = matched;
   };
 
@@ -203,6 +286,9 @@ const playServerVoice = async (
       text: formatSpeechText(data.text),
       lang: data.lang,
     });
+    if (data.gender === "male" || data.gender === "female") {
+      params.set("gender", data.gender);
+    }
     const response = await fetch(`/api/voice?${params.toString()}`);
     if (response.status === 404 || response.status === 501) {
       serverVoiceUnavailable = true;
@@ -243,22 +329,26 @@ const playServerVoice = async (
 };
 
 export const voice = async (data: VoiceData): Promise<void> => {
+  const voiceData: VoiceData = {
+    ...data,
+    gender: data.gender ?? voiceState.gender ?? "default",
+  };
   let finished = false;
   const finish = () => {
     if (finished) return;
     finished = true;
-    data.onEnd?.();
+    voiceData.onEnd?.();
   };
 
   // 中央パンは speechSynthesis で発話する。speechSynthesis の出力は Web Audio の
   // グラフ外なので、left/right パスのパン付き再生だけ /api/voice を使う。
   try {
-    if (await playServerVoice(data, finish)) return;
+    if (await playServerVoice(voiceData, finish)) return;
   } catch (error) {
     console.warn("panned voice playback failed", error);
   }
   try {
-    const scheduled = speakWithSpeechSynthesis(data, finish);
+    const scheduled = speakWithSpeechSynthesis(voiceData, finish);
     if (!scheduled) finish();
   } catch (error) {
     console.warn("speechSynthesis failed", error);

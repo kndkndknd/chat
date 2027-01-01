@@ -36,6 +36,9 @@ export const execInit = async (): Promise<boolean> => {
     // 初期値へ戻したゲイン / ミュートを接続中の端末へ同期する。
     ioState.io?.emit("gainFromServer", cmdState.GAIN);
     muteReqEmit(flagState.mute);
+    ioState.io?.emit("voiceGenderFromServer", {
+      gender: cmdState.voiceGender,
+    });
     broadcastChatRoles();
 
     // 初期化で bpmState が作り直されるため、接続中端末のライトを消す。

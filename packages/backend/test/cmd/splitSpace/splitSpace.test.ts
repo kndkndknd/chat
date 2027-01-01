@@ -69,6 +69,7 @@ vi.mock("../../../src/cmd/chatTargetCommand", () => ({
 }));
 
 import { splitSpace } from "../../../src/cmd/splitSpace/index";
+import { cmdState } from "../../../src/state/states/cmdState";
 import { ioState } from "../../../src/state/states/ioState";
 import {
   beginUpload,
@@ -79,6 +80,9 @@ import {
 describe("splitSpace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    cmdState.voiceGender = "default";
+    cmdState.voiceLang = "en-US";
+    cmdState.VOICE = [];
     isFaceMaskRunning.mockReturnValue(false);
     isStreamCommandBlocked.mockReturnValue(false);
     getFaceMaskRunningStream.mockReturnValue("PLAYBACK");
@@ -295,5 +299,31 @@ describe("splitSpace", () => {
 
     expect(uploadStream).toHaveBeenCalledWith(["UPLOAD", "MY"]);
     expect(isUploading("MY")).toBe(false);
+  });
+
+  it("VOICE MALE は男声に切り替えて全クライアントへ通知する", async () => {
+    await splitSpace(["VOICE", "MALE"], "c1");
+
+    expect(cmdState.voiceGender).toBe("male");
+    expect(ioState.io?.emit).toHaveBeenCalledWith("voiceGenderFromServer", {
+      gender: "male",
+    });
+    expect(ioState.io?.emit).toHaveBeenCalledWith("stringsFromServer", {
+      strings: "VOICE: male",
+      timeout: true,
+    });
+  });
+
+  it("VOICE FEMALE は女声に切り替えて全クライアントへ通知する", async () => {
+    await splitSpace(["VOICE", "FEMALE"], "c1");
+
+    expect(cmdState.voiceGender).toBe("female");
+    expect(ioState.io?.emit).toHaveBeenCalledWith("voiceGenderFromServer", {
+      gender: "female",
+    });
+    expect(ioState.io?.emit).toHaveBeenCalledWith("stringsFromServer", {
+      strings: "VOICE: female",
+      timeout: true,
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { stringEmit, voskCallEmit } from "../../socket/ioEmit";
+import { stringEmit, voskCallEmit, voskModelEmit } from "../../socket/ioEmit";
 import { flagState } from "../../state";
 import { parseVoskModelCommand } from "../../vosk/voskModels";
 
@@ -41,6 +41,7 @@ export const splitVoskCmd = (
     if (model !== undefined) {
       flagState.voskModel = model;
       stringEmit(`VOSK MODEL: ${stringArr[0]}`, true, source);
+      voskModelEmit(model);
     }
   }
 };

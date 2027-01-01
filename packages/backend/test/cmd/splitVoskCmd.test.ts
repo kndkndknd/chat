@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   stringEmit: vi.fn(),
   voskCallEmit: vi.fn(),
+  voskModelEmit: vi.fn(),
 }));
 
 vi.mock("../../src/socket/ioEmit", () => ({
   stringEmit: mocks.stringEmit,
   voskCallEmit: mocks.voskCallEmit,
+  voskModelEmit: mocks.voskModelEmit,
 }));
 
 import { splitVoskCmd } from "../../src/cmd/splitSpace/splitVoskCmd";
@@ -33,6 +35,7 @@ describe("splitVoskCmd", () => {
       true,
       "source-id",
     );
+    expect(mocks.voskModelEmit).toHaveBeenCalledWith(model);
     expect(mocks.voskCallEmit).not.toHaveBeenCalled();
   });
 
@@ -44,6 +47,7 @@ describe("splitVoskCmd", () => {
     expect(flagState.voskModel).toBe("en");
     expect(mocks.stringEmit).not.toHaveBeenCalled();
     expect(mocks.voskCallEmit).not.toHaveBeenCalled();
+    expect(mocks.voskModelEmit).not.toHaveBeenCalled();
   });
 
   it("既存の ON/OFF はモデルを変更せず voskCallEmit を呼ぶ", () => {
@@ -53,5 +57,6 @@ describe("splitVoskCmd", () => {
     expect(flagState.voskModel).toBe("fr");
     expect(mocks.voskCallEmit).toHaveBeenCalledTimes(1);
     expect(mocks.stringEmit).not.toHaveBeenCalled();
+    expect(mocks.voskModelEmit).not.toHaveBeenCalled();
   });
 });

@@ -15,11 +15,27 @@ let voiceCacheBytes = 0;
 // 同一テキストの同時リクエストで say が多重起動しないようにする。
 const inFlight = new Map<string, Promise<Buffer | null>>();
 
-const pickVoice = (lang: string): string | undefined => {
+const pickVoices = (
+  lang: string,
+  gender?: "male" | "female",
+): string[] => {
   const lower = lang.toLowerCase();
-  if (lower.startsWith("ja")) return "Kyoko";
-  if (lower.startsWith("en")) return "Samantha";
-  return undefined;
+  if (lower.startsWith("ja")) {
+    return gender === "male" ? ["Otoya"] : ["Kyoko"];
+  }
+  if (lower.startsWith("en")) {
+    return gender === "male"
+      ? ["Alex", "Daniel", "Fred"]
+      : ["Samantha"];
+  }
+  if (lower.startsWith("fr")) {
+    if (gender === "male") return ["Thomas"];
+    if (gender === "female") {
+      return ["Amélie", "Amelie", "Audrey", "Aurélie", "Aurelie"];
+    }
+    return [];
+  }
+  return [];
 };
 
 const runSay = (
@@ -54,6 +70,7 @@ const runSay = (
 export const synthesizeVoice = async (
   text: string,
   lang: string,
+  gender?: "male" | "female",
 ): Promise<Buffer | null> => {
   if (process.platform !== "darwin") return null;
 
@@ -63,7 +80,7 @@ export const synthesizeVoice = async (
   }
 
   const normalizedLang = lang || "en-US";
-  const key = `${normalizedLang}\u0000${normalizedText}`;
+  const key = `${normalizedLang}\u0000${gender ?? "default"}\u0000${normalizedText}`;
 
   const cached = voiceCache.get(key);
   if (cached) return cached;
@@ -83,13 +100,26 @@ export const synthesizeVoice = async (
 
       await fs.promises.writeFile(textFile, normalizedText, "utf8");
 
-      const voice = pickVoice(normalizedLang);
-      try {
-        await runSay(textFile, outFile, voice);
-      } catch (error) {
-        // 指定した声が入っていない環境では既定の声で再試行する。
-        if (!voice) throw error;
-        await runSay(textFile, outFile);
+      const voices = pickVoices(normalizedLang, gender);
+      let generated = false;
+      let runError: unknown = null;
+      for (const voice of voices) {
+        try {
+          await runSay(textFile, outFile, voice);
+          generated = true;
+          break;
+        } catch (error) {
+          runError = error;
+        }
+      }
+      if (!generated) {
+        try {
+          // 指定した声が入っていない環境では既定の声で再試行する。
+          await runSay(textFile, outFile);
+          generated = true;
+        } catch (error) {
+          throw runError ?? error;
+        }
       }
 
       const data = await fs.promises.readFile(outFile);

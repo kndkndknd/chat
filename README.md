@@ -189,7 +189,7 @@ pnpm install
 | `SAMPLERATE` / `RATE` | サンプリングレート変更（約 4000〜132300Hz）。CHAT / PLAYBACK / VIDEOCHAT / VIDEOPLAYBACK 等の再生速度・ピッチが変わる（VIDEOPLAYBACK は VIDEOCHAT 値を共用）。 |
 | `GLITCH` | カメラ画像のグリッチ（音声はリバーブ）。単体で全トグル、`ON`/`TRUE`・`OFF`/`FALSE` で全指定、`CHAT`/`PLAYBACK`/`TIMELAPSE` で個別トグル。 |
 | `GRID` | BPM グリッド再生。 |
-| `VOICE` | その端末の読み上げモードをトグル（`<index> VOICE ON/OFF` で指定端末を設定）。詳細は [voice.md](./document/voice.md)。 |
+| `VOICE` | その端末の読み上げモードをトグル（`<index> VOICE ON/OFF` で指定端末を設定）。`VOICE MALE` / `VOICE FEMALE` で読み上げ音声の性別を切り替え（`/vosk` を含む全端末、既定は現状の音声選択）。詳細は [voice.md](./document/voice.md)。 |
 | `RANDOM` | PLAYBACK / UPLOAD の再生順をランダム化。 |
 | `TWICE` / `HALF` | 現在のサイン波周波数を 2 倍 / 1/2。 |
 | `FUSEJI` / `EMOJI` | emoji 表示フラグをトグル。 |
@@ -284,12 +284,12 @@ pnpm install
 | GET | `/` | `static/html/index.html` を返す。 |
 | GET | `/vosk` | `static/html/vosk.html` を返す。 |
 | GET | `/rotate` | `static/html/rotate.html` を返す。 |
-| GET | `/api/voice` | VOICE 読み上げ用の WAV を macOS の `say` で生成（`text` / `lang`）。 |
-| GET | `/api/vosk-model` | `/vosk` ページがロードする Vosk モデル（`{ model, url }`）を返す。 |
+| GET | `/api/voice` | VOICE 読み上げ用の WAV を macOS の `say` で生成（`text` / `lang` / `gender`）。 |
+| GET | `/api/vosk-model` | `/vosk` ページがロードする Vosk モデル（`{ model, url, voiceLang }`）を返す。 |
 | GET | `/:name` | 任意パスを `index.html` にフォールバック。 |
 | POST | `/api/scenario` | `scenarioItsuki` を起動（実行中なら停止して再起動）。 |
 | POST | `/api/clear-buffer` | Redis の streamBuffer をクリア（`body.stream` 省略時は `CHAT/EMPTY/KICK/SNARE/HAT` 以外）。 |
-| POST | `/api/parameter/reset` | パラメータを初期化（`body.targets` 省略時は全パラメータ。対象は `PORTAMENT/SAMPLERATE/GLITCH/GRID/QUANTIZE/RANDOM/VOICE/FILTER/GAIN/FADE/BPM/CLICKFREQ`。`VOICE` は `voiceLang` も `en-US` に戻す）。 |
+| POST | `/api/parameter/reset` | パラメータを初期化（`body.targets` 省略時は全パラメータ。対象は `PORTAMENT/SAMPLERATE/GLITCH/GRID/QUANTIZE/RANDOM/VOICE/FILTER/GAIN/FADE/BPM/CLICKFREQ`。`VOICE` は `voiceLang` を `en-US`、`voiceGender` を `default` に戻す）。 |
 
 `/vosk` と `/rotate` は `static/html/vosk.html` / `rotate.html` が配置されている場合のみ有効です（このリポジトリには含まれていません）。静的ファイルは `packages/backend/static` から配信します。CORS は全許可です。
 

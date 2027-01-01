@@ -8,6 +8,15 @@ export const VOSK_MODELS: Record<voskModelType, string> = {
 
 export const DEFAULT_VOSK_MODEL: voskModelType = "fr";
 
+export const VOSK_MODEL_VOICE_LANGS: Record<voskModelType, string> = {
+  fr: "fr-FR",
+  en: "en-US",
+  ja: "ja-JP",
+};
+
+export const getVoskModelVoiceLang = (model: voskModelType): string =>
+  VOSK_MODEL_VOICE_LANGS[model];
+
 const VOSK_MODEL_COMMANDS: Record<string, voskModelType> = {
   FR: "fr",
   EN: "en",

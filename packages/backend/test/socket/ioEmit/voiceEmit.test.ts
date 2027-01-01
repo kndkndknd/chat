@@ -12,6 +12,7 @@ describe("voiceEmit", () => {
     emits = [];
     cmdState.VOICE = [];
     cmdState.voiceLang = "en-US";
+    cmdState.voiceGender = "default";
     ioState.io = {
       to: (id: string) => ({
         emit: (event: string, data?: unknown) => {
@@ -30,9 +31,10 @@ describe("voiceEmit", () => {
     expect(emits).toEqual([]);
   });
 
-  it("指定クライアントが VOICE モードなら現在の言語で送信する", () => {
+  it("指定クライアントが VOICE モードなら現在の言語・性別で送信する", () => {
     cmdState.VOICE = ["client-a"];
     cmdState.voiceLang = "ja-JP";
+    cmdState.voiceGender = "male";
 
     voiceEmit("こんにちは", "client-a");
 
@@ -40,7 +42,7 @@ describe("voiceEmit", () => {
       {
         id: "client-a",
         event: "voiceFromServer",
-        data: { text: "こんにちは", lang: "ja-JP" },
+        data: { text: "こんにちは", lang: "ja-JP", gender: "male" },
       },
     ]);
   });

@@ -25,6 +25,7 @@ export type cmdStateType = {
   PORTAMENT: number;
   VOICE: Array<string>;
   voiceLang: string;
+  voiceGender: voiceGenderType;
   METRONOME: {
     [key: string]: number;
   };
@@ -200,6 +201,7 @@ export type bpmStateType = {
 };
 
 export type voskModelType = "fr" | "en" | "ja";
+export type voiceGenderType = "default" | "male" | "female";
 
 export type flagStateType = {
   clockMode: boolean;

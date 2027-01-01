@@ -17,6 +17,7 @@ import {
   webStateType,
   flagStateType,
   voskModelType,
+  voiceGenderType,
   arduinoStateType,
   m5StateType,
 } from "./stateType";
@@ -86,6 +87,7 @@ export {
   webStateType,
   flagStateType,
   voskModelType,
+  voiceGenderType,
   arduinoStateType,
   m5StateType,
   newWindowReqType,

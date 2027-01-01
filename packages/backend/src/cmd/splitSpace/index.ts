@@ -9,7 +9,13 @@ import { whisperCommand } from "../whisper";
 import { videoChatTargetCommand } from "../videoChatTarget";
 
 import { cmdEmit } from "../../socket/ioEmit";
-import { stringEmit, voiceEmit, timelapseEmit, tileClearEmit } from "../../socket/ioEmit";
+import {
+  stringEmit,
+  voiceEmit,
+  voiceGenderEmit,
+  timelapseEmit,
+  tileClearEmit,
+} from "../../socket/ioEmit";
 import { clearTiles } from "../../clientSetting/tileLayout";
 // import { putString } from "./putString";
 
@@ -227,7 +233,20 @@ export const splitSpace = async (
       splitRandomRate(stringArr);
     } else if (stringArr[0] === "VOICE") {
       //  } else if (stringArr[0] === 'VOICE' && stringArr.length === 2 && arrTypeArr[1] === 'string') {
-      if (stringArr[1] === "JA" || stringArr[1] === "JP") {
+      if (stringArr[1] === "MALE" || stringArr[1] === "FEMALE") {
+        const gender = stringArr[1] === "MALE" ? "male" : "female";
+        cmdState.voiceGender = gender;
+        stringEmit(`VOICE: ${gender}`);
+        voiceGenderEmit(gender);
+        if (stringArr.length > 2) {
+          const voiceText = stringArr.slice(2).join(" ");
+          if (source !== undefined) {
+            voiceEmit(voiceText, source);
+          } else {
+            voiceEmit(voiceText, "all");
+          }
+        }
+      } else if (stringArr[1] === "JA" || stringArr[1] === "JP") {
         cmdState.voiceLang = "ja-JP";
         stringEmit("VOICE: ja-JP");
         if (stringArr.length > 2) {

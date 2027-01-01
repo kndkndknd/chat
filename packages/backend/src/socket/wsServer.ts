@@ -3,7 +3,7 @@ import * as Https from "https";
 import * as Http from "http";
 
 import { buffStateType, gainStateType } from "../../../../types";
-import { currentState, flagState, clientState } from "../state";
+import { currentState, flagState, clientState, cmdState } from "../state";
 import {
   isChatData,
   isConnectData,
@@ -80,6 +80,8 @@ import {
   muteReqEmit,
   noiseCancelEmit,
   erasePrintEmit,
+  voiceGenderEmit,
+  voskModelEmit,
 } from "./ioEmit";
 import { handleProjectClientDisconnect } from "../project/projectCommand";
 import { broadcastChatRoles } from "../stream/chatRole";
@@ -136,6 +138,9 @@ export const wsServer = (
     // 接続直後（クライアントの初期化前を含む）に現在のミュート状態を送る。
     // フロント側は初期化前でも flagState.mute に保持し、initAudio 時に反映する。
     muteReqEmit(flagState.mute, id);
+    // /vosk ページも含め、接続時に現在の VOICE 男声/女声設定を同期する。
+    voiceGenderEmit(cmdState.voiceGender, id);
+    voskModelEmit(flagState.voskModel, id);
 
     const onMessage = async (rawData: Buffer) => {
       let msg: unknown;

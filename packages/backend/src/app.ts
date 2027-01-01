@@ -36,6 +36,7 @@ import { synthesizeVoice } from "./voice/synthesizeVoice";
 import {
   DEFAULT_VOSK_MODEL,
   getVoskModelUrl,
+  getVoskModelVoiceLang,
   isVoskModelId,
 } from "./vosk/voskModels";
 
@@ -165,7 +166,11 @@ app.get("/api/voice", async function (req, res) {
       return;
     }
 
-    const data = await synthesizeVoice(text, lang);
+    const gender =
+      req.query.gender === "male" || req.query.gender === "female"
+        ? req.query.gender
+        : undefined;
+    const data = await synthesizeVoice(text, lang, gender);
     if (!data) {
       res
         .status(502)
@@ -189,7 +194,11 @@ app.get("/api/vosk-model", function (req, res) {
     ? flagState.voskModel
     : DEFAULT_VOSK_MODEL;
   res.setHeader("Cache-Control", "no-store");
-  res.json({ model, url: getVoskModelUrl(model) });
+  res.json({
+    model,
+    url: getVoskModelUrl(model),
+    voiceLang: getVoskModelVoiceLang(model),
+  });
 });
 
 app.get("/:name", function (req, res, next) {

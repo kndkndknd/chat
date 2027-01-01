@@ -4,6 +4,7 @@ import {
   flagState,
   gainState,
   stereoPannerState,
+  voiceState,
 } from "../../src/state";
 import { voice } from "../../src/voice";
 
@@ -27,6 +28,7 @@ describe("voice", () => {
     };
     speak.mockClear();
     flagState.mute = false;
+    voiceState.gender = "default";
     gainState.masterGain = { gain: { value: 1 } } as any;
     stereoPannerState.masterPannerParam = 0;
     stereoPannerState.masterPanner = null;
@@ -90,6 +92,40 @@ describe("voice", () => {
     await voice({ text: "HELLO", lang: "en-GB" });
 
     expect(speak.mock.calls[0][0].voice).toBe(samantha);
+  });
+
+  it("gender male は男声候補を優先する", async () => {
+    const samantha = { name: "Samantha", lang: "en-US" };
+    const alex = { name: "Alex", lang: "en-US" };
+    (globalThis as any).speechSynthesis.getVoices = () => [samantha, alex];
+    (globalThis as any).fetch = vi.fn();
+
+    await voice({ text: "HELLO", lang: "en-US", gender: "male" });
+
+    expect(speak.mock.calls[0][0].voice).toBe(alex);
+  });
+
+  it("gender female はフランス語の女声候補を優先する", async () => {
+    const thomas = { name: "Thomas", lang: "fr-FR" };
+    const amelie = { name: "Amélie", lang: "fr-FR" };
+    (globalThis as any).speechSynthesis.getVoices = () => [thomas, amelie];
+    (globalThis as any).fetch = vi.fn();
+
+    await voice({ text: "BONJOUR", lang: "fr-FR", gender: "female" });
+
+    expect(speak.mock.calls[0][0].voice).toBe(amelie);
+  });
+
+  it("gender 未指定時は voiceState.gender を使う", async () => {
+    const samantha = { name: "Samantha", lang: "en-US" };
+    const alex = { name: "Alex", lang: "en-US" };
+    (globalThis as any).speechSynthesis.getVoices = () => [samantha, alex];
+    (globalThis as any).fetch = vi.fn();
+    voiceState.gender = "male";
+
+    await voice({ text: "HELLO", lang: "en-US" });
+
+    expect(speak.mock.calls[0][0].voice).toBe(alex);
   });
 
   it("パンありは /api/voice の音声を Web Audio で再生する", async () => {
@@ -177,6 +213,36 @@ describe("voice", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(speak).toHaveBeenCalledTimes(1);
+  });
+
+  it("パンありで gender 指定時は /api/voice に gender を渡す", async () => {
+    stereoPannerState.masterPannerParam = -1;
+    stereoPannerState.masterPanner = { connect: vi.fn() } as any;
+    const start = vi.fn();
+    const source = { buffer: null as AudioBuffer | null, connect: vi.fn(), start };
+    const gain = { gain: { value: 1 }, connect: vi.fn() };
+    contextState.audioContext = {
+      state: "running",
+      resume: vi.fn(),
+      decodeAudioData: (_data: ArrayBuffer, success: (buffer: AudioBuffer) => void) => {
+        success({} as AudioBuffer);
+      },
+      createBufferSource: () => source,
+      createGain: () => gain,
+    } as any;
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => "audio/wav" },
+      arrayBuffer: async () => new ArrayBuffer(4),
+    }));
+    (globalThis as any).fetch = fetchMock;
+
+    await voice({ text: "HELLO", lang: "en-US", gender: "male" });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/voice?text=HELLO&lang=en-US&gender=male",
+    );
   });
 
   it("speechSynthesis の発話終了・エラー時に onEnd を一度だけ呼ぶ", async () => {

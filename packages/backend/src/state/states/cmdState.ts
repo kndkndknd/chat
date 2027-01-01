@@ -22,6 +22,7 @@ export const cmdState = createPersistedState<cmdStateType>("cmdState", {
   PORTAMENT: 0,
   VOICE: [],
   voiceLang: "en-US",
+  voiceGender: "default",
   METRONOME: {},
   CLICKFREQ: 440
 });

@@ -15,6 +15,7 @@ import {
   audioWorkletState,
   faceDetectStreamBuffers,
   noiseCancelState,
+  voiceState,
 } from "./state";
 
 import {
@@ -22,7 +23,8 @@ import {
   FaceDetectStreamBufferType,
   filterStateType,
   VideoChatClipType,
-  wholeCmdOption
+  wholeCmdOption,
+  voiceGenderType,
 } from "../../../types";
 import { emojiState, erasePrint, textPrint, showImage, flickering, drawTile, clearTiles } from "./canvasEvent";
 import { stopCmd, cmdFromServer } from "./cmd";
@@ -52,7 +54,7 @@ import {
   loopToggle,
 } from "./stream/loop/loopToggle";
 import { streamReq } from "./stream/streamReq";
-import { voice } from "./voice";
+import { isVoiceGender, voice } from "./voice";
 import { mute } from "./webaudio";
 import { noiseCancelSwitch } from "./audioWorklet/noiseCancelWorklet";
 import {
@@ -594,9 +596,18 @@ export const socket = (): void => {
     },
   );
 
+  socketState.socket.on("voiceGenderFromServer", (data: { gender?: unknown }) => {
+    if (isVoiceGender(data?.gender)) {
+      voiceState.gender = data.gender;
+    }
+  });
+
   socketState.socket.on(
     "voiceFromServer",
-    (data: { text: string; lang: string }) => {
+    (data: { text: string; lang: string; gender?: voiceGenderType }) => {
+      if (isVoiceGender(data?.gender)) {
+        voiceState.gender = data.gender;
+      }
       // left/right パスと英語は Web Audio 経由でサーバー音声を再生し、
       // 生成失敗時や日本語の通常パスは speechSynthesis にフォールバックする。
       void voice(data);
