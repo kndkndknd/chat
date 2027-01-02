@@ -251,7 +251,7 @@ pnpm install
 | `STOP ...` | 部分停止。`STOP VIDEOCHAT` は VIDEOCHAT のみ、`STOP VIDEORECORD` は録画のみ、`STOP VIDEOPLAYBACK` は再生のみを停止する（新コマンドはいずれもキューを残す）。 |
 | `TIMELAPSE FALSE\|OFF` / `TRUE\|ON` / `GET\|FETCH` | timelapse の収集制御。 |
 | `UPLOAD ...` | アップロード。 |
-| `VOSK [ON\|OFF\|START\|STOP\|FR\|EN\|JA\|TIMBRE [ON\|OFF]\|<数値>]` | Vosk 制御。`FR` / `EN` / `JA` で `/vosk` ページがロードするモデルを切り替える（既定は `FR`、`INIT` で `FR` に戻る）。`TIMBRE` は `/vosk` の母音・子音寄り加工（フォルマント強調＋子音風バースト）を ON/OFF し、引数なしでトグルする（既定 ON、`INIT` で ON）。 |
+| `VOSK [ON\|OFF\|START\|STOP\|FR\|EN\|JA\|TIMBRE [ON\|OFF]\|<数値>]` | Vosk 制御。`FR` / `EN` / `JA` で `/vosk` ページがロードするモデルを切り替える（既定は `EN`、`INIT` で `EN` に戻る）。`TIMBRE` は `/vosk` の母音・子音寄り加工（フォルマント強調＋子音風バースト）を ON/OFF し、引数なしでトグルする（既定 ON、`INIT` で ON）。 |
 | `HH:MM:SS <cmd>` / `MM:SS <cmd>` | 時刻予約実行。 |
 | `MODULATION` / `MOD <数値>` | BPM モジュレーション。 |
 | `<cmd> SOLO` | 対象をそのコマンドのみに絞る。 |

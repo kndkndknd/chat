@@ -6,7 +6,7 @@ export const VOSK_MODELS: Record<voskModelType, string> = {
   ja: "vosk-model-small-ja-0.22.tar.gz",
 };
 
-export const DEFAULT_VOSK_MODEL: voskModelType = "fr";
+export const DEFAULT_VOSK_MODEL: voskModelType = "en";
 
 export const VOSK_MODEL_VOICE_LANGS: Record<voskModelType, string> = {
   fr: "fr-FR",

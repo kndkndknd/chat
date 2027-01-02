@@ -5,8 +5,8 @@ import { socketState, voiceState } from "../state";
 import { textPrint, canvasSizing, erasePrint } from "../canvasEvent";
 import { isVoiceGender, voice } from "../voice";
 
-const DEFAULT_MODEL_URL = "/voskModel/vosk-model-small-fr-0.22.tar.gz";
-const DEFAULT_VOICE_LANG = "fr-FR";
+const DEFAULT_MODEL_URL = "/voskModel/vosk-model-small-en-us-0.15.tar.gz";
+const DEFAULT_VOICE_LANG = "en-US";
 // 意図的に誤認識させるため、認識音声へ混ぜるホワイトノイズの振幅（0〜1）。
 // 0 で無効。大きくするほど誤認識しやすくなる。
 const NOISE_AMPLITUDE = 0.02;
@@ -34,7 +34,7 @@ const voskState = {
   started: false,
   initializing: false,
   enterSpeaking: false,
-  lang: "fr-FR",
+  lang: "en-US",
   timbreEnabled: true,
 };
 

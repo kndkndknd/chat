@@ -6,7 +6,7 @@ export const flagState = createPersistedState<flagStateType>("flagState", {
   emoji: false,
   timer: true,
   vosk: true,
-  voskModel: "fr",
+  voskModel: "en",
   voskTimbre: true,
   scenario: true,
   mute: false,
