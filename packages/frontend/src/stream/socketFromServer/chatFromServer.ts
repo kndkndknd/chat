@@ -30,7 +30,6 @@ export const chatFromServer = (
       bufferSize: data.bufferSize,
       duration: 1000 * data.bufferSize / data.sampleRate,
     };
-    console.log("chunk:", chunk);
     // data.source = "CHAT";
     streamChunk.CHAT = chunk;
   } else {

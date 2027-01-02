@@ -495,8 +495,6 @@ export const socket = (): void => {
   socketState.socket.on(
     "workletBufferFromServer",
     (data: { video: string; audio: ArrayBuffer; source: string }) => {
-      console.log("workletBufferFromServer");
-      console.log(data);
       // data.bufferをfloat32Arrayに変換
       const float32Array = new Float32Array(data.audio);
       const streamData = {

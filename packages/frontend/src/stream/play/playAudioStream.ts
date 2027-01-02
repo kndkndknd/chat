@@ -13,7 +13,6 @@ export const playAudioStream = (
   bufferSize: number,
   filter?: filterStateType
 ) => {
-  console.log("sampleRate:", sampleRate);
   // console.log(bufferSize);
   // console.log(bufferArray);
 
@@ -42,7 +41,6 @@ export const playAudioStream = (
     if (filter === undefined || !filter.flag) {
       audio_src.connect(gainState.chatGain);
     } else {
-      console.log("filter applied:", filter);
       filterState.chatFilter!.type = filter.type;
       filterState.chatFilter!.frequency.setValueAtTime(filter.frequency, 0);
       filterState.chatFilter!.Q.setValueAtTime(filter.Q, 0);

@@ -114,7 +114,6 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
 
       if (shouldSend) {
         const videoData = getVideo();
-        console.log(Object.keys(audioWorkletState.chat.flag));
         Object.keys(audioWorkletState.chat.flag).forEach((streamSource) => {
           const isChatOrTimelapse =
             streamSource === "CHAT" || streamSource === "TIMELAPSE";
@@ -138,7 +137,6 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
             //   buffer: ab,
             //   type: streamSource,
             // });
-            console.log("workletFromClient emit:", streamSource);
             socket.emit("workletBufferFromClient", {
               video: videoData,
               audio: audio,
@@ -149,10 +147,8 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
                 : {}),
             });
 
-            console.log("audio buffer sent for source:", streamSource);
             if (streamSource === "CHAT" || streamSource === "TIMELAPSE") {
               // CHAT と TIMELAPSE は送信後にフラグを下ろす
-              console.log("Resetting flag for source:", streamSource);
               audioWorkletState.chat.flag[streamSource] = false;
             }
           }

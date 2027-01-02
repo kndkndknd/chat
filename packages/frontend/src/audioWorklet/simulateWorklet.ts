@@ -58,7 +58,6 @@ export async function simulateWorklet(stream: MediaStream): Promise<void> {
       const freq = find_dominant_frequency(samples, sampleRate);
 
       if (freq >= 20 && freq <= 20000) {
-        console.log(`[Simulate] Frequency: ${freq.toFixed(1)} Hz`);
         // if (textPrintTime % 3 === 0) {
           textPrint(`${freq.toFixed(1)} Hz`);
           oscState.simulateOsc.frequency.setTargetAtTime(freq, ctx.currentTime, 0.1);
