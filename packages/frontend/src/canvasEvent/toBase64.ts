@@ -1,18 +1,34 @@
 import { canvasElement } from "./canvasElement";
 
-export function toBase64() {
-  const cnvsElement = <HTMLCanvasElement>document.createElement("canvas");
-  // const cnvsElement = canvasElement.cnvs;
-  // cnvsElement.style.display = "none";
-  // const videoElement = <HTMLVideoElement>document.getElementById("video");
-  let bufferContext = cnvsElement.getContext("2d");
-  cnvsElement.width = canvasElement.video.videoWidth;
-  cnvsElement.height = canvasElement.video.videoHeight;
-  if (bufferContext) {
-    bufferContext.drawImage(canvasElement.video, 0, 0);
+// JPEG 品質。エンコード負荷と転送量を抑えるため既定値(約0.92)より下げる。
+const JPEG_QUALITY = 0.65;
+
+// canvas 生成・バッファ確保のコストを避けるため、エンコード用 canvas を再利用する。
+let encodeCanvas: HTMLCanvasElement | null = null;
+let encodeCtx: CanvasRenderingContext2D | null = null;
+
+export function toBase64(): string {
+  const video = canvasElement.video;
+  const width = video.videoWidth;
+  const height = video.videoHeight;
+  if (width === 0 || height === 0) {
+    return "";
   }
-  const returnURL = cnvsElement.toDataURL("image/jpeg");
-  //  const returnURL = canvasElement.toDataURL()
-  //  console.log(returnURL)
-  return returnURL;
+
+  if (encodeCanvas === null) {
+    encodeCanvas = document.createElement("canvas");
+    encodeCtx = encodeCanvas.getContext("2d");
+  }
+  if (encodeCanvas === null || encodeCtx === null) {
+    return "";
+  }
+
+  // サイズが変わったときだけバックストアを再確保する。
+  if (encodeCanvas.width !== width || encodeCanvas.height !== height) {
+    encodeCanvas.width = width;
+    encodeCanvas.height = height;
+  }
+
+  encodeCtx.drawImage(video, 0, 0, width, height);
+  return encodeCanvas.toDataURL("image/jpeg", JPEG_QUALITY);
 }

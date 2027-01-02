@@ -14,6 +14,11 @@ import { isFaceDetectionActive } from "../faceApi";
 let messageCount = 0; // CHAT/TIMELAPSE 以外の送信を間引くためのカウンタ
 // 8192 frames × 2 ≒ 371ms。旧 2048 frames × 8 と同じ間隔を維持する。
 const SEND_INTERVAL_BUFFERS = 2;
+// 映像の JPEG エンコード間隔の下限。音声は毎バッファ送信しつつ、
+// CHAT 時に 186ms ごと走る toBase64() の頻度を抑える。
+const VIDEO_ENCODE_INTERVAL_MS = 300;
+let lastVideoData = "";
+let lastVideoEncodedAt = 0;
 
 export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
   await contextState.audioContext.audioWorklet.addModule("chat-processor.js");
@@ -91,9 +96,21 @@ export async function chatWorklet(stream: MediaStream, socket: SocketFacade) {
     try {
       let video: string | null = null;
       const getVideo = (): string => {
-        if (video === null) {
-          video = toBase64();
+        if (video !== null) {
+          return video;
         }
+        const now = Date.now();
+        if (
+          lastVideoData === "" ||
+          now - lastVideoEncodedAt >= VIDEO_ENCODE_INTERVAL_MS
+        ) {
+          const encoded = toBase64();
+          if (encoded !== "") {
+            lastVideoData = encoded;
+            lastVideoEncodedAt = now;
+          }
+        }
+        video = lastVideoData;
         return video;
       };
 
