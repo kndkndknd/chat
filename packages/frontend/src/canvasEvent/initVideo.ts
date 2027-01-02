@@ -5,24 +5,8 @@ export function initVideo() {
   canvasElement.video.volume = 0;
 }
 
-export function initVideoStream(stream, ctx = canvasElement.ctx) {
+export function initVideoStream(stream: MediaStream) {
   canvasElement.video.srcObject = stream;
-  const cnvsElement = <HTMLCanvasElement>document.createElement("canvas");
-  const bufferContext = cnvsElement.getContext("2d");
-  let render = () => {
-    requestAnimationFrame(render);
-    const width = canvasElement.video.videoWidth;
-    const height = canvasElement.video.videoHeight;
-    if (width == 0 || height == 0) {
-      return;
-    }
-    cnvsElement.width = width;
-    cnvsElement.height = height;
-    if (ctx) {
-      bufferContext.drawImage(canvasElement.video, 0, 0);
-    }
-  };
-  render();
 }
 
 // export function renderStart(
